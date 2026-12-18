@@ -3,7 +3,7 @@
 body[data-theme="sky"]{--bg:#f2f7fc;--brand:#1b6fb5;--brand2:#14527f;--accent:#e8873a;--ink:#16324a;--muted:#5a7186;--line:#dbe7f2}
 body[data-theme="sand"]{--bg:#faf6ef;--brand:#9a6a1f;--brand2:#75500f;--accent:#2e8b74;--ink:#3d2f16;--muted:#7d6c4e;--line:#ece1cb}
 *{box-sizing:border-box}
-body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:18px;line-height:1.7}
+html{min-height:100%}body{min-height:100vh;display:flex;flex-direction:column;margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:18px;line-height:1.7}
 a{color:var(--brand2)}
 header.top{position:sticky;top:0;background:var(--surface);border-bottom:1px solid var(--line);z-index:20}
 .wrap{max-width:1080px;margin:0 auto;padding:0 18px}
@@ -101,3 +101,11 @@ button:focus-visible,a.btn:focus-visible{outline:3px solid var(--accent);outline
 nav.main button.owner-nav{background:var(--accent);color:#fff;font-weight:800;border:2px solid var(--accent)}
 nav.main button.owner-nav.active{outline:3px solid var(--brand);outline-offset:2px}
 details.card summary{cursor:pointer;font-size:18px}
+
+/* v3.1.1: footer always at page bottom; portal sections never blank */
+main.wrap{flex:1 0 auto;width:100%}
+footer{margin-top:auto;flex-shrink:0}
+main>.hidden{display:none!important}
+main>div[id^="view-"]{scroll-margin-top:150px}
+#view-owner .owner-first-card{border:2px solid var(--accent);box-shadow:0 10px 30px rgba(0,0,0,.10)}
+.owner-loading-note{color:var(--muted);font-size:15px}

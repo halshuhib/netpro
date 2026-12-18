@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/app.css?v=311">
 </head>
 <body data-theme="mint">
 <header class="top"><div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.1.0</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.1.1</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
@@ -119,25 +119,32 @@
 <!-- SUBSCRIBE -->
 <div id="view-subscribe" class="hidden">
   <h2>طلب اشتراك</h2>
-  <div id="accountBox"></div>
+  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=311#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=311#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
 <div id="view-owner" class="hidden">
   <h2>دخول مالك المنصة</h2>
-  <div id="ownerBox"></div>
+  <div id="ownerBox"><div class="card owner-first-card"><h3>حساب مالك المنصة منشأ ✅ — أول دخول</h3>
+  <p>حسابك موجود في النظام كمالك منصة فقط: <strong dir="ltr">halshuhiyb@gmail.com</strong>. اضبط كلمة مرورك بنفسك الآن؛ لا توجد كلمة مرور جاهزة في الكود.</p>
+  <label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" value="halshuhiyb@gmail.com" readonly>
+  <label>كلمة مرور جديدة (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass1" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass1" aria-label="إظهار كلمة المرور">👁</button></div>
+  <label>أعد كلمة المرور</label><div class="pw"><input id="ownerPass2" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass2" aria-label="إظهار كلمة المرور">👁</button></div>
+  <p><button class="btn" id="ownerSetPass" type="button">ضبط كلمة المرور ودخول لوحة مالك المنصة</button></p>
+  <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=311#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=311#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -157,7 +164,7 @@
     <button data-tab="services">الخدمات</button>
     <button data-tab="diag">التشخيص</button>
   </div>
-  <div id="tabBody"></div>
+  <div id="tabBody"><div class="card"><h3>لوحة شبكتي الحقيقية</h3><p>لا بطاقات تجريبية. ادخل من «دخول المشترك» ثم «دخول نظام الشبكة» لعرض بيانات مودمك الحقيقية؛ ما لم يأتِ من الوسيط يظهر «--».</p></div></div>
 </div>
 </main>
 
@@ -170,7 +177,7 @@
 <div class="modal" id="toastModal"><div class="box"><p id="toastText"></p>
   <button class="btn" id="toastOk">حسنًا، فهمت</button></div></div>
 
-<script src="assets/core.js"></script>
-<script src="assets/app.js"></script>
+<script src="assets/core.js?v=311"></script>
+<script src="assets/app.js?v=311"></script>
 </body>
 </html>

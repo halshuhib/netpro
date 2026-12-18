@@ -117,18 +117,46 @@
 
 
   var VIEWS = ["home", "support", "plans", "subscribe", "login", "owner", "system", "dash"];
+  var VIEW_BOXES = { subscribe: "#accountBox", login: "#loginBox", owner: "#ownerBox",
+                     system: "#systemBox", dash: "#tabBody" };
+  function ensureViewContent(view) {
+    var el = $("#view-" + view);
+    if (!el) return false;
+    var box = VIEW_BOXES[view] ? $(VIEW_BOXES[view]) : null;
+    if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
+      box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
+        '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=311#' + view +
+        '\'">تحديث هذا القسم الآن</button></p></div>';
+    }
+    return el.textContent.replace(/\s+/g, " ").trim().length > 0;
+  }
   function show(view) {
     if (VIEWS.indexOf(view) === -1) view = "home";
-    VIEWS.forEach(function (v) { $("#view-" + v).classList.toggle("hidden", v !== view); });
+    var target = $("#view-" + view);
+    if (!target) view = "home", target = $("#view-home");
+    // Render BEFORE revealing: a render error can never leave a blank page,
+    // because every dynamic section also ships a visible static fallback.
+    try {
+      if (view === "subscribe") renderAccount();
+      if (view === "login") renderLogin();
+      if (view === "owner") renderOwner();
+      if (view === "system") renderSystem();
+      if (view === "dash" && typeof currentTab !== "undefined" && state.systemUser) renderTab(currentTab);
+    } catch (e) { /* static fallback stays visible; ensureViewContent below */ }
+    VIEWS.forEach(function (v) {
+      var el = $("#view-" + v);
+      if (el) el.classList.toggle("hidden", v !== view);
+    });
+    ensureViewContent(view);
     var navView = (view === "system" || view === "dash") ? "login" : view;
     document.querySelectorAll("#mainNav button").forEach(function (b) {
       b.classList.toggle("active", b.dataset.view === navView);
     });
-    if (view === "subscribe") renderAccount();
-    if (view === "login") renderLogin();
-    if (view === "owner") renderOwner();
-    if (view === "system") renderSystem();
-    window.scrollTo(0, 0);
+    try { history.replaceState(null, "", "#" + view); } catch (e) {}
+    requestAnimationFrame(function () {
+      target.scrollIntoView({ block: "start", behavior: "auto" });
+    });
   }
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
@@ -1657,5 +1685,6 @@
       };
     }
   }
-  show("home");
+  var initialView = (location.hash || "").replace("#", "");
+  show(VIEWS.indexOf(initialView) !== -1 ? initialView : "home");
 })();
