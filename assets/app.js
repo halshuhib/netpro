@@ -128,7 +128,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=320#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=321#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -259,9 +259,17 @@
             .then(function () { toast("بريد مالك المنصة غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق. وثّق بريدك ثم سجّل دخولك."); });
         }
         ownerSession = true;
-        return Cloud.ensureOwnerRecord().catch(function () {}).then(function () {
-          renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase.");
-        });
+        return Cloud.ensureOwnerRecord().catch(function () {})
+          .then(function () { return loadPricing(); })
+          .then(function (pricing) {
+            if (pricing && pricing.plans) return null;
+            return Cloud.savePricing({ plans: defaultPlans(), annualDiscountPercent: 0, trialDays: 14 })
+              .then(function () { return loadPricing(); });
+          })
+          .catch(function () {})
+          .then(function () {
+            renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase.");
+          });
       }).catch(function (e) { toast(Cloud.errAr(e)); });
     };
     box.querySelector("#ownerReset").onclick = function () {

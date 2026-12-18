@@ -1,4 +1,4 @@
-// Firebase/Firestore integration audit (v3.2.0): cloud config, owner
+// Firebase/Firestore integration audit (v3.2.1): cloud config, owner
 // primary+verified, pricing single source, coupons, free vs locked home.
 const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
@@ -9,7 +9,7 @@ const src = html + js + cloud;
 
 for (const t of ["netpro-a4814", "netpro-a4814.firebaseapp.com", "80379275640",
   "firebase-app-compat.js", "firebase-auth-compat.js", "firebase-firestore-compat.js",
-  "assets/cloud.js?v=320", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
+  "assets/cloud.js?v=321", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
   "sendEmailVerification", "sendPasswordResetEmail"])
   assert(src.includes(t), "firebase wiring missing: " + t);
 
@@ -39,5 +39,6 @@ for (const t of ["خدمات مجانية فعلية", "freeSchedBtn", "freeCovB
   "يشترط الاشتراك", "اشترك وافتحها", "locked-card"])
   assert(src.includes(t), "free/locked home missing: " + t);
 assert((html.match(/locked-card/g) || []).length >= 6, "six locked cards");
-assert(html.includes("3.2.0"));
+assert(html.includes("3.2.1"));
+assert(js.includes("Cloud.savePricing({ plans: defaultPlans()"), "owner first verified login seeds pricing");
 console.log("NETPRO CLOUD TESTS PASSED: Firebase Auth/Firestore, owner primary, pricing, coupons, free+locked home");
