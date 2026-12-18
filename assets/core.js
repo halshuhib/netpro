@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.3.2";
+  var VERSION = "3.4.0";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -85,6 +85,32 @@
     var end = startedAt + 14 * 24 * 3600 * 1000;
     var left = Math.ceil((end - now) / (24 * 3600 * 1000));
     return { active: now < end, daysLeft: Math.max(0, left), endsAt: end };
+  }
+
+
+  // Plan actions by role/state. Owner is never a subscriber; an active
+  // subscriber may extend the same plan or upgrade to a higher one, never
+  // re-subscribe to the current/lower plan; after expiry any plan is open.
+  function planActionState(opts) {
+    opts = opts || {};
+    if (opts.isOwner) return { kind: "owner", currentPlanName: "مالك المنصة",
+      canSubscribe: false, canExtend: false, canUpgrade: false, canChooseAny: false };
+    var expired = !!opts.expired || opts.status === "expired" || opts.status === "cancelled";
+    if (expired || !opts.currentPlanId)
+      return { kind: "choose", canSubscribe: true, canExtend: false, canUpgrade: false, canChooseAny: true };
+    if (opts.status === "trial")
+      return { kind: "trial", canSubscribe: true, canExtend: false, canUpgrade: true, canChooseAny: true };
+    return { kind: "active", canSubscribe: false, canExtend: true, canUpgrade: true, canChooseAny: false };
+  }
+  function planActionFor(opts, plan, currentPlan) {
+    var st = planActionState(opts);
+    if (st.kind === "owner") return { action: "owner", label: "باقتك الحالية: مالك المنصة", disabled: true };
+    if (st.canChooseAny) return { action: "choose", label: "اختيار باقة " + plan.name, disabled: false };
+    if (currentPlan && plan.id === currentPlan.id)
+      return { action: "extend", label: "تمديد باقتي الحالية " + plan.name, disabled: false, current: true };
+    if (currentPlan && (+plan.price || 0) > (+currentPlan.price || 0))
+      return { action: "upgrade", label: "ترقية إلى " + plan.name, disabled: false };
+    return { action: "unavailable", label: "غير متاحة أثناء اشتراكك الحالي", disabled: true };
   }
 
   function demoNetwork() {
@@ -405,7 +431,7 @@
   var api = { VERSION: VERSION, compareVersion: compareVersion, agentHealth: agentHealth, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
     sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
-    validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork,
+    validDomain: validDomain, trialState: trialState, planActionState: planActionState, planActionFor: planActionFor, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork,
     defaultDeviceSettings: defaultDeviceSettings, deviceStateAt: deviceStateAt,
     logDeviceChange: logDeviceChange, resetDeviceToGeneral: resetDeviceToGeneral,
     deviceFromAgent: deviceFromAgent, MODES: MODES, emptyServices: emptyServices, demoServices: demoServices,

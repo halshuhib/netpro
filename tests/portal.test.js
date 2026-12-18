@@ -37,7 +37,7 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.3.2"));
+assert(html.includes("3.4.0"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
@@ -77,3 +77,17 @@ const rules2 = fs.readFileSync("docs/firestore.rules", "utf8");
 for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}", "allow update, delete: if false"])
   assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
+
+// v3.4.0 owner current plan + subscriber extend/upgrade/expired + sidebar
+for (const s of ["باقتي الحالية","مالك المنصة","لا تستطيع الاشتراك بأي باقة","تمديد باقتي الحالية",
+ "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة خدمات نت برو","قائمة إدارة مالك المنصة",
+ "اشتراكي وفواتيري","تواصل ودعم","الخدمات المدفوعة والمجانية المحدودة","data-owner-jump"])
+  assert(src.includes(s), "v3.4 portal missing: " + s);
+const basic={id:"basic",name:"الأساسية",price:19}, family={id:"family",name:"العائلية",price:39};
+assert.strictEqual(C.planActionState({isOwner:true}).canSubscribe,false);
+assert.strictEqual(C.planActionFor({isOwner:true},basic,basic).action,"owner");
+assert.strictEqual(C.planActionFor({status:"active",currentPlanId:"basic"},basic,basic).action,"extend");
+assert.strictEqual(C.planActionFor({status:"active",currentPlanId:"basic"},family,basic).action,"upgrade");
+assert.strictEqual(C.planActionFor({status:"active",currentPlanId:"family"},basic,family).disabled,true);
+assert.strictEqual(C.planActionFor({status:"active",currentPlanId:"family",expired:true},basic,family).action,"choose");
+assert.strictEqual(C.planActionFor({status:"trial",currentPlanId:"basic"},family,basic).action,"choose");

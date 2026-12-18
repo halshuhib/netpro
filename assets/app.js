@@ -159,7 +159,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=332#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=340#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -586,7 +586,7 @@
     var role = signedInRole();
     if (role && role.kind === "owner") {
       box.innerHTML = '<div class="card"><h3>أهلًا حسين ✅</h3>' +
-        '<p>أنت داخل بصفتك <strong>مالك المنصة الأساسي</strong> (' + OWNER_EMAIL + ').</p>' +
+        ownerPlanCardHtml() + '<p>أنت داخل بصفتك <strong>مالك المنصة الأساسي</strong> (' + OWNER_EMAIL + ').</p>' +
         '<div class="row"><button class="btn" id="authGoOwner">لوحة مالك المنصة</button>' +
         '<button class="btn ghost" id="authLogout">خروج</button></div></div>';
       box.querySelector("#authGoOwner").onclick = function () { show("owner"); };
@@ -669,7 +669,7 @@
       return;
     }
     if (ownerSession && cloudUser && Cloud.isOwner(cloudUser)) {
-      box.innerHTML = '<div class="card"><h3>لوحة مالك المنصة ✅</h3>' +
+      box.innerHTML = ownerPlanCardHtml() + '<div class="card"><h3>لوحة مالك المنصة ✅</h3>' +
         '<p>أهلًا حسين — حسابك مالك المنصة الأساسي الوحيد في Firebase: <strong dir="ltr">' + OWNER_EMAIL + '</strong> ' +
         '(مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات، ولا يرى شبكات المشتركين).</p>' +
         '<div class="row"><button class="btn ghost" id="ownerLogout">خروج مالك المنصة</button></div>' +
@@ -817,18 +817,67 @@
       return pricing;
     }).catch(function () { return null; });
   }
+
+  function subscriptionExpired() {
+    if (!state.account) return false;
+    if (state.account.status === "expired" || state.account.status === "cancelled") return true;
+    if (state.account.status === "trial") return !C.trialState(state.account.trialStart, Date.now()).active;
+    return !!(state.account.expiresAt && state.account.expiresAt <= Date.now());
+  }
+  function currentPlanObj() {
+    if (!state.account) return null;
+    return platformPlans().filter(function (pl) { return pl.id === state.account.planId; })[0] || null;
+  }
+  function ownerPlanCardHtml() {
+    return '<div class="card owner-plan-card"><h3>باقتي الحالية</h3>' +
+      '<div class="price">مالك المنصة</div>' +
+      '<p><span class="badge">تعمل الآن</span> أنت مالك المنصة الأساسي؛ لا باقة اشتراك لك، ' +
+      'ولا تستطيع الاشتراك بأي باقة، ولا تدخل عدّ العملاء أو الإيرادات. لوحتك للإدارة فقط.</p></div>';
+  }
+  function subscriberPlanCardHtml() {
+    var cur = currentPlanObj(), expired = subscriptionExpired();
+    var name = state.account.status === "trial" && !expired ? "تجربة مجانية 14 يومًا" :
+      (cur ? cur.name : state.account.plan);
+    return '<div class="card current-plan-card"><h3>باقتي الحالية</h3><div class="price">' + esc(name) + '</div>' +
+      '<p>' + (expired ? '<span class="badge off">انتهت الفترة</span> يحق لك الآن اختيار أي باقة تريدها.'
+        : state.account.status === "trial" ? '<span class="badge">تجربة تعمل الآن</span> رقِّ أثناء التجربة أو اختر باقتك قبل انتهائها.'
+        : '<span class="badge">تعمل الآن</span> لا اشتراك جديد بباقتك الحالية؛ متاح تمديدها بنفس الباقة أو الترقية أثناء اشتراكك.') +
+      '</p></div>';
+  }
   function renderPlans() {
     var g = $("#plansGrid"); if (!g) return;
-    g.innerHTML = platformPlans().map(function (pl) {
-      return '<div class="card"><h3>' + esc(pl.name) + '</h3><div class="price">' + pl.price +
+    var role = signedInRole();
+    if (role && role.kind === "owner") {
+      g.innerHTML = ownerPlanCardHtml() + platformPlans().map(function (pl) {
+        return '<div class="card"><h3>' + esc(pl.name) + '</h3><div class="price">' + pl.price +
+          ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div>' + priceVatNote(pl.price) +
+          '<p>' + esc(pl.desc) + '</p><p><span class="badge off">للمشتركين فقط — أنت مالك المنصة</span> ' +
+          '<button class="btn ghost" data-go="owner">إدارة هذه الباقة من لوحتي</button></p></div>';
+      }).join("");
+      g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+      return;
+    }
+    var cur = currentPlanObj(), expired = subscriptionExpired();
+    var opts = { isOwner: false, status: state.account ? state.account.status : null,
+      currentPlanId: state.account ? state.account.planId : null, expired: expired };
+    g.innerHTML = (state.account ? subscriberPlanCardHtml() : "") + platformPlans().map(function (pl) {
+      var act = state.account ? C.planActionFor(opts, pl, cur) : null;
+      var btn;
+      if (!state.account) btn = '<button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'subscribe' : 'support') + '">' +
+        (pl.price ? 'ابدأ التجربة المجانية 14 يومًا' : 'ابدأ مجانًا بفحص الدعم') + '</button>';
+      else if (!pl.price) btn = '<button class="btn ghost" data-go="support">الخدمات المجانية المحدودة</button>';
+      else if (act.disabled) btn = '<span class="badge off">' + esc(act.label) + '</span>';
+      else btn = '<button class="btn" data-plan-action="' + act.action + '"">' + esc(act.label) + '</button>';
+      return '<div class="card"><h3>' + esc(pl.name) + (act && act.current ? ' <span class="badge">باقتي الحالية</span>' : '') + '</h3><div class="price">' + pl.price +
         ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div>' +
         (pl.price ? '<p>سنويًا: <strong>' + annualPrice(pl) + ' ر.س</strong>' +
           (annualDiscount() ? ' (خصم سنوي ' + annualDiscount() + '٪ مطبق تلقائيًا، ولا تُطبق أكواد الخصم على السنوي)' : '') + '</p>' : '') +
-        priceVatNote(pl.price) + '<p>' + esc(pl.desc) + '</p>' +
-        '<p><button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'subscribe' : 'support') + '">' +
-        (pl.price ? 'ابدأ التجربة المجانية 14 يومًا' : 'ابدأ مجانًا بفحص الدعم') + '</button></p></div>';
+        priceVatNote(pl.price) + '<p>' + esc(pl.desc) + '</p><p class="plan-actions">' + btn + '</p></div>';
     }).join("");
     g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+    g.querySelectorAll("[data-plan-action]").forEach(function (b) {
+      b.onclick = function () { show("subscribe"); toast("اختر مدة الاشتراك والكوبون ثم اضغط زر باقتك لإرسال الطلب لاعتماد مالك المنصة."); };
+    });
   }
   renderPlans();
   // ---- support check ----
@@ -957,13 +1006,32 @@
       var activeSubs = subs.filter(function (x) { return !x.archived; });
       var archivedSubs = subs.filter(function (x) { return x.archived; });
       panel.innerHTML =
+        '<div class="portal-layout"><aside class="side-nav" aria-label="قائمة إدارة مالك المنصة">' +
+        '<h3>إدارة المنصة</h3><div class="side-group">باقتي</div>' +
+        '<span class="badge">👑 باقتي الحالية: مالك المنصة</span>' +
+        '<div class="side-group">المشتركون والاشتراكات</div>' +
+        '<button type="button" data-owner-jump="ownerRequests">طلبات الاشتراك والترقية والتمديد</button>' +
+        '<button type="button" data-owner-jump="ownerContact">المشتركون ومركز التواصل</button>' +
+        '<button type="button" data-owner-jump="ownerBroadcast">تواصل جماعي</button>' +
+        '<button type="button" data-owner-jump="ownerReferrals">الإحالات</button>' +
+        '<div class="side-group">الباقات والمالية</div>' +
+        '<button type="button" data-owner-jump="ownerPlans">إدارة الباقات</button>' +
+        '<button type="button" data-owner-jump="ownerCoupons">أكواد الخصم</button>' +
+        '<button type="button" data-owner-jump="ownerFinance">الإدارة المالية والفوترة</button>' +
+        '<div class="side-group">التواصل والدعم</div>' +
+        '<button type="button" data-owner-jump="ownerMail">البريد الداخلي</button>' +
+        '<button type="button" data-owner-jump="ownerSupport">طلبات الدعم</button>' +
+        '<button type="button" data-owner-jump="ownerModels">طلبات إدراج الطرازات</button>' +
+        '<div class="side-group">الإعدادات</div>' +
+        '<button type="button" data-owner-jump="ownerFinance">بيانات السجل الضريبي والفوترة</button></aside>' +
+        '<div class="portal-content">' +
         '<div class="notice"><strong>Firebase مربوط ✅</strong> مشروع netpro-a4814 (Spark مجاني). ' +
         'أنت مالك المنصة الأساسي الوحيد، وبيانات شبكات المشتركين معزولة عنك بقواعد Firestore.</div>' +
         '<div class="grid"><div class="card"><h3>المشتركون النشطون</h3><div class="price">' + activeSubs.length + '</div><p>لا تشملك كمالك منصة، والمؤرشفون مستبعدون من العدّ.</p></div>' +
         '<div class="card"><h3>طلبات بانتظار اعتمادك</h3><div class="price">' + pending.length + '</div><p>اعتمادك لا يعني قبضًا؛ لا بيع أو قبض قبل الحسم النظامي.</p></div>' +
         '<div class="card"><h3>طلبات الطرازات</h3><div class="price">' + res[2].length + '</div><p>بيانات تقنية فقط بموافقة العملاء.</p></div>' +
         '<div class="card"><h3>طلبات الدعم</h3><div class="price">' + tickets.length + '</div><p>من داخل البوابة.</p></div></div>' +
-        '<h4>إدارة الباقات (مصدر واحد: Firestore platform/pricing)</h4>' + plans.map(function (pl, i) {
+        '<h4 id="ownerPlans">إدارة الباقات (مصدر واحد: Firestore platform/pricing)</h4>' + plans.map(function (pl, i) {
           return '<div class="row"><div><label>' + esc(pl.name) + ' — السعر الشهري ر.س</label>' +
             '<input id="planPrice' + i + '" type="number" min="0" value="' + pl.price + '"></div></div>';
         }).join("") +
@@ -980,7 +1048,7 @@
         '<div><label>نسبة الخصم ٪</label><input id="couponPct" type="number" min="1" max="100" value="20"></div>' +
         '<div><label>مدة الصلاحية بالأيام (أقلها 5)</label><input id="couponDays" type="number" min="5" value="30"></div></div>' +
         '<p><button class="btn" id="couponCreate">إنشاء كود خصم</button></p>' +
-        '<h4>مركز التواصل — بيانات تواصل المشتركين</h4>' +
+        '<h4 id="ownerContact">مركز التواصل — بيانات تواصل المشتركين</h4>' +
         '<p>تواصل فردي بالبريد الداخلي أو واتساب (للموافقين على الترويج فقط)، وتواصل جماعي أسفل القائمة يستبعد من لم يوافق على الترويج تلقائيًا.</p>' +
         (activeSubs.length ? activeSubs.map(function (x) {
           var wa = String(x.mobile || "").replace(/[^0-9]/g, "");
@@ -997,7 +1065,7 @@
           return '<p><strong>' + esc(x.name) + '</strong> — ' + esc(x.email) +
             ' <button class="btn ghost" data-restore-sub="' + x.id + '">استعادة من الأرشفة</button></p>';
         }).join("") : '') +
-        '<h4>تواصل جماعي</h4>' +
+        '<h4 id="ownerBroadcast">تواصل جماعي</h4>' +
         '<label>الجمهور</label><select id="broadcastAudience">' +
         '<option value="marketing">الموافقون على الترويج فقط</option>' +
         '<option value="active">المشتركون النشطون</option>' +
@@ -1006,13 +1074,13 @@
         '<label>موضوع الرسالة الجماعية</label><input id="broadcastSubject" placeholder="موضوع الرسالة">' +
         '<textarea id="broadcastBody" rows="3" placeholder="نص الرسالة دون كلمات مرور"></textarea>' +
         '<p><button class="btn" id="broadcastSend">إرسال جماعي بالبريد الداخلي والإشعارات</button></p>' +
-        '<h4>الإحالات</h4>' + (referrals.length ? referrals.slice().reverse().map(function (r) {
+        '<h4 id="ownerReferrals">الإحالات</h4>' + (referrals.length ? referrals.slice().reverse().map(function (r) {
           return '<p>مشترك جديد ' + esc(r.newEmail) + ' بكود <strong dir="ltr">' + esc(r.referrerCode) +
             '</strong> — الحالة: ' + esc(r.status) + ' — ' + fmtDate(r.createdAt) +
             (r.status === 'pending' ? '<br><button class="btn" data-referral-approve="' + r.id + '">اعتماد الإحالة (+10 أيام للطرفين)</button> ' +
               '<button class="btn ghost" data-referral-reject="' + r.id + '">رفض الإحالة</button>' : '') + '</p>';
         }).join("") : '<p>لا إحالات بعد.</p>') +
-        '<h4>طلبات الاشتراك والترقية والتجديد</h4>' + (reqs.length ? reqs.slice().reverse().map(function (r) {
+        '<h4 id="ownerRequests">طلبات الاشتراك والترقية والتجديد</h4>' + (reqs.length ? reqs.slice().reverse().map(function (r) {
           return '<p><strong>' + esc(r.kind) + ' — ' + esc(r.planName) + '</strong> (' +
             (r.billing === "annual" ? 'سنوي' : 'شهري') + ' — ' + r.finalPrice + ' ر.س' +
             (r.discountPercent ? ' بعد خصم ' + r.discountPercent + '٪ بكود ' + esc(r.couponCode || "") : '') + ')<br>' +
@@ -1022,7 +1090,7 @@
             (r.status === 'pending'
               ? '<br><button class="btn" data-approve="' + r.id + '">اعتماد الطلب</button> <button class="btn ghost" data-reject="' + r.id + '">رفض بملاحظة</button>' : '') + '</p>';
         }).join("") : '<p>لا طلبات بعد.</p>') +
-        '<h4>البريد الداخلي</h4>' + (mail.length ? mail.slice().reverse().map(function (m) {
+        '<h4 id="ownerMail">البريد الداخلي</h4>' + (mail.length ? mail.slice().reverse().map(function (m) {
           return '<p>' + fmtDate(m.createdAt) + ' — من ' + esc(m.fromEmail) + ' إلى ' + esc(m.toEmail) +
             '<br><strong>' + esc(m.subject) + '</strong><br>' + esc(m.body) + '</p>';
         }).join("") : '<p>لا رسائل داخلية بعد.</p>') +
@@ -1033,7 +1101,7 @@
         '<textarea id="ownerMailBody" rows="3" placeholder="اكتب الرد دون كلمات مرور"></textarea>' +
         '<p><button class="btn" id="ownerMailSend">إرسال الرد بالبريد الداخلي</button></p>' +
 
-        '<h4>الإدارة المالية والفوترة</h4>' +
+        '<h4 id="ownerFinance">الإدارة المالية والفوترة</h4>' +
         '<p>لا بيع أو قبض قبل حسمك النظامي؛ اعتماد الطلب لا يعني قبضًا. السداد تحويل/محفظة برقم الجوال ويثبت هنا باعتمادك بعد الاستلام فقط. لا ضريبة عليك حاليًا؛ تفعيلها برقم ضريبي صحيح فقط، ولا اعتماد ZATCA مدّعى.</p>' +
         (function () {
           var rev = ledger.filter(function (e) { return e.kind === "revenue"; })
@@ -1081,16 +1149,23 @@
             '<br>مدين: ' + esc(e.debit) + ' — دائن: ' + esc(e.credit) + ' — بواسطة ' + esc(e.by || OWNER_EMAIL) +
             (e.note ? ' — ' + esc(e.note) : '') + '</p>';
         }).join("") : '<p>لا قيود مالية بعد.</p>') +
-        '<h4>طلبات إدراج الطرازات</h4>' + (models.length ? models.map(function (r) {
+        '<h4 id="ownerModels">طلبات إدراج الطرازات</h4>' + (models.length ? models.map(function (r) {
           return '<p><strong>' + esc(r.brand) + ' ' + esc(r.model) + '</strong> (' + esc(r.firmware) + ') — ' +
             r.count + ' طلب — ' + esc(r.status) + '</p>';
         }).join("") : '<p>لا طلبات إدراج بعد.</p>') +
-        '<h4>طلبات الدعم</h4>' + (tickets.length ? tickets.slice().reverse().map(function (tk) {
+        '<h4 id="ownerSupport">طلبات الدعم</h4>' + (tickets.length ? tickets.slice().reverse().map(function (tk) {
           return '<p>' + fmtDate(tk.createdAt) + ' — ' + esc(tk.email || "") + ' — ' + esc(tk.category) +
             ' — ' + esc(tk.status) + '<br>' + esc(tk.message) +
             (tk.status.indexOf('مفتوح') === 0 ? '<br><button class="btn ghost" data-ticket-close="' + tk.id + '">إغلاق وأرشفة الطلب</button>' : '') +
             (tk.archived ? ' <span class="badge">مؤرشف</span>' : '') + '</p>';
-        }).join("") : '<p>لا طلبات دعم بعد.</p>');
+        }).join("") : '<p>لا طلبات دعم بعد.</p>') + '</div></div>';
+      panel.querySelectorAll("[data-owner-jump]").forEach(function (b) {
+        b.onclick = function () {
+          var el = panel.querySelector("#" + b.dataset.ownerJump);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+          setActionStatus("ok", "انتقلت إلى قسم «" + b.textContent.trim() + "» في لوحة مالك المنصة.");
+        };
+      });
       panel.querySelector("#plansSave").onclick = function () {
         var next = plans.map(function (pl, i) {
           var v = +panel.querySelector("#planPrice" + i).value;
@@ -1529,7 +1604,7 @@
       remind = '<div class="notice err">انتهت تجربتك المجانية؛ بياناتك محفوظة والخدمات المجانية تعمل، ورقِّ باقتك لفتح خدمات الاشتراك.</div>';
     if (exp && exp - Date.now() < 7 * 86400000 && exp > Date.now())
       remind = '<div class="notice warn">⏳ تنبيه: اشتراكك ينتهي خلال ' + Math.ceil((exp - Date.now()) / 86400000) + ' يوم؛ جدّد قبل الانتهاء.</div>';
-    box.innerHTML = '<div class="card"><h3>أهلًا ' + esc(state.account.name) + '</h3>' + remind +
+    box.innerHTML = subscriberPlanCardHtml() + '<div class="card"><h3>أهلًا ' + esc(state.account.name) + '</h3>' + remind +
       "<p>الباقة: <strong>" + esc(state.account.plan) + "</strong> — الحالة: " + esc(state.account.status) + " — " +
       (state.account.status === "trial"
         ? (t.active ? "متبقي من التجربة " + t.daysLeft + " يوم" : "انتهت التجربة")
@@ -1539,16 +1614,19 @@
       "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p>" +
       "<p>اسم المستخدم: " + esc(state.account.name) + " — الجوال: " + esc(state.account.mobile) +
       " — البريد: " + esc(state.account.email) + " — موافقة الترويج: " + (state.account.marketingConsent ? "نعم" : "لا") + "</p></div>" +
-      '<div class="card"><h3>الترقية والتجديد</h3><p>الطلبات المدفوعة بانتظار اعتماد مالك المنصة؛ لا بيع أو قبض قبل الحسم النظامي، والتفعيل بعد الاستلام واعتماده.</p>' +
+      '<div class="card"><h3>الترقية والتمديد</h3><p>أثناء اشتراكك: تمديد باقتك الحالية أو الترقية لباقة أعلى فقط، ولا اشتراك جديد بباقتك الحالية أو أقل منها. بعد انتهاء الفترة يحق لك اختيار أي باقة.</p>' +
+      '<p>الطلبات المدفوعة بانتظار اعتماد مالك المنصة؛ لا بيع أو قبض قبل الحسم النظامي، والتفعيل بعد الاستلام واعتماده.</p>' +
       '<label>مدة الاشتراك</label><select id="upBilling"><option value="monthly">شهري</option>' +
       '<option value="annual">سنوي' + (annualDiscount() ? ' — خصم ' + annualDiscount() + '٪' : '') + '</option></select>' +
       couponFieldHtml() +
       platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
-        var current = state.account.planId === pl.id && state.account.status === "active";
-        return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر' + (vatRegistered() ? ' شامل الضريبة' : '') + ' — سنويًا ' + annualPrice(pl) + ' ر.س ' +
-          (current ? '<button class="btn ghost" data-go="plans" disabled>باقتك الحالية — تعمل الآن</button>'
-                   : '<button class="btn ghost" data-upgrade="' + pl.id + '">طلب ترقية إلى ' + esc(pl.name) + '</button>') +
-          ' <button class="btn ghost" data-renew="' + pl.id + '">طلب تجديد ' + esc(pl.name) + '</button></p>';
+        var act = C.planActionFor({ status: state.account.status, currentPlanId: state.account.planId,
+          expired: subscriptionExpired() }, pl, currentPlanObj());
+        var btn = act.disabled ? '<span class="badge off">' + esc(act.label) + '</span>'
+          : act.action === "extend" ? '<span class="badge">باقتك الحالية — تعمل الآن</span> <button class="btn" data-renew="' + pl.id + '">طلب تمديد باقتي الحالية</button>'
+          : act.action === "upgrade" ? '<button class="btn" data-upgrade="' + pl.id + '">طلب ترقية إلى ' + esc(pl.name) + '</button>'
+          : '<button class="btn" data-upgrade="' + pl.id + '">اختيار باقة ' + esc(pl.name) + '</button>';
+        return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر' + (vatRegistered() ? ' شامل الضريبة' : '') + ' — سنويًا ' + annualPrice(pl) + ' ر.س ' + btn + '</p>';
       }).join("") + '<div id="myRequests"><p><span class="spinner"></span> جارٍ تحميل طلباتي من Firestore…</p></div></div>' +
       '<div class="card"><h3>الإحالة والإشعارات</h3>' +
       '<p>كود إحالتك: <strong dir="ltr">' + esc(state.account.referralCode || "--") + '</strong> — شاركه مع صديق؛ عند اعتماد مالك المنصة إحالته تحصلان على 10 أيام إضافية (بحد 5 إحالات معتمدة).</p>' +
@@ -1563,7 +1641,7 @@
     box.querySelectorAll("[data-upgrade],[data-renew]").forEach(function (b) {
       b.onclick = function () {
         var plan = platformPlans().filter(function (pl) { return pl.id === (b.dataset.upgrade || b.dataset.renew); })[0];
-        var kind = b.hasAttribute("data-upgrade") ? "طلب ترقية" : "طلب تجديد";
+        var kind = b.hasAttribute("data-upgrade") ? (subscriptionExpired() ? "طلب اشتراك" : "طلب ترقية") : "طلب تمديد";
         var billing = $("#upBilling").value;
         confirmAction(kind + " إلى " + plan.name,
           "سيُرسل الطلب لمالك المنصة بانتظار اعتماده. لا بيع أو قبض الآن، والتفعيل بعد الاستلام والحسم النظامي.",

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=332">
+<link rel="stylesheet" href="assets/app.css?v=340">
 </head>
 <body data-theme="mint">
 <header class="top">
@@ -18,7 +18,7 @@
   <audio id="podcastAudio" preload="metadata"></audio>
 </div></div>
 <div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.3.2</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.4.0</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
@@ -176,13 +176,13 @@
 <!-- SUBSCRIBE -->
 <div id="view-subscribe" class="hidden">
   <h2>طلب اشتراك</h2>
-  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=332#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=340#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=332#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=340#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -198,13 +198,13 @@
   <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
   <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=332#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=340#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=332#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=340#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -214,17 +214,29 @@
     <button class="btn ghost" id="switchUser">تبديل المختص</button>
   </div>
   <div id="modeBanner" class="notice" role="status"></div>
+  <div class="portal-layout">
+  <aside class="side-nav" id="dashTabs" aria-label="قائمة خدمات نت برو">
+    <h3>خدماتي</h3>
+    <div class="side-group">نظرة عامة</div>
+    <button data-tab="overview" class="active">🏠 نظرة عامة</button>
+    <div class="side-group">الشبكة والواي فاي</div>
+    <button data-tab="devices">📱 الأجهزة <span class="lock">مدفوعة</span></button>
+    <button data-tab="wifi">📶 الواي فاي وأوقاته <span class="lock">مدفوعة</span></button>
+    <button data-tab="sites">🌐 إدارة المواقع <span class="lock">مدفوعة</span></button>
+    <button data-tab="speed">🚀 سرعة الأجهزة <span class="lock">مدفوعة</span></button>
+    <div class="side-group">الخدمات</div>
+    <button data-tab="services">🧰 الخدمات المدفوعة والمجانية المحدودة</button>
+    <button data-tab="diag">🩺 التشخيص والإصلاح</button>
+    <div class="side-group">حسابي</div>
+    <button type="button" data-go="subscribe">💳 اشتراكي وفواتيري</button>
+    <button type="button" data-go="subscribe">💬 تواصل ودعم</button>
+    <button type="button" data-go="plans">📦 باقتي الحالية والترقية والتمديد</button>
+    <button data-tab="diag">⚙️ الإعدادات</button>
+  </aside>
+  <div class="portal-content">
   <div id="agentBox" class="card"></div>
-  <div class="tabs" id="dashTabs">
-    <button data-tab="overview" class="active">نظرة عامة</button>
-    <button data-tab="wifi">الواي فاي وأوقاته</button>
-    <button data-tab="sites">إدارة المواقع</button>
-    <button data-tab="speed">سرعة الأجهزة</button>
-    <button data-tab="devices">الأجهزة</button>
-    <button data-tab="services">الخدمات</button>
-    <button data-tab="diag">التشخيص</button>
-  </div>
   <div id="tabBody"><div class="card"><h3>لوحة شبكتي الحقيقية</h3><p>لا بطاقات تجريبية. ادخل من «دخول المشترك» ثم «دخول نظام الشبكة» لعرض بيانات مودمك الحقيقية؛ ما لم يأتِ من الوسيط يظهر «--».</p></div></div>
+  </div></div>
 </div>
 </main>
 
@@ -240,8 +252,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=332"></script>
-<script src="assets/cloud.js?v=332"></script>
-<script src="assets/app.js?v=332"></script>
+<script src="assets/core.js?v=340"></script>
+<script src="assets/cloud.js?v=340"></script>
+<script src="assets/app.js?v=340"></script>
 </body>
 </html>
