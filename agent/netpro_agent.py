@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""NetPro local agent v2.0.0 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v2.1.0 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
+- Auto-pairing: the page mints a short-lived nonce, passes it only through
+  the local netpro:// protocol handler, then redeems it once from an
+  allowed origin. The nonce is never a modem password and dies in 2 min.
 - CORS restricted to the NetPro Pages origin and localhost pages.
 - Modem password lives only in this process memory; disconnect wipes it.
 - Write actions return 409 until a modem capability is proven live.
@@ -12,7 +15,8 @@ import argparse, json, os, re, secrets, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
+NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.\-]{1,253}$")
@@ -26,6 +30,8 @@ class State:
         self.token = None
         self.modem = None          # {address, username, password} memory only
         self.port = None
+        self.autopair_nonce = None
+        self.autopair_expires = 0
     def new_pair_code(self):
         with self.lock:
             self.pair_code = "%06d" % secrets.randbelow(1000000)
@@ -38,6 +44,23 @@ class State:
             if not secrets.compare_digest(str(code or ""), self.pair_code):
                 return None, "رمز الاقتران غير صحيح."
             self.pair_code = None  # one-time
+            self.token = secrets.token_urlsafe(24)
+            return self.token, None
+    def arm_autopair(self, nonce):
+        if not NONCE_RE.match(str(nonce or "")):
+            return False
+        with self.lock:
+            self.autopair_nonce = str(nonce)
+            self.autopair_expires = time.time() + 120
+        return True
+    def autopair(self, nonce):
+        with self.lock:
+            if not self.autopair_nonce or time.time() > self.autopair_expires:
+                self.autopair_nonce = None
+                return None, "انتهت مهلة الاقتران التلقائي؛ اضغط زر التشغيل مجددًا."
+            if not secrets.compare_digest(str(nonce or ""), self.autopair_nonce):
+                return None, "رمز الاقتران التلقائي غير مطابق."
+            self.autopair_nonce = None  # one-time
             self.token = secrets.token_urlsafe(24)
             return self.token, None
     def authed(self, token):
@@ -141,6 +164,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
                                         "port": STATE.port, "paired": bool(STATE.token),
+                                        "autopairArmed": bool(STATE.autopair_nonce),
                                         "modemSession": bool(STATE.modem)})
         if path in ("/", "/index.html"):
             return self.serve_file("index.html", "text/html; charset=utf-8")
@@ -169,6 +193,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         data = self.body_json()
+        if path == "/api/arm-autopair":
+            # Local launcher only: browsers always send Origin on POST fetch,
+            # so a web page can never satisfy "no Origin + launcher header".
+            if self.headers.get("Origin") or self.headers.get("X-NetPro-Launcher") != "1":
+                return self.send_json(403, {"ok": False, "error": "تسليح الاقتران للمشغّل المحلي فقط."})
+            if not STATE.arm_autopair(data.get("nonce")):
+                return self.send_json(400, {"ok": False, "error": "رمز اقتران تلقائي غير صالح."})
+            log("autopair armed by local launcher")
+            return self.send_json(200, {"ok": True})
+        if path == "/api/autopair":
+            if not self.origin_ok() or not self.headers.get("Origin"):
+                return self.send_json(403, {"ok": False, "error": "أصل غير مسموح."})
+            token, err = STATE.autopair(data.get("nonce"))
+            if err: return self.send_json(401, {"ok": False, "error": err})
+            log("autopaired ok")
+            return self.send_json(200, {"ok": True, "token": token, "port": STATE.port})
         if path == "/api/pair":
             if not self.origin_ok():
                 return self.send_json(403, {"ok": False, "error": "أصل غير مسموح."})
@@ -225,12 +265,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--autopair-nonce", default="")
     args = ap.parse_args()
     srv, port = pick_port(args.port)
     if not srv:
         print("[ERROR] No free local port near %d. Close the old agent window and retry." % args.port)
         return 1
     STATE.port = port
+    if args.autopair_nonce:
+        STATE.arm_autopair(args.autopair_nonce)
     code = STATE.new_pair_code()
     print("=" * 60)
     print(" NetPro Local Agent v%s is running." % VERSION)

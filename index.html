@@ -9,7 +9,7 @@
 </head>
 <body data-theme="mint">
 <header class="top"><div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 2.0.0</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 2.1.0</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
@@ -29,8 +29,19 @@
     <h1>واي فاي بيتك… تحت يدك</h1>
     <p>جدول أوقات الواي فاي، أدر المواقع المسموحة والمحظورة، ووزّع السرعة على الأجهزة — من صفحة عربية بسيطة، ودون حظر أي جهاز.</p>
     <div class="row" style="justify-content:center">
-      <button class="btn" data-go="support">افحص دعم مودمك قبل الاشتراك</button>
+      <button class="btn" id="autoStartBtn" style="font-size:20px;padding:16px 34px">▶ تشغيل الوسيط تلقائيًا</button>
+      <button class="btn ghost" data-go="support">افحص دعم مودمك قبل الاشتراك</button>
       <button class="btn ghost" id="demoBtn">جرّب شبكة تجريبية جاهزة</button>
+    </div>
+    <p id="autoStartStatus" aria-live="polite"></p>
+    <div id="installPanel" class="notice warn hidden" style="text-align:start">
+      <strong>أول مرة فقط — خطوة تثبيت واحدة:</strong>
+      يبدو أن الوسيط غير مثبّت على هذا الجهاز بعد.
+      <ol>
+        <li>نزّل <a class="btn warn" href="NetPro-Setup.bat" download>مثبّت نت برو المجاني (ملف واحد)</a> وشغّله مرة واحدة؛ يثبّت الوسيط لحسابك الحالي فقط دون صلاحيات مدير.</li>
+        <li>ارجع لهذه الصفحة واضغط «تشغيل الوسيط تلقائيًا».</li>
+        <li>سيطلب ويندوز أو المتصفح تأكيد فتح نت برو مرة واحدة لأسباب أمنية — هذا التأكيد لا يستطيع أحد تجاوزه. وافق عليه، وبعدها يعمل الزر والاقتران تلقائيًا دون نسخ أي رمز ودون تشغيل أي ملف يدويًا.</li>
+      </ol>
     </div>
   </div>
   <h2>خدمات مجانية دون حساب</h2>

@@ -14,12 +14,13 @@ class AgentTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
-    def call(self, path, data=None, token=None, origin=None):
+    def call(self, path, data=None, token=None, origin=None, extra=None):
         req = urllib.request.Request(self.base + path,
             data=json.dumps(data).encode() if data is not None else None,
             headers={"Content-Type": "application/json",
                      **({"X-NetPro-Token": token} if token else {}),
-                     **({"Origin": origin} if origin else {})},
+                     **({"Origin": origin} if origin else {}),
+                     **(extra or {})},
             method="POST" if data is not None else "GET")
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
@@ -27,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.0.0")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.1.0")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -53,6 +54,47 @@ class AgentTest(unittest.TestCase):
     def test_09_no_device_blocking_action(self):
         s, _ = self.call("/api/apply", {"action": "device.block", "confirmed": True}, token=self.token)
         self.assertEqual(s, 400)
+    def test_11_autopair_arm_requires_local_launcher(self):
+        nonce = "a" * 32
+        # A web page (Origin present) can never arm autopairing.
+        s, _ = self.call("/api/arm-autopair", {"nonce": nonce},
+                         origin="https://halshuhib.github.io",
+                         extra={"X-NetPro-Launcher": "1"})
+        self.assertEqual(s, 403)
+        # No launcher header: rejected.
+        s, _ = self.call("/api/arm-autopair", {"nonce": nonce})
+        self.assertEqual(s, 403)
+        # Local launcher (no Origin + header): armed.
+        s, j = self.call("/api/arm-autopair", {"nonce": nonce},
+                         extra={"X-NetPro-Launcher": "1"})
+        self.assertEqual(s, 200); self.assertTrue(j["ok"])
+    def test_12_autopair_redeem_once_allowed_origin_only(self):
+        nonce = "b" * 32
+        s, _ = self.call("/api/arm-autopair", {"nonce": nonce},
+                         extra={"X-NetPro-Launcher": "1"})
+        self.assertEqual(s, 200)
+        # Foreign origin cannot redeem, and does not burn the nonce.
+        s, _ = self.call("/api/autopair", {"nonce": nonce}, origin="https://evil.example")
+        self.assertEqual(s, 403)
+        # Wrong nonce rejected.
+        s, _ = self.call("/api/autopair", {"nonce": "c" * 32},
+                         origin="https://halshuhib.github.io")
+        self.assertEqual(s, 401)
+        # Correct nonce from the NetPro origin: paired.
+        s, j = self.call("/api/autopair", {"nonce": nonce},
+                         origin="https://halshuhib.github.io")
+        self.assertEqual(s, 200); self.assertTrue(j["token"])
+        # One-time: replay rejected.
+        s, _ = self.call("/api/autopair", {"nonce": nonce},
+                         origin="https://halshuhib.github.io")
+        self.assertEqual(s, 401)
+    def test_13_autopair_expired_nonce_rejected(self):
+        nonce = "d" * 32
+        agent.STATE.arm_autopair(nonce)
+        agent.STATE.autopair_expires = 0
+        s, _ = self.call("/api/autopair", {"nonce": nonce},
+                         origin="https://halshuhib.github.io")
+        self.assertEqual(s, 401)
     def test_10_arp_parse(self):
         devs = agent.parse_arp(" 192.168.1.10  aa-bb-cc-00-00-01  dynamic\n 192.168.1.255 ff-ff-ff-ff-ff-ff static")
         self.assertEqual(len(devs), 1); self.assertEqual(devs[0]["mac"], "AA:BB:CC:00:00:01")

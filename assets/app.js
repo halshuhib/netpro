@@ -12,7 +12,7 @@
     account: store.get("account", null),       // subscription account (owner)
     systemUser: null,                          // specialist inside the system
     net: null, demo: false,
-    agent: { base: agentBase(), token: null, paired: false }
+    agent: { base: agentBase(), token: null, paired: false, modemConnected: false }
   };
   function agentBase() {
     var q = new URLSearchParams(location.search).get("agentPort");
@@ -158,30 +158,42 @@
   }
   function canWrite() { return state.systemUser && state.systemUser.id !== "viewer"; }
 
+  function modemFields() {
+    return '<div class="row"><div><label>عنوان المودم</label><input id="modemAddr" value="192.168.1.1"></div>' +
+      '<div><label>اسم مستخدم المودم</label><input id="modemUser" value="user" autocomplete="off"></div>' +
+      '<div><label>كلمة مرور المودم</label><div class="pw"><input id="modemPass" type="password" autocomplete="off"><button type="button" data-eye="modemPass">👁</button></div></div></div>' +
+      "<p>كلمة مرور المودم تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة ولا في أي رابط.</p>";
+  }
   function renderAgent() {
     var a = state.agent;
     $("#agentBox").innerHTML = "<h3>الوسيط المحلي على جهازك</h3>" +
       (a.paired
-        ? '<p><span class="badge">يعمل الآن — مقترن</span> العنوان ' + esc(a.base) + '</p>' +
+        ? '<p><span class="badge">يعمل الآن — مقترن تلقائيًا</span> العنوان ' + esc(a.base) + '</p>' +
+          (a.modemConnected ? "<p>جلسة المودم متصلة ومحفوظة في ذاكرة الوسيط فقط.</p>"
+            : modemFields() + '<p><button class="btn" id="modemConnectBtn">اتصال بالمودم</button></p>') +
           '<div class="row"><button class="btn ghost" id="agentDisconnect">فصل جلسة المودم ومسح كلمة مروره</button>' +
           '<button class="btn danger" id="agentStop">إيقاف الوسيط</button></div>'
-        : "<p>لربط مودمك الحقيقي: نزّل الوسيط وشغّل <b>start_netpro.bat</b> واترك نافذته مفتوحة، ثم أدخل رمز الاقتران الظاهر فيها.</p>" +
+        : '<p><button class="btn" id="autoStartBtn2" style="font-size:19px;padding:14px 30px">▶ تشغيل الوسيط تلقائيًا</button></p>' +
+          '<p id="autoStartStatus2" aria-live="polite">زر واحد: يشغّل الوسيط على جهازك ويقترن به تلقائيًا، دون نسخ رمز ودون تشغيل ملفات يدويًا. أول مرة فقط قد تحتاج مثبّتًا صغيرًا وتأكيد ويندوز/المتصفح مرة واحدة.</p>' +
+          modemFields() +
+          "<details><summary>الطريقة اليدوية الاحتياطية</summary>" +
+          "<p>نزّل الوسيط وشغّل <b>start_netpro.bat</b> واترك نافذته مفتوحة، ثم أدخل رمز الاقتران الظاهر فيها.</p>" +
           '<div class="row"><div><label>عنوان الوسيط</label><input id="agentBase" value="' + esc(a.base) + '"></div>' +
           '<div><label>رمز الاقتران لمرة واحدة</label><input id="pairCode" inputmode="numeric" placeholder="6 أرقام"></div></div>' +
-          '<div class="row"><div><label>عنوان المودم</label><input id="modemAddr" value="192.168.1.1"></div>' +
-          '<div><label>اسم مستخدم المودم</label><input id="modemUser" value="user" autocomplete="off"></div>' +
-          '<div><label>كلمة مرور المودم</label><div class="pw"><input id="modemPass" type="password" autocomplete="off"><button type="button" data-eye="modemPass">👁</button></div></div></div>' +
-          '<p><button class="btn" id="pairBtn">اقتران واتصال بالمودم</button></p>' +
-          "<p>كلمة مرور المودم تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة.</p>");
+          '<p><button class="btn ghost" id="pairBtn">اقتران يدوي واتصال بالمودم</button></p></details>');
     bindEyes($("#agentBox"));
+    var ab = $("#autoStartBtn2");
+    if (ab) ab.onclick = function () { autoStartAgent($("#autoStartStatus2")); };
+    var mc = $("#modemConnectBtn");
+    if (mc) mc.onclick = connectModem;
     var pb = $("#pairBtn");
     if (pb) pb.onclick = pairAgent;
     var dc = $("#agentDisconnect");
-    if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {}).then(function (r) { toast(r.message || "تم الفصل."); }); };
+    if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {}).then(function (r) { state.agent.modemConnected = false; renderAgent(); toast(r.message || "تم الفصل."); }); };
     var st = $("#agentStop");
     if (st) st.onclick = function () {
       confirmAction("إيقاف الوسيط", "سيتوقف الوسيط المحلي وتُمسح جلسة المودم. يمكنك تشغيله مجددًا من ملف التشغيل.", function () {
-        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; renderAgent(); toast("توقف الوسيط."); });
+        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; renderAgent(); toast("توقف الوسيط."); });
       });
     };
   }
@@ -191,6 +203,74 @@
     return fetch(state.agent.base + path, { method: "POST", headers: headers, body: JSON.stringify(data) })
       .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
   }
+  function connectModem() {
+    var pass = $("#modemPass").value, btn = $("#modemConnectBtn");
+    btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاتصال بالمودم…';
+    agentPost("/api/modem/connect", { address: $("#modemAddr").value, username: $("#modemUser").value, password: pass })
+      .then(function (r) {
+        if ($("#modemPass")) $("#modemPass").value = "";
+        if (!r.ok) throw new Error(r.error || "فشل الاتصال بالمودم.");
+        state.agent.modemConnected = true; renderAgent(); toast(r.message || "تم الاتصال بالمودم.");
+      }).catch(function (e) {
+        if ($("#modemPass")) $("#modemPass").value = "";
+        btn.disabled = false; btn.textContent = "اتصال بالمودم";
+        toast("تعذر الاتصال بالمودم: " + e.message);
+      });
+  }
+  // One-button auto start: mint a one-time nonce, hand it to the local
+  // netpro:// protocol handler, discover the agent port, redeem the nonce.
+  // The modem password is never in the protocol URL.
+  function autoStartAgent(statusEl) {
+    var nonceBytes = new Uint8Array(18);
+    (window.crypto || {}).getRandomValues ? crypto.getRandomValues(nonceBytes)
+      : nonceBytes.forEach(function (_, i) { nonceBytes[i] = Math.floor(Math.random() * 256); });
+    var nonce = Array.prototype.map.call(nonceBytes, function (b) {
+      return ("0" + b.toString(16)).slice(-2);
+    }).join("");
+    function say(m) { if (statusEl) statusEl.innerHTML = '<span class="spinner"></span> ' + esc(m); }
+    say("جارٍ تشغيل الوسيط على جهازك… إن طلب ويندوز أو المتصفح تأكيد فتح نت برو فوافق عليه.");
+    var frame = document.createElement("iframe");
+    frame.style.display = "none";
+    frame.src = "netpro://start?nonce=" + nonce;
+    document.body.appendChild(frame);
+    setTimeout(function () { frame.remove(); }, 3000);
+    var deadline = Date.now() + 15000, ports = [];
+    for (var p = 8765; p < 8785; p++) ports.push(p);
+    function tryPort(i) {
+      if (Date.now() > deadline) return Promise.reject(new Error("timeout"));
+      var base = "http://127.0.0.1:" + ports[i % ports.length];
+      return fetch(base + "/api/status").then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.service !== "netpro-agent") throw new Error("not-agent");
+          return fetch(base + "/api/autopair", { method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nonce: nonce }) })
+            .then(function (r) { return r.json(); })
+            .then(function (j2) {
+              if (!j2.ok) throw new Error(j2.error || "autopair");
+              return { base: base, token: j2.token };
+            });
+        })
+        .catch(function () {
+          return new Promise(function (res) { setTimeout(res, 350); })
+            .then(function () { return tryPort(i + 1); });
+        });
+    }
+    tryPort(0).then(function (r) {
+      state.agent.base = r.base; state.agent.token = r.token; state.agent.paired = true;
+      if (statusEl) statusEl.textContent = "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه.";
+      if (!state.net) { state.demo = false; state.net = C.demoNetwork(); state.systemUser = ROLES[0]; }
+      openDash();
+      toast("يعمل الوسيط الآن واقترن تلقائيًا. أدخل بيانات مودمك مرة واحدة للاتصال به.");
+    }).catch(function () {
+      if (statusEl) statusEl.textContent = "لم يرد الوسيط بعد. إن كانت هذه أول مرة فثبّته بالخطوة الواحدة أسفل، ثم اضغط الزر مجددًا.";
+      var panel = $("#installPanel");
+      if (panel) { panel.classList.remove("hidden"); panel.scrollIntoView({ behavior: "smooth" }); }
+      else toast("لم يرد الوسيط. أول مرة: نزّل مثبّت نت برو من الصفحة الرئيسية وشغّله مرة واحدة، ثم اضغط الزر مجددًا.");
+    });
+  }
+  var heroAuto = $("#autoStartBtn");
+  if (heroAuto) heroAuto.onclick = function () { autoStartAgent($("#autoStartStatus")); };
   function pairAgent() {
     state.agent.base = $("#agentBase").value.replace(/\/$/, "");
     var btn = $("#pairBtn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاقتران…';
@@ -201,6 +281,7 @@
       return agentPost("/api/modem/connect", { address: $("#modemAddr").value, username: $("#modemUser").value, password: pass });
     }).then(function (r) {
       $("#modemPass") && ($("#modemPass").value = "");
+      state.agent.modemConnected = !!r.ok;
       renderAgent();
       toast(r.message || "تم الاتصال.");
     }).catch(function (e) {
