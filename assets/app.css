@@ -460,3 +460,30 @@ nav.main button.owner-nav{background:linear-gradient(135deg,#38bdf8,#0b63ce)}
 .picture-upgrade{background:linear-gradient(135deg,#0b63ce,#0a2540)}
 .owner-panel>h4{color:#0a2540;font-size:21px;margin:4px 0 12px}
 .saas-side button.active{background:linear-gradient(135deg,#0b63ce,#0a4a9e);color:#fff}
+
+/* v3.10.0 approved seven screens: popup auth + grouped fixed sidebars + modem flow */
+body.auth-open{overflow:hidden}
+.auth-modal{z-index:90;background:rgba(4,18,42,.62);backdrop-filter:blur(3px)}
+.auth-modal .auth-box{position:relative;max-width:560px;max-height:calc(100vh - 36px);overflow-y:auto;border-radius:28px;padding:34px 38px 28px;box-shadow:0 28px 80px rgba(4,18,42,.38)}
+.auth-close{position:absolute;top:18px;inset-inline-end:18px;width:42px;height:42px;border:0;border-radius:50%;background:#eaf4ff;color:#0a2540;font-size:26px;line-height:1;cursor:pointer}
+.auth-brand{text-align:center;margin-bottom:20px}.auth-brand span{font-size:34px}
+.auth-brand h2{margin:4px 0 0;color:#0a2540;padding:0}.auth-brand h2::before{display:none}
+.auth-brand p{margin:2px 0 0;color:var(--muted)}
+.auth-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#eaf4ff;border-radius:16px;padding:6px;margin-bottom:20px}
+.auth-tabs button{font:inherit;font-weight:800;border:0;border-radius:12px;background:transparent;color:#52708c;padding:11px 6px;cursor:pointer;min-height:48px}
+.auth-tabs button.active{background:#fff;color:#0b63ce;box-shadow:0 5px 16px rgba(11,99,206,.18)}
+.auth-box .card{box-shadow:none;border:0;padding:0}
+.auth-box #authLoginBtn,.auth-submit{width:100%;font-size:19px;padding:14px}
+.auth-note{text-align:center;color:var(--muted);font-size:15px}
+.approved-side{background:linear-gradient(180deg,#061a33,#0a2540);border-color:#0a2540;color:#fff}
+.approved-side h3{color:#fff}.approved-side .side-subtitle{color:#b9d9f7;margin:0 0 8px;font-size:14px}
+.approved-side .side-group{color:#38bdf8}
+.approved-side button{color:#eaf4ff}.approved-side button:hover{background:rgba(56,189,248,.16)}
+.approved-side button.active{background:linear-gradient(135deg,#0b63ce,#0284c7);color:#fff}
+.approved-side .side-promo{color:#0a2540}
+.modem-flow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;list-style:none;padding:0;margin:18px 0}
+.modem-flow li{background:#eaf4ff;border:1.5px solid #bfdcff;border-radius:16px;padding:12px 8px;text-align:center;color:#52708c}
+.modem-flow li.active{background:#0b63ce;color:#fff;border-color:#0b63ce}
+.modem-flow strong{display:flex;align-items:center;justify-content:center;width:34px;height:34px;margin:0 auto 6px;border-radius:50%;background:#fff;color:#0b63ce}
+.modem-flow span,.modem-flow small{display:block}.modem-flow span{font-weight:900}.modem-flow small{font-size:12.5px}
+@media(max-width:640px){.auth-modal{padding:10px}.auth-modal .auth-box{padding:28px 20px 22px;border-radius:22px}.auth-tabs button{font-size:14px;padding-inline:2px}.modem-flow{grid-template-columns:repeat(5,minmax(92px,1fr));overflow-x:auto;padding-bottom:6px}}

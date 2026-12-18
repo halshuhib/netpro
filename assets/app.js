@@ -164,13 +164,21 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=391#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3100#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
   }
   function show(view) {
     if (VIEWS.indexOf(view) === -1) view = "home";
+    // v3.10.0 approved screens: login/reset/signup are one popup.
+    if (view === "auth" && !(typeof signedInRole === "function" && signedInRole())) {
+      openAuthModal("login"); return;
+    }
+    if (view === "subscribe" && !(typeof signedInRole === "function" && signedInRole())) {
+      openAuthModal("signup"); return;
+    }
+    if (view === "subscribe") moveAccountBox(false);
     var target = $("#view-" + view);
     if (!target) view = "home", target = $("#view-home");
     // Render BEFORE revealing: a render error can never leave a blank page,
@@ -198,6 +206,57 @@
       target.scrollIntoView({ block: "start", behavior: "auto" });
     });
   }
+  function moveAccountBox(toModal) {
+    var box = $("#accountBox"), slot = $(toModal ? "#accountModalSlot" : "#accountSlot");
+    if (box && slot && box.parentNode !== slot) slot.appendChild(box);
+  }
+  function switchAuthTab(tab) {
+    if (["login", "reset", "signup"].indexOf(tab) === -1) tab = "login";
+    document.querySelectorAll("[data-auth-tab]").forEach(function (b) {
+      var on = b.dataset.authTab === tab;
+      b.classList.toggle("active", on); b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll("[data-auth-panel]").forEach(function (panel) {
+      panel.classList.toggle("hidden", panel.dataset.authPanel !== tab);
+    });
+    if (tab === "login") { try { renderAuth(); } catch (e) {} }
+    if (tab === "signup") { moveAccountBox(true); try { renderAccount(); } catch (e) {} }
+    var focusEl = tab === "reset" ? $("#authResetEmail") :
+      tab === "signup" ? $("#accName") : $("#authEmail");
+    if (focusEl) setTimeout(function () { focusEl.focus(); }, 30);
+  }
+  function openAuthModal(tab) {
+    var modal = $("#authModal"); if (!modal) { show("home"); return; }
+    modal.classList.add("open"); modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("auth-open");
+    switchAuthTab(tab || "login");
+  }
+  function closeAuthModal() {
+    var modal = $("#authModal"); if (!modal) return;
+    modal.classList.remove("open"); modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("auth-open");
+  }
+  document.querySelectorAll("[data-auth-tab]").forEach(function (b) {
+    b.onclick = function () { switchAuthTab(b.dataset.authTab); };
+  });
+  document.querySelectorAll("[data-open-auth]").forEach(function (b) {
+    b.onclick = function () { openAuthModal(b.dataset.openAuth); };
+  });
+  var authModalEl = $("#authModal");
+  if (authModalEl) authModalEl.addEventListener("click", function (ev) {
+    if (ev.target === authModalEl) closeAuthModal();
+  });
+  var authCloseEl = $("#authModalClose");
+  if (authCloseEl) authCloseEl.onclick = closeAuthModal;
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") closeAuthModal();
+  });
+  var authResetForm = $("#authResetForm");
+  if (authResetForm) authResetForm.onsubmit = function (ev) {
+    ev.preventDefault();
+    requestPasswordReset($("#authResetEmail").value, $("#authResetSend"),
+      $("#authResetModalStatus"));
+  };
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
   // v3.9.2 compact home: sidebar switches panels (tabs), no long scroll.
@@ -586,7 +645,7 @@
   function bindAuthButton() {
     var btn = $("#authBtn"); if (!btn) return;
     btn.onclick = function () {
-      if (signedInRole()) signOutAll(); else show("auth");
+      if (signedInRole()) signOutAll(); else openAuthModal("login");
     };
     updateAuthButton();
   }
@@ -605,7 +664,7 @@
             .then(function () { return loadPricing(); });
         }).catch(function () {})
         .then(function () {
-          updateAuthButton(); show("owner");
+          updateAuthButton(); closeAuthModal(); show("owner");
           toast("أهلًا حسين، دخلت لوحة مالك المنصة." + (remember ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
         });
     });
@@ -681,7 +740,7 @@
       Cloud.signIn(email, pw, remember)
         .then(function (u) { cloudUser = u; return loadCloudProfile(u); })
         .then(function () {
-          updateAuthButton(); renderAuth();
+          updateAuthButton(); closeAuthModal(); show("system");
           toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك." +
             (remember ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
         })
@@ -1163,17 +1222,20 @@
         }).join("") : '<div class="picture-empty"><strong>--</strong><p>لا اشتراكات نشطة أو تجريبية بعد.</p></div>') +
         '<p><button type="button" class="btn ghost saas-add" data-owner-jump="ownerContact">+ إدارة الاشتراكات</button></p></aside></div>';
       panel.innerHTML =
-        '<div class="portal-layout saas-layout"><aside class="side-nav saas-side" aria-label="قائمة مالك البوابة Super Admin">' +
+        '<div class="portal-layout saas-layout"><aside class="side-nav saas-side approved-side" aria-label="قائمة مالك البوابة Super Admin">' +
         '<h3>👑 مالك البوابة</h3><span class="badge">Super Admin — كامل الصلاحيات</span>' +
-        '<div class="side-group">باقتي</div><span class="badge">باقتي الحالية: مالك المنصة — أعلى باقة كاملة</span>' +
+         '<p class="side-subtitle">باقتي: مالك المنصة · أعلى باقة كاملة</p>' +
+        '<div class="side-group">التشغيل</div>' +
         '<button type="button" data-owner-jump="ownerHome">🏠 الرئيسية والإحصائيات</button>' +
         '<button type="button" data-owner-jump="ownerContact">👥 إدارة المشتركين</button>' +
+         '<div class="side-group">المال</div>' +
         '<button type="button" data-owner-jump="ownerPlans">📦 إدارة الباقات</button>' +
         '<button type="button" data-owner-jump="ownerSubscriptions">🔁 الاشتراكات</button>' +
         '<button type="button" data-owner-jump="ownerFinance">💳 المدفوعات والفواتير</button>' +
         '<button type="button" data-owner-jump="ownerNetworks">🌐 الشبكات والراوترات</button>' +
         '<button type="button" data-owner-jump="ownerServices">🧩 إدارة الخدمات</button>' +
         '<button type="button" data-owner-jump="ownerCoupons">🏷️ إدارة الخصومات</button>' +
+         '<div class="side-group">الحوكمة</div>' +
         '<button type="button" data-owner-jump="ownerUsers">🔐 المستخدمون والصلاحيات RBAC</button>' +
         '<button type="button" data-owner-jump="ownerSupport">🛟 الدعم الفني</button>' +
         '<button type="button" data-owner-jump="ownerNotifications">🔔 الإشعارات</button>' +
@@ -1906,7 +1968,7 @@
         .then(function () {
           toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا في حسابك السحابي، وطلب باقة " +
             chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
-          renderAccount();
+          closeAuthModal(); show("subscribe");
         }).catch(function (e) { toast(Cloud.errAr(e)); });
       };
       return;

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=391">
+<link rel="stylesheet" href="assets/app.css?v=3100">
 </head>
 <body data-theme="mint">
 <header class="top">
@@ -18,7 +18,7 @@
   <audio id="podcastAudio" preload="metadata"></audio>
 </div></div>
 <div class="wrap topbar">
-  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">بوابة إدارة الشبكة المنزلية الذكية<small>شبكتك .. بين يديك — نت برو NetPro — الإصدار 3.9.2</small></div></div>
+  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">بوابة إدارة الشبكة المنزلية الذكية<small>شبكتك .. بين يديك — نت برو NetPro — الإصدار 3.10.0</small></div></div>
   <span class="portal-system-status" id="portalSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
@@ -202,6 +202,13 @@
   <div class="card support-card">
   <h2>افحص دعم مودمك قبل الاشتراك</h2>
   <p>اختر طراز مودمك. الفحص مجاني ودون حساب ودون كلمة مرور.</p>
+  <ol class="modem-flow" aria-label="خطوات ربط المودم بانسياب">
+    <li class="active"><strong>1</strong><span>افحص الدعم</span><small>نتيجة فورية</small></li>
+    <li><strong>2</strong><span>شغّل الوسيط</span><small>زر واحد</small></li>
+    <li><strong>3</strong><span>اقتران تلقائي</span><small>دون نسخ رمز</small></li>
+    <li><strong>4</strong><span>بيانات المودم</span><small>محليًا فقط</small></li>
+    <li><strong>5</strong><span>تحقق واعرض</span><small>أجهزة حقيقية أو --</small></li>
+  </ol>
   <div class="support-row"><div><label for="capSel">طراز المودم</label>
   <select id="capSel"></select></div>
   <button class="btn" id="capCheck" type="button">افحص الآن</button></div>
@@ -227,31 +234,16 @@
   <div class="notice warn">الدفع تحويل بنكي أو محفظة برقم الجوال، والتفعيل باعتماد مالك المنصة بعد الاستلام. لا بوابات دفع ولا تجربة تطلب بطاقة.</div>
 </div>
 
-<!-- UNIFIED LOGIN -->
-<div id="view-auth" class="hidden">
-  <h2>دخول</h2>
-  <div id="authBox"><div class="card"><h3>دخول</h3>
-  <p>أدخل بريدك وكلمة مرورك؛ يميّز النظام مالك المنصة عن المشترك تلقائيًا بالبريد.</p>
-  <form id="authLoginForm" method="post" autocomplete="on">
-  <label>البريد الإلكتروني</label><input id="authEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حسابك">
-  <label>كلمة المرور</label><div class="pw"><input id="authPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="authPass" aria-label="إظهار كلمة المرور">👁</button></div>
-  <label class="remember"><input type="checkbox" id="authRemember" checked><span>تذكرني على هذا الجهاز<small>تبقى مسجلًا دون إعادة كلمة المرور. زر الخروج يمسح الجلسة.</small></span></label>
-  <p><button class="btn" id="authLoginBtn" type="submit">دخول</button>
-  <button class="btn ghost" id="authReset" type="button">نسيت كلمة المرور؟</button>
-  <button class="btn ghost" type="button" data-go="subscribe">مشترك جديد</button></p>
-  <div id="authResetStatus" aria-live="polite"></div></form></div></div>
-</div>
+<!-- UNIFIED LOGIN (approved popup; box lives in auth modal) -->
+<div id="view-auth" class="hidden"><div class="card"><h2>دخول</h2><p>شاشة الدخول منبثقة فوق الصفحة.</p><p><button class="btn" type="button" data-open-auth="login">افتح نافذة الدخول</button></p></div></div>
 
-<!-- SUBSCRIBE -->
-<div id="view-subscribe" class="hidden">
-  <h2>طلب اشتراك</h2>
-  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=391#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
-</div>
+<!-- SUBSCRIBE (new subscription lives in auth modal; account hub slot here) -->
+<div id="view-subscribe" class="hidden"><h2>اشتراكي وفواتيري وتواصل ودعم</h2><div id="accountSlot"></div></div>
 
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=391#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3100#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -267,13 +259,13 @@
   <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
   <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=391#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=3100#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=391#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3100#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -292,17 +284,22 @@
   <div id="modeBanner" class="notice" role="status"></div>
   <button class="btn ghost side-toggle" id="sideToggle" type="button" aria-expanded="false" aria-controls="dashTabs">☰ قائمة الخدمات</button>
   <div class="portal-layout">
-  <aside class="side-nav picture-side" id="dashTabs" aria-label="قائمة بوابة إدارة الشبكة المنزلية الذكية — أقسام لوحة المشترك العشرة">
-    <button data-tab="overview" class="active">🏠 الرئيسية</button>
-    <button data-tab="devices">📡 الشبكة والأجهزة</button>
+  <aside class="side-nav picture-side approved-side" id="dashTabs" aria-label="قائمة بوابة إدارة الشبكة المنزلية الذكية — أقسام لوحة المشترك العشرة">
+    <h3>🏠 لوحة التحكم</h3><p class="side-subtitle">المشترك · الباقة --</p>
+    <div class="side-group">الشبكة</div>
+    <button data-tab="overview" class="active">🏠 نظرة عامة</button>
+    <button data-tab="devices">📡 الأجهزة</button>
     <button data-tab="wifi">📶 الواي فاي وأوقاته</button>
-    <button data-tab="sites">👨‍👩‍👧 الرقابة الأبوية والمواقع</button>
+    <button data-tab="sites">🌐 إدارة المواقع</button>
     <button data-tab="speed">🚀 سرعة الأجهزة</button>
-    <button data-tab="services">🧩 الخدمات والتقارير والإحصائيات والإشعارات والتنبيهات والدعم الفني</button>
+    <div class="side-group">الأسرة</div>
+    <button data-tab="sites">👨‍👩‍👧 رقابة أبوية</button>
+    <button data-tab="services">🎟️ الضيوف وQR والأوضاع — التقارير والإحصائيات والإشعارات والتنبيهات</button>
+    <div class="side-group">حسابي</div>
+    <button type="button" data-go="plans">👑 باقتي والترقية — إدارة الباقات والاشتراكات</button>
+    <button type="button" data-go="subscribe">💳 فواتيري وتواصل والدعم الفني</button>
     <button data-tab="diag">🛡️ إدارة النظام — الأمن والحماية والتشخيص</button>
-    <button type="button" data-go="plans">👑 إدارة الباقات والاشتراكات</button>
-    <button type="button" data-go="subscribe">💳 اشتراكي وفواتيري</button>
-    <button type="button" data-go="system">👥 إدارة المستخدمين والإعدادات العامة</button>
+    <button type="button" data-go="system">👥 المستخدمون والإعدادات</button>
     <div class="side-promo"><strong>إدارة احترافية لشبكتك المنزلية</strong><span class="side-promo-house" aria-hidden="true">🏡📶</span><small>واي فاي ومواقع وسرعة أجهزة من مكان واحد</small></div>
   </aside>
   <div class="portal-content">
@@ -313,7 +310,7 @@
 </main>
 
 <footer class="portal-footer"><div class="wrap portal-footer-inner">
-  <span>الإصدار v3.9.2</span>
+  <span>الإصدار v3.10.0</span>
   <span>جميع الحقوق محفوظة - بوابة إدارة الشبكة المنزلية الذكية ©2026 — لا حظر أجهزة، وكلمة مرور مودمك تبقى على جهازك فقط</span>
   <span>آخر تحديث: <span id="footerUpdated">--</span></span>
 </div></footer>
@@ -325,11 +322,44 @@
 <div class="modal" id="toastModal"><div class="box"><p id="toastText"></p>
   <button class="btn" id="toastOk">حسنًا، فهمت</button></div></div>
 
+<div class="modal auth-modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" aria-hidden="true">
+  <div class="box auth-box">
+    <button class="auth-close" id="authModalClose" type="button" aria-label="إغلاق نافذة الدخول">×</button>
+    <div class="auth-brand"><span aria-hidden="true">🏠📶</span><h2 id="authModalTitle">نت برو NetPro</h2><p>بوابة إدارة الشبكة المنزلية الذكية</p></div>
+    <div class="auth-tabs" role="tablist" aria-label="خيارات الدخول">
+      <button type="button" role="tab" data-auth-tab="login" class="active" aria-selected="true">تسجيل الدخول</button>
+      <button type="button" role="tab" data-auth-tab="reset" aria-selected="false">نسيت كلمة المرور</button>
+      <button type="button" role="tab" data-auth-tab="signup" aria-selected="false">اشتراك جديد</button>
+    </div>
+    <section data-auth-panel="login"><div id="authBox"><div class="card"><h3>دخول</h3>
+  <p>أدخل بريدك وكلمة مرورك؛ يميّز النظام مالك المنصة عن المشترك تلقائيًا بالبريد.</p>
+  <form id="authLoginForm" method="post" autocomplete="on">
+  <label>البريد الإلكتروني</label><input id="authEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حسابك">
+  <label>كلمة المرور</label><div class="pw"><input id="authPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="authPass" aria-label="إظهار كلمة المرور">👁</button></div>
+  <label class="remember"><input type="checkbox" id="authRemember" checked><span>تذكرني على هذا الجهاز<small>تبقى مسجلًا دون إعادة كلمة المرور. زر الخروج يمسح الجلسة.</small></span></label>
+  <p><button class="btn" id="authLoginBtn" type="submit">دخول</button>
+  <button class="btn ghost" id="authReset" type="button">نسيت كلمة المرور؟</button>
+  <button class="btn ghost" type="button" data-go="subscribe">مشترك جديد</button></p>
+  <div id="authResetStatus" aria-live="polite"></div></form></div></div>
+<p class="auth-note">نموذج واحد للأدمن والمشترك والموظف، ويميّز النظام دورك بعد الدخول. يتحول الزر بعدها إلى «خروج» مع اسمك ودورك.</p></section>
+    <section data-auth-panel="reset" class="hidden">
+      <div class="card auth-inner-card"><h3>نسيت كلمة المرور</h3>
+      <p>أدخل بريد حسابك وسنرسل رابط استعادة واحدًا. لا تطلب رابطًا جديدًا قبل وصول السابق لأن الجديد يلغي القديم.</p>
+      <form id="authResetForm" method="post" autocomplete="on">
+      <label>البريد الإلكتروني</label><input id="authResetEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="name@example.com">
+      <p><button class="btn auth-submit" id="authResetSend" type="submit">إرسال رابط الاستعادة</button></p>
+      <div id="authResetModalStatus" aria-live="polite"></div></form></div>
+    </section>
+    <section data-auth-panel="signup" class="hidden"><div id="accountModalSlot"></div></section>
+  </div>
+</div>
+<div id="accountHolder" class="hidden"><div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3100#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+</div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=391"></script>
-<script src="assets/cloud.js?v=391"></script>
-<script src="assets/app.js?v=391"></script>
+<script src="assets/core.js?v=3100"></script>
+<script src="assets/cloud.js?v=3100"></script>
+<script src="assets/app.js?v=3100"></script>
 </body>
 </html>
