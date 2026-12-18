@@ -5,6 +5,9 @@ assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['جارٍ تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('2.1.1'));
+assert(html.includes('id="autoStartStatus"') && html.includes('2.2.0'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
+
+for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
+assert(!js.includes('Promise.any(checks)'), 'no parallel port storm');
 console.log('NETPRO UI AUTO-START TESTS PASSED');

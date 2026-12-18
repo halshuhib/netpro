@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v2.1.1 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v2.2.0 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -15,7 +15,7 @@ import argparse, json, os, re, secrets, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "2.1.1"
+VERSION = "2.2.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -72,6 +72,24 @@ class State:
 STATE = State()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_PATH = os.path.join(ROOT, "netpro-diagnostic.log")
+STARTED_AT = time.strftime("%Y-%m-%d %H:%M:%S")
+
+def device_id():
+    """Stable 48-bit id for Chrome Private Network Access; not a secret."""
+    path = os.path.join(ROOT, "netpro-device-id.txt")
+    try:
+        v = open(path).read().strip()
+        if re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", v):
+            return v
+    except OSError:
+        pass
+    v = ":".join("%02x" % b for b in secrets.token_bytes(6))
+    try:
+        with open(path, "w") as f:
+            f.write(v)
+    except OSError:
+        pass
+    return v
 
 def log(msg):
     try:
@@ -123,6 +141,9 @@ class Handler(BaseHTTPRequestHandler):
     def origin_ok(self):
         origin = self.headers.get("Origin", "")
         return (not origin) or origin in ALLOWED_ORIGINS or bool(LOCAL_ORIGIN.match(origin))
+    def pna_headers(self):
+        self.send_header("Private-Network-Access-Name", "netpro-agent")
+        self.send_header("Private-Network-Access-ID", device_id())
     def send_json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -131,6 +152,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin and self.origin_ok():
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.pna_headers()
             self.send_header("Vary", "Origin")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -145,6 +167,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-NetPro-Token, X-NetPro-Launcher")
+            self.send_header("Access-Control-Max-Age", "86400")
+            self.pna_headers()
         self.send_header("Content-Length", "0")
         self.end_headers()
     def body_json(self):
@@ -165,7 +189,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
                                         "port": STATE.port, "paired": bool(STATE.token),
                                         "autopairArmed": bool(STATE.autopair_nonce),
-                                        "modemSession": bool(STATE.modem)})
+                                        "modemSession": bool(STATE.modem),
+                                        "startedAt": STARTED_AT, "pid": os.getpid()})
         if path in ("/", "/index.html"):
             return self.serve_file("index.html", "text/html; charset=utf-8")
         if path.startswith("/assets/") and ".." not in path:

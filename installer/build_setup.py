@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Build NetPro-Setup.bat: one free file that installs the local agent and
-registers netpro:// for the current Windows user (HKCU, no admin).
-Agent + launcher sources are embedded base64 and decoded with certutil."""
+local UI, registers netpro:// for the current Windows user (HKCU, no
+admin), verifies the registration, starts the agent, waits for its reply,
+and opens the local NetPro page already paired. Sources are embedded
+base64 and decoded with certutil. The window never closes on error: it
+prints the reason, the fix step, and the diagnostic log path."""
 import base64, os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -11,52 +14,74 @@ def b64_lines(rel):
     s = base64.b64encode(data).decode()
     return [s[i:i + 76] for i in range(0, len(s), 76)]
 
-def emit(lines, rel, dest_name):
-    lines.append('> "%%DEST%%\\%s.b64" echo %s' % (dest_name, b64_lines(rel)[0]))
+def emit(lines, rel, dest_expr, dest_name):
+    lines.append('> %s echo %s' % (dest_expr + ".b64\"", b64_lines(rel)[0]))
     for chunk in b64_lines(rel)[1:]:
-        lines.append('>> "%%DEST%%\\%s.b64" echo %s' % (dest_name, chunk))
-    lines.append('certutil -decode -f "%%DEST%%\\%s.b64" "%%DEST%%\\%s" >nul' % (dest_name, dest_name))
-    lines.append('del "%%DEST%%\\%s.b64"' % dest_name)
+        lines.append('>> %s echo %s' % (dest_expr + ".b64\"", chunk))
+    lines.append('certutil -f -decode %s %s >nul' % (dest_expr + ".b64\"", dest_expr + "\""))
+    lines.append('if errorlevel 1 goto decode_failed')
+    lines.append('del %s' % (dest_expr + ".b64\""))
+    lines.append('if not exist %s goto decode_failed' % (dest_expr + "\""))
 
 def build():
     L = []
     L += ["@echo off", "setlocal", "title NetPro Setup",
           "echo ============================================================",
-          "echo  NetPro one-time setup (free, current user only, no admin)",
-          "echo  Installs the local agent and registers the netpro:// button.",
-          "echo  After this, the NetPro page button starts the agent for you.",
+          "echo  NetPro setup (free, current user only, no admin)",
+          "echo  Installs the local agent + local page, registers the",
+          "echo  netpro:// button, starts the agent, verifies it replies,",
+          "echo  and opens NetPro already paired. This window stays open",
+          "echo  and explains any error with its fix step.",
           "echo ============================================================",
-          'set "DEST=%LOCALAPPDATA%\\NetPro\\agent"',
+          'set "BASE=%LOCALAPPDATA%\\NetPro"',
+          'set "DEST=%BASE%\\agent"',
           'if not exist "%DEST%" mkdir "%DEST%"',
+          'if not exist "%BASE%\\assets" mkdir "%BASE%\\assets"',
           "py -3 --version >nul 2>nul",
           "if not errorlevel 1 goto have_py",
-          "python --version >nul 2>nul",
+          'python --version 2>nul | findstr /C:"Python 3." >nul',
           "if not errorlevel 1 goto have_python",
           "echo [ERROR] Python 3 was not found on this PC.",
-          'echo Install Python 3 from python.org, tick "Add python.exe to PATH", then run this setup again.',
+          'echo Fix: install Python 3 from python.org, tick "Add python.exe to PATH", then run this setup again.',
           "goto end",
           ":have_py", 'set "PY=py -3"', "goto install",
           ":have_python", 'set "PY=python"', "goto install",
           ":install",
-          "echo Installing NetPro agent to %DEST% ..."]
-    emit(L, "agent/netpro_agent.py", "netpro_agent.py")
-    emit(L, "agent/netpro_launcher.py", "netpro_launcher.py")
-    L += ['%PY% "%DEST%\\netpro_launcher.py" --install',
+          "echo Installing NetPro to %BASE% ..."]
+    emit(L, "agent/netpro_agent.py", '"%DEST%\\netpro_agent.py', "netpro_agent.py")
+    emit(L, "agent/netpro_launcher.py", '"%DEST%\\netpro_launcher.py', "netpro_launcher.py")
+    emit(L, "index.html", '"%BASE%\\index.html', "index.html")
+    emit(L, "assets/app.js", '"%BASE%\\assets\\app.js', "app.js")
+    emit(L, "assets/app.css", '"%BASE%\\assets\\app.css', "app.css")
+    emit(L, "assets/core.js", '"%BASE%\\assets\\core.js', "core.js")
+    L += ['> "%BASE%\\NetPro-Uninstall.bat" echo @echo off',
+          '>> "%BASE%\\NetPro-Uninstall.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --uninstall',
+          '>> "%BASE%\\NetPro-Uninstall.bat" echo pause',
+          '> "%BASE%\\NetPro-SelfTest.bat" echo @echo off',
+          '>> "%BASE%\\NetPro-SelfTest.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --selftest',
+          '>> "%BASE%\\NetPro-SelfTest.bat" echo pause',
+          '%PY% "%DEST%\\netpro_launcher.py" --install-open',
           "if errorlevel 1 goto failed",
-          '> "%LOCALAPPDATA%\\NetPro\\NetPro-Uninstall.bat" echo @echo off',
-          '>> "%LOCALAPPDATA%\\NetPro\\NetPro-Uninstall.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --uninstall',
-          '>> "%LOCALAPPDATA%\\NetPro\\NetPro-Uninstall.bat" echo pause',
           "echo.",
-          "echo [OK] Setup finished. Go back to the NetPro page and press:",
-          "echo      the auto-start button. Windows or your browser may ask",
-          "echo      once to confirm opening NetPro - that is a security",
-          "echo      prompt nobody can bypass. Allow it, and pairing is",
-          "echo      automatic after that. No codes to copy, no BAT to run.",
+          "echo [OK] Setup finished AND verified: protocol registered,",
+          "echo      agent started and replied, local NetPro page opened",
+          "echo      already paired. Keep using that local page, or press",
+          "echo      the auto-start button on the public page - if Chrome",
+          "echo      asks to allow local network access or opening NetPro,",
+          "echo      allow it once.",
+          "goto end",
+          ":decode_failed",
+          "echo [ERROR] A setup file could not be written or decoded.",
+          "echo Fix: close any NetPro window, run this setup again, and",
+          "echo      check that %BASE% is writable by your Windows user.",
           "goto end",
           ":failed",
-          "echo [ERROR] Setup failed. Nothing was registered. Try running it again.",
+          "echo [ERROR] Setup self-check failed - see the reason above.",
+          "echo Fix: run this setup again; if it repeats, send the file",
+          "echo      %BASE%\\netpro-diagnostic.log (it has no passwords).",
           ":end",
           "echo.",
+          "echo Diagnostic log: %BASE%\\netpro-diagnostic.log",
           "echo Press any key to close.",
           "pause >nul",
           "endlocal"]

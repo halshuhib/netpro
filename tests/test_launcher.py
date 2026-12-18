@@ -28,5 +28,22 @@ class LauncherTest(unittest.TestCase):
         finally:
             srv.shutdown()
 
+    def test_ensure_agent_spawns_and_answers(self):
+        # Real spawn path: launcher picks a free port, starts the agent
+        # detached, waits for /api/status, arms autopair exactly once.
+        nonce = "f" * 32
+        port, st = launcher.ensure_agent(nonce)
+        self.assertIsNotNone(port, st)
+        self.assertEqual(st["service"], "netpro-agent")
+        self.assertEqual(st["version"], "2.2.0")
+        j = launcher._request(port, "/api/autopair", {"nonce": nonce},
+                              headers={"Origin": "https://halshuhib.github.io"})
+        self.assertTrue(j["ok"] and j["token"])
+        launcher._request(port, "/api/stop", {}, headers={"X-NetPro-Launcher": "1"})
+
+    def test_pick_free_port_and_selftest(self):
+        self.assertIn(launcher.pick_free_port(), range(8765, 8785))
+        self.assertEqual(launcher.selftest(), 0)
+
 if __name__ == "__main__":
     unittest.main()

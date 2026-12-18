@@ -255,6 +255,8 @@
     function finish(ok, msg) {
       if (!autoStartRun) return;
       autoStartRun = null;
+      store.set("lastAutoStart", { ok: ok, msg: msg, at: new Date().toISOString(),
+        origin: location.origin, agentBase: state.agent.base });
       clearInterval(tick);
       window.removeEventListener("blur", onBlur);
       btns.forEach(function (b) { b.disabled = false; b.innerHTML = "▶ تشغيل الوسيط تلقائيًا"; });
@@ -301,6 +303,7 @@
     }, 2500);
     function fetchTimeout(url, opts) {
       opts = opts || {};
+      opts.mode = "cors"; opts.credentials = "omit"; opts.cache = "no-store";
       try { opts.targetAddressSpace = "loopback"; } catch (e) {}
       if (window.AbortController) {
         var ctl = new AbortController(); opts.signal = ctl.signal;
@@ -313,11 +316,18 @@
     function round() {
       if (cancelled || !autoStartRun) return Promise.reject(new Error("cancelled"));
       if (Date.now() - started > TOTAL * 1000) return Promise.reject(new Error("timeout"));
-      var checks = ports.map(function (port) {
-        var base = "http://127.0.0.1:" + port;
+      // Sequential scan: 20 parallel loopback fetches make Chrome fire a
+      // storm of Local Network Access preflights/prompts and can get the
+      // whole origin denied. One port at a time is calmer and diagnosable.
+      function scan(i) {
+        if (cancelled || !autoStartRun) return Promise.reject(new Error("cancelled"));
+        if (Date.now() - started > TOTAL * 1000) return Promise.reject(new Error("timeout"));
+        if (i >= ports.length)
+          return new Promise(function (res) { setTimeout(res, 600); }).then(round);
+        var base = "http://127.0.0.1:" + ports[i];
         return fetchTimeout(base + "/api/status").then(function (r) { return r.json(); })
           .then(function (j) {
-            if (j.service !== "netpro-agent") throw new Error("not-agent");
+            if (j.service !== "netpro-agent") return scan(i + 1);
             foundAgent = true;
             phase("وُجد الوسيط — جارٍ الاقتران التلقائي…", "لحظات ويكتمل الربط دون نسخ أي رمز.");
             return fetchTimeout(base + "/api/autopair", { method: "POST",
@@ -328,11 +338,13 @@
                 if (!j2.ok) throw new Error(j2.error || "autopair");
                 return { base: base, token: j2.token };
               });
+          })
+          .catch(function (e) {
+            if (foundAgent) throw e;  // agent found but pairing failed: surface it
+            return scan(i + 1);
           });
-      });
-      return Promise.any(checks).catch(function () {
-        return new Promise(function (res) { setTimeout(res, 600); }).then(round);
-      });
+      }
+      return scan(0);
     }
     round().then(function (r) {
       state.agent.base = r.base; state.agent.token = r.token; state.agent.paired = true;
@@ -349,6 +361,90 @@
   }
   var heroAuto = $("#autoStartBtn");
   if (heroAuto) heroAuto.onclick = function () { autoStartAgent($("#autoStartStatus")); };
+  // ---- diagnostics: honest page-side checks + report (no secrets) ----
+  var diagState = { permission: "unknown", agent: null, scannedAt: null };
+  function loopbackPermission() {
+    if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve("unsupported");
+    return navigator.permissions.query({ name: "loopback-network" })
+      .then(function (r) { return r.state; })
+      .catch(function () {
+        return navigator.permissions.query({ name: "local-network-access" })
+          .then(function (r) { return r.state; }).catch(function () { return "unknown"; });
+      });
+  }
+  function scanAgentOnce() {
+    var ports = []; for (var p = 8765; p < 8785; p++) ports.push(p);
+    function step(i) {
+      if (i >= ports.length) return Promise.resolve(null);
+      var base = "http://127.0.0.1:" + ports[i];
+      var opts = { mode: "cors", credentials: "omit", cache: "no-store" };
+      try { opts.targetAddressSpace = "loopback"; } catch (e) {}
+      if (window.AbortController) { var c = new AbortController(); opts.signal = c.signal;
+        setTimeout(function () { c.abort(); }, 700); }
+      return fetch(base + "/api/status", opts).then(function (r) { return r.json(); })
+        .then(function (j) { return j.service === "netpro-agent" ? { base: base, status: j } : step(i + 1); })
+        .catch(function () { return step(i + 1); });
+    }
+    return step(0);
+  }
+  function runSelfTest() {
+    var box = $("#diagResult"); if (!box) return;
+    box.innerHTML = '<div class="notice"><span class="spinner"></span> جارٍ الفحص الذاتي: إذن الشبكة المحلية ثم البحث عن الوسيط…</div>';
+    loopbackPermission().then(function (perm) {
+      diagState.permission = perm;
+      return scanAgentOnce();
+    }).then(function (found) {
+      diagState.agent = found; diagState.scannedAt = new Date().toISOString();
+      var last = store.get("lastAutoStart", null);
+      var rows = [];
+      rows.push("إذن الوصول للشبكة المحلية في كروم: <strong>" +
+        ({ granted: "مسموح ✅", denied: "مرفوض ❌ — اسمح به من إعدادات الموقع بجانب شريط العنوان ثم أعد المحاولة",
+           prompt: "سيطلب كروم الإذن — وافق عليه عند ظهوره", unsupported: "غير مدعوم في هذا المتصفح",
+           unknown: "تعذر قراءته" }[diagState.permission] || diagState.permission) + "</strong>");
+      rows.push(found
+        ? "الوسيط يرد الآن ✅ على " + esc(found.base) + " — الإصدار " + esc(found.status.version) +
+          "، مقترن: " + (found.status.paired ? "نعم" : "لا") + "."
+        : "الوسيط لا يرد من هذه الصفحة ❌ — إما غير مثبّت/غير مشغّل، أو كروم يحجب الصفحة العامة عن جهازك. الحل المضمون: شغّل المثبّت؛ في نهايته يفتح صفحة نت برو المحلية مقترنة تلقائيًا.");
+      rows.push("تسجيل بروتوكول netpro:// في ويندوز: الصفحة لا تستطيع قراءة سجل ويندوز، لكن المثبّت يتحقق منه ويعرض [OK]، وملف NetPro-SelfTest.bat في مجلد NetPro يفحصه في أي وقت.");
+      if (last) rows.push("آخر محاولة تشغيل تلقائي: " + (last.ok ? "نجحت" : "فشلت") + " — " + esc(last.msg) + " (" + esc(last.at) + ").");
+      box.innerHTML = '<div class="notice" style="text-align:start"><strong>نتيجة الفحص الذاتي</strong><ul>' +
+        rows.map(function (r) { return "<li>" + r + "</li>"; }).join("") + "</ul></div>";
+    });
+  }
+  function downloadReport() {
+    var report = { product: "NetPro", pageVersion: "2.2.0", at: new Date().toISOString(),
+      origin: location.origin, userAgent: navigator.userAgent,
+      loopbackPermission: diagState.permission,
+      agentFound: diagState.agent ? { base: diagState.agent.base, status: diagState.agent.status } : null,
+      scannedAt: diagState.scannedAt, lastAutoStart: store.get("lastAutoStart", null),
+      note: "No passwords, pairing codes or nonces are included." };
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+    a.download = "netpro-diagnostic-report.json"; a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  var stBtn = $("#selfTestBtn"); if (stBtn) stBtn.onclick = runSelfTest;
+  var repBtn = $("#reportBtn"); if (repBtn) repBtn.onclick = downloadReport;
+  // Installer opens the local page with #autopair=<nonce>: redeem same-origin,
+  // clear the fragment, enter the dashboard paired. Nonce is one-time/2min.
+  (function fragmentAutopair() {
+    var m = /#autopair=([A-Za-z0-9_\-]{16,64})/.exec(location.hash || "");
+    if (!m) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    fetch(state.agent.base + "/api/autopair", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nonce: m[1] }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) throw new Error(j.error || "autopair");
+        state.agent.token = j.token; state.agent.paired = true;
+        store.set("lastAutoStart", { ok: true, msg: "اقتران محلي من المثبّت", at: new Date().toISOString(), origin: location.origin, agentBase: state.agent.base });
+        if (!state.net) { state.demo = false; state.net = C.demoNetwork(); state.systemUser = ROLES[0]; }
+        openDash();
+        toast("يعمل الوسيط الآن واقترن تلقائيًا. أدخل بيانات مودمك مرة واحدة للاتصال به.");
+      })
+      .catch(function (e) { toast("تعذر الاقتران المحلي: " + e.message + " اضغط زر التشغيل التلقائي لإعادة المحاولة."); });
+  })();
   function pairAgent() {
     state.agent.base = $("#agentBase").value.replace(/\/$/, "");
     var btn = $("#pairBtn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاقتران…';
