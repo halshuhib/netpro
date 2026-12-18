@@ -198,3 +198,10 @@ nav.main button{min-height:44px}
   .hero{padding:28px 16px 20px}
   .hero h1{font-size:32px}
 }
+
+/* v3.5.1: dashboard sidebar fixed/sticky always visible on desktop */
+@media(min-width:901px){
+  .portal-layout .side-nav,.home-layout .side-nav{position:sticky;top:158px;max-height:calc(100vh - 174px);overflow-y:auto;overscroll-behavior:contain}
+  #dashTabs{display:block}
+  .side-toggle{display:none!important}
+}
