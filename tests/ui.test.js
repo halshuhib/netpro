@@ -1,11 +1,11 @@
 const fs=require('fs'),assert=require('assert');
-const js=fs.readFileSync('assets/app.js','utf8'), html=fs.readFileSync('index.html','utf8'), css=fs.readFileSync('assets/app.css','utf8');
+const js=fs.readFileSync('assets/app.js','utf8')+fs.readFileSync('assets/core.js','utf8'), html=fs.readFileSync('index.html','utf8'), css=fs.readFileSync('assets/app.css','utf8');
 assert(js.includes('a.href = "netpro://start?nonce="'), 'protocol via anchor click');
 assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('2.6.0'));
+assert(html.includes('id="autoStartStatus"') && html.includes('2.7.0'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
@@ -33,3 +33,14 @@ for (const t of ['single source of truth for agent status','state.agent.health',
 assert(!js.includes('renderAgentLive'), 'no independent banner verdict');
 assert(js.includes('setInterval(function () { if (!document.hidden && !autoStartRun) refreshAgentHealth({ pair: true }); }, 10000)'), 'periodic health refresh');
 console.log('NETPRO UI SINGLE AGENT HEALTH TESTS PASSED');
+
+for (const t of ['داش بورد ديناميكي','يتحدث تلقائيًا كل 5 ثوانٍ','liveDashHtml','startLiveDash','renderServices',
+ '1) التنبيهات','2) قياس سرعة حقيقي وسجل يومي','3) أوضاع جاهزة','نوم الأطفال','4) نسخ احتياطي للإعدادات واستعادتها',
+ '5) تقرير أسبوعي','6) مساعد إصلاح خطوة بخطوة','7) QR ضيوف مؤقت وجدولة ضيوف','8) حرارة المودم وإعادة تشغيل مجدولة آمنة',
+ '9) خريطة تغطية المنزل ونقاط الضعف','10) دعم داخل النظام وطلب تطوير طراز','/api/speedtest','/api/alerts/check',
+ '/api/dashboard','/api/support-ticket','qrMatrix','weeklyReport','coverageVerdict'])
+  assert((js+html).includes(t), t);
+assert(html.includes('data-tab="services"')&&html.includes('2.7.0'));
+assert(css.includes('.live-dot')&&css.includes('@keyframes livePulse')&&css.includes('.qr-box'));
+assert(!js.includes('device.block'));
+console.log('NETPRO V2.7 SERVICES UI TESTS PASSED');

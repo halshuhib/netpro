@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v2.6.0 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v2.7.0 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -13,11 +13,11 @@ Security model:
 - Write actions return 409 until a modem capability is proven live.
 - No device blocking exists in this product.
 """
-import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time, webbrowser
+import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -188,8 +188,128 @@ def fingerprint_modem(address):
             "connectionType": "--", "capabilities": caps,
             "reachable": bool(caps), "status": UNSUPPORTED_LABEL}, None
 
+
+# ---- v2.7 services: alerts, real speed test, dashboard, support tickets ----
+SPEED_QUEUE = os.path.join(ROOT, "netpro-speed-history.jsonl")
+ALERT_QUEUE = os.path.join(ROOT, "netpro-alerts.jsonl")
+TICKET_QUEUE = os.path.join(ROOT, "netpro-support-tickets.jsonl")
+KNOWN_DEVICES = os.path.join(ROOT, "netpro-known-devices.json")
+MONITOR_STATE = {"internet": None, "deviceMacs": None}
+
+def read_jsonl(path, limit=200):
+    items=[]
+    try:
+        for line in open(path, encoding="utf-8"):
+            try: items.append(json.loads(line))
+            except ValueError: pass
+    except OSError: pass
+    return items[-limit:]
+
+def append_jsonl(path, obj):
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        return True
+    except OSError:
+        return False
+
+def internet_up(timeout=2):
+    try:
+        with socket.create_connection(("1.1.1.1", 443), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+def arp_devices():
+    try:
+        out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10)
+        return parse_arp(out.stdout)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+
+def check_alerts(now=None):
+    """Real checks only: internet reachability + new ARP devices.
+    Signal/temperature stay null until a modem proves them."""
+    now = now or time.strftime("%Y-%m-%dT%H:%M:%S")
+    cur_internet = internet_up()
+    macs = sorted({d["mac"] for d in arp_devices()})
+    known = MONITOR_STATE["deviceMacs"]
+    if known is None:
+        try: known = json.load(open(KNOWN_DEVICES, encoding="utf-8"))
+        except Exception: known = None
+    alerts = []
+    if MONITOR_STATE["internet"] is True and not cur_internet:
+        alerts.append({"kind":"outage","level":"danger","title":"انقطع الإنترنت","detail":"لا رد من الإنترنت؛ جرّب مساعد الإصلاح."})
+    if MONITOR_STATE["internet"] is False and cur_internet:
+        alerts.append({"kind":"back","level":"info","title":"عاد الإنترنت","detail":"الاتصال يعمل الآن."})
+    if known is not None:
+        for mac in macs:
+            if mac not in known:
+                alerts.append({"kind":"new-device","level":"info","title":"جهاز جديد على الشبكة","detail":"MAC: " + mac})
+    for a in alerts:
+        a.update({"id": a["kind"] + "-" + now, "at": now, "read": False})
+        append_jsonl(ALERT_QUEUE, a)
+    MONITOR_STATE["internet"] = cur_internet
+    MONITOR_STATE["deviceMacs"] = macs
+    try:
+        with open(KNOWN_DEVICES, "w", encoding="utf-8") as f: json.dump(macs, f)
+    except OSError: pass
+    return {"internet": cur_internet, "deviceMacs": macs, "newAlerts": alerts,
+            "signalDbm": None, "temperatureC": None}
+
+def monitor_loop():
+    while True:
+        try: check_alerts()
+        except Exception: pass
+        time.sleep(60)
+
+def measure_speed(down_bytes=5000000, up_bytes=1000000, opener=None):
+    """Real measurement against Cloudflare's free speed endpoints.
+    Returns Mbps; raises on failure - never invents a number."""
+    open_fn = opener or (lambda req, timeout: urllib.request.urlopen(req, timeout=timeout))
+    ping_ms, _ = run_ping("1.1.1.1")
+    req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=%d" % down_bytes,
+                                 headers={"User-Agent": "NetPro-SpeedTest"})
+    t0 = time.time(); got = 0
+    with open_fn(req, 30) as r:
+        while True:
+            chunk = r.read(65536)
+            if not chunk: break
+            got += len(chunk)
+    down_s = max(time.time() - t0, 0.001)
+    down = round(got * 8 / down_s / 1e6, 1)
+    payload = b"x" * up_bytes
+    req = urllib.request.Request("https://speed.cloudflare.com/__up", data=payload,
+                                 headers={"User-Agent": "NetPro-SpeedTest",
+                                          "Content-Type": "application/octet-stream"})
+    t0 = time.time()
+    with open_fn(req, 30) as r:
+        r.read()
+    up_s = max(time.time() - t0, 0.001)
+    up = round(up_bytes * 8 / up_s / 1e6, 1)
+    sample = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "down": down, "up": up, "ping": ping_ms}
+    append_jsonl(SPEED_QUEUE, sample)
+    return sample
+
+def dashboard_data():
+    modem = STATE.modem or {}
+    address = modem.get("address") or "192.168.1.1"
+    probe, _ = probe_modem(address)
+    devices = arp_devices()
+    return {"ok": True, "version": VERSION, "agentRunning": True,
+            "startedAt": STARTED_AT, "uptimeSeconds": int(time.time()) - STARTED_EPOCH,
+            "internet": internet_up(), "modemAddress": address,
+            "modemReachable": bool(probe and probe["reachable"]),
+            "modemSession": bool(STATE.modem),
+            "devicesActive": len(devices), "devices": devices,
+            "alerts": read_jsonl(ALERT_QUEUE, 50),
+            "speedHistory": read_jsonl(SPEED_QUEUE, 90),
+            "signalDbm": None, "temperatureC": None,
+            "note": "الإشارة والحرارة -- حتى يثبتها المودم حيًا."}
+
 WRITE_ACTIONS = {"wifi.update", "wifi.schedule", "dns.update", "qos.update", "modem.reboot",
-                 "device.update", "device.schedule", "device.sites", "device.reset"}  # never device.block
+                 "device.update", "device.schedule", "device.sites", "device.reset",
+                 "mode.apply", "guest.update", "modem.backup", "modem.restore", "modem.reboot.schedule"}  # never device.block
 
 def run_launcher(arg, extra=None):
     launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "netpro_launcher.py")
@@ -287,6 +407,13 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass
             return self.send_json(200, {"ok": True, "requests": items})
+        if path == "/api/dashboard":
+            if not self.require_auth(): return
+            return self.send_json(200, dashboard_data())
+        if path == "/api/alerts":
+            if not self.require_auth(): return
+            return self.send_json(200, {"ok": True, "alerts": read_jsonl(ALERT_QUEUE, 50),
+                                        "speedHistory": read_jsonl(SPEED_QUEUE, 90)})
         if path == "/api/devices":
             if not self.require_auth(): return
             try:
@@ -395,6 +522,31 @@ class Handler(BaseHTTPRequestHandler):
             log("support request queued model=%s" % clean["model"])
             return self.send_json(200, {"ok": True, "request": clean,
                 "message": "أُدرج طرازك في قائمة الطرازات المطلوبة: " + UNSUPPORTED_LABEL})
+        if path == "/api/alerts/check":
+            result = check_alerts()
+            return self.send_json(200, {"ok": True, **result, "alerts": read_jsonl(ALERT_QUEUE, 50)})
+        if path == "/api/speedtest":
+            try:
+                sample = measure_speed()
+            except Exception as e:
+                return self.send_json(502, {"ok": False,
+                    "error": "تعذر قياس السرعة الحقيقي الآن؛ تأكد من الإنترنت ثم أعد المحاولة."})
+            log("speedtest down=%s up=%s" % (sample["down"], sample["up"]))
+            return self.send_json(200, {"ok": True, "sample": sample,
+                                        "speedHistory": read_jsonl(SPEED_QUEUE, 90)})
+        if path == "/api/support-ticket":
+            if not data.get("consent"):
+                return self.send_json(428, {"ok": False, "error": "لن يُرسل شيء دون موافقتك."})
+            msg = str(data.get("message") or "").strip()[:2000]
+            if len(msg) < 5:
+                return self.send_json(400, {"ok": False, "error": "اكتب وصفًا قصيرًا للمشكلة."})
+            ticket = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "message": msg,
+                      "category": str(data.get("category") or "عام")[:60],
+                      "status": "مفتوح — بانتظار مالك المنصة"}
+            if not append_jsonl(TICKET_QUEUE, ticket):
+                return self.send_json(502, {"ok": False, "error": "تعذر حفظ تذكرة الدعم على الجهاز."})
+            return self.send_json(200, {"ok": True, "ticket": ticket,
+                "message": "حُفظت تذكرة الدعم؛ ستصل مالك المنصة عند ربط الحسابات السحابية."})
         if path == "/api/ping":
             ms, err = run_ping(str(data.get("host") or "192.168.1.1"))
             if err: return self.send_json(502, {"ok": False, "error": err})
@@ -456,6 +608,7 @@ def main():
     print(" Keep this window open. Stop with Ctrl+C or the page button.")
     print("=" * 60)
     log("agent started port=%d" % port)
+    threading.Thread(target=monitor_loop, daemon=True).start()
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open("http://127.0.0.1:%d/" % port)).start()
     try:

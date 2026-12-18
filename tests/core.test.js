@@ -1,6 +1,6 @@
 const assert = require("assert");
 const C = require("../assets/core.js");
-assert.strictEqual(C.VERSION, "2.6.0");
+assert.strictEqual(C.VERSION, "2.7.0");
 // support verdicts are honest: nothing proven yet
 assert.strictEqual(C.supportVerdict("huawei-lg8245x6").level, "partial");
 assert.strictEqual(C.supportVerdict("other").level, "unknown");
@@ -56,13 +56,40 @@ assert.strictEqual(C.emptyNetwork().devices.length, 0, 'real mode empty until mo
 console.log('NETPRO PER-DEVICE CORE TESTS PASSED');
 
 // Single agent-health classification: old != stopped.
-assert.strictEqual(C.compareVersion("2.3.1", "2.6.0"), -1);
-assert.strictEqual(C.compareVersion("2.6.0", "2.6.0"), 0);
-let oldH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.3.1",paired:true}}, "2.6.0");
+assert.strictEqual(C.compareVersion("2.3.1", "2.7.0"), -1);
+assert.strictEqual(C.compareVersion("2.7.0", "2.7.0"), 0);
+let oldH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.3.1",paired:true}}, "2.7.0");
 assert.deepStrictEqual([oldH.kind, oldH.running, oldH.old, oldH.label],
   ["old", true, true, "الوسيط يعمل لكنه إصدار قديم"]);
-let curH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.6.0",paired:true}}, "2.6.0");
+let curH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.7.0",paired:true}}, "2.7.0");
 assert.deepStrictEqual([curH.kind, curH.running, curH.old], ["current", true, false]);
-let stopH = C.agentHealth(null, "2.6.0");
+let stopH = C.agentHealth(null, "2.7.0");
 assert.deepStrictEqual([stopH.kind, stopH.running, stopH.label], ["stopped", false, "الوسيط متوقف"]);
 console.log('NETPRO AGENT HEALTH TESTS PASSED');
+
+// v2.7 services + dynamic dashboard
+assert.strictEqual(C.MODES.length,5);
+const svcNet=C.demoNetwork(); const mode=C.applyMode(svcNet,'kids-sleep');
+assert.strictEqual(svcNet.services.mode,'kids-sleep');
+assert.strictEqual(svcNet.ssids[2].schedule.off,'21:00');
+let alerts=C.evaluateAlerts({internet:true,deviceMacs:['AA']},{internet:false,signalDbm:-80,temperatureC:72,deviceMacs:['AA','BB']},'2026-12-18T00:00:00');
+assert.deepStrictEqual(alerts.map(a=>a.kind),['outage','weak-signal','new-device','temperature']);
+let hist=C.recordSpeed([],{down:100,up:30,ping:10,at:new Date().toISOString()});
+assert.strictEqual(hist[0].down,100);
+const rep=C.weeklyReport(C.demoServices(),svcNet.devices,Date.now());
+assert.ok(rep.avgDown>0&&rep.topUsage[0].name.includes('تلفاز'));
+const backup=C.makeBackup(svcNet);
+assert.ok(!JSON.stringify(backup).toLowerCase().includes('password'));
+const restored=C.emptyNetwork(); C.restoreBackup(restored,backup);
+assert.strictEqual(restored.ssids.length,3);
+assert.throws(()=>C.restoreBackup(restored,{product:'x'}));
+const payload=C.wifiQrPayload('Guest;Net','pass:123');
+assert.ok(payload.includes('Guest\\;Net')&&payload.includes('pass\\:123'));
+const qr=C.qrMatrix(payload); assert.ok(qr.length>=21&&qr.length%4===1);
+assert.strictEqual(qr[0].slice(0,7).join(''),'1111111');
+assert.strictEqual(C.coverageVerdict(C.demoServices().coverage).weak.length,1);
+const snap=C.dashboardSnapshot(svcNet,{kind:'current',running:true},new Date());
+assert.strictEqual(snap.demo,true); assert.ok(snap.next&&snap.mode);
+const emptySnap=C.dashboardSnapshot(C.emptyNetwork(),null,new Date());
+assert.strictEqual(emptySnap.speed,null); assert.strictEqual(emptySnap.devicesActive,null);
+console.log('NETPRO V2.7 SERVICES CORE TESTS PASSED');

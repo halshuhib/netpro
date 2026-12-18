@@ -7,3 +7,7 @@ netpro-support-requests.jsonl
 netpro-paused.flag
 netpro-autostart-disabled.flag
 netpro-supervisor.lock
+netpro-known-devices.json
+netpro-speed-history.jsonl
+netpro-alerts.jsonl
+netpro-support-tickets.jsonl

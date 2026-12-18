@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.6.0")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.7.0")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -184,3 +184,63 @@ class BackgroundPairingTest(unittest.TestCase):
         self.assertEqual(s, 428)
         s, _ = self.call("/api/autostart/enable", {}, token=self.token)
         self.assertEqual(s, 428)
+
+
+class ServicesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv, cls.port = agent.pick_port(18965)
+        agent.STATE.port = cls.port
+        cls.t = threading.Thread(target=cls.srv.serve_forever, daemon=True); cls.t.start()
+        cls.base = "http://127.0.0.1:%d" % cls.port
+        nonce = "s" * 32
+        agent.STATE.arm_autopair(nonce)
+        req = urllib.request.Request(cls.base + "/api/autopair",
+            data=json.dumps({"nonce": nonce}).encode(),
+            headers={"Content-Type": "application/json", "Origin": "https://halshuhib.github.io"},
+            method="POST")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            cls.token = json.loads(r.read())["token"]
+    @classmethod
+    def tearDownClass(cls): cls.srv.shutdown()
+    def call(self, path, data=None, token=None):
+        req = urllib.request.Request(self.base + path,
+            data=json.dumps(data).encode() if data is not None else None,
+            headers={"Content-Type": "application/json",
+                     **({"X-NetPro-Token": token} if token else {})},
+            method="POST" if data is not None else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    def test_dashboard_auth_and_honest_nulls(self):
+        s, _ = self.call("/api/dashboard"); self.assertEqual(s, 401)
+        s, j = self.call("/api/dashboard", token=self.token)
+        self.assertEqual(s, 200); self.assertEqual(j["version"], "2.7.0")
+        self.assertIsNone(j["signalDbm"]); self.assertIsNone(j["temperatureC"])
+    def test_alerts_check(self):
+        s, j = self.call("/api/alerts/check", {}, token=self.token)
+        self.assertEqual(s, 200); self.assertIn("internet", j)
+    def test_support_ticket_consent(self):
+        s, _ = self.call("/api/support-ticket", {"message": "hello problem"}, token=self.token)
+        self.assertEqual(s, 428)
+        s, j = self.call("/api/support-ticket",
+            {"consent": True, "category": "مشكلة اتصال", "message": "الإنترنت ينقطع مساءً"}, token=self.token)
+        self.assertEqual(s, 200); self.assertIn("مفتوح", j["ticket"]["status"])
+    def test_service_writes_unproven_409(self):
+        for action in ("mode.apply", "guest.update", "modem.backup", "modem.restore", "modem.reboot.schedule"):
+            s, j = self.call("/api/apply", {"action": action, "confirmed": True}, token=self.token)
+            self.assertEqual(s, 409, action)
+    def test_speed_measure_math_with_fake_opener(self):
+        class Resp:
+            def __init__(self, data): self.data = data; self.done = False
+            def read(self, n=-1):
+                if self.done: return b""
+                self.done = True; return self.data
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+        def opener(req, timeout):
+            return Resp(b"x" * 1000000)
+        sample = agent.measure_speed(down_bytes=1000000, up_bytes=100000, opener=opener)
+        self.assertGreater(sample["down"], 0); self.assertGreater(sample["up"], 0)

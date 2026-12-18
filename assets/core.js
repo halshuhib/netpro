@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "2.6.0";
+  var VERSION = "2.7.0";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -112,7 +112,8 @@
           sites: { block: [], allow: [] }, history: [] }
       ],
       dns: { provider: "عائلي آمن", block: ["example-bad.com"], allow: ["school.edu.sa"] },
-      diagnostics: { pingMs: null, gateway: "192.168.1.1" }
+      diagnostics: { pingMs: 18, gateway: "192.168.1.1" },
+      services: demoServices()
     };
   }
 
@@ -124,7 +125,7 @@
       ssids: [], extenders: [], devices: [],
       general: defaultDeviceSettings(),
       dns: { provider: "--", block: [], allow: [] },
-      diagnostics: { pingMs: null, gateway: "--" } };
+      diagnostics: { pingMs: null, gateway: "--" }, services: emptyServices() };
   }
 
   function defaultDeviceSettings() {
@@ -211,13 +212,207 @@
       label: old ? "الوسيط يعمل لكنه إصدار قديم" : "الوسيط يعمل الآن" };
   }
 
+
+  // ---- v2.7 services + dynamic dashboard (pure logic) ----
+  var MODES = [
+    { id:"kids-sleep", label:"نوم الأطفال", icon:"🌙", desc:"إيقاف شبكة الأبناء ليلًا وحظر مواقع غير مناسبة وسرعة هادئة.", ssidMatch:"Kids", schedule:{enabled:true,days:[0,1,2,3,4,5,6],on:"06:00",off:"21:00",overrideUntil:null}, down:10, up:2, block:["example-bad.com"] },
+    { id:"study", label:"دراسة", icon:"📚", desc:"أولوية للتعليم ومواقع مسموحة وسرعة متوازنة للأبناء.", ssidMatch:"Kids", schedule:{enabled:true,days:[0,1,2,3,4],on:"15:00",off:"20:00",overrideUntil:null}, down:25, up:5, allow:["school.edu.sa"] },
+    { id:"guests", label:"ضيوف", icon:"👋", desc:"شبكة ضيوف مؤقتة بسرعة محدودة وجدولة انتهاء.", ssidMatch:"Guest", schedule:{enabled:true,days:[0,1,2,3,4,5,6],on:"10:00",off:"23:00",overrideUntil:null}, down:20, up:5 },
+    { id:"work", label:"عمل", icon:"💼", desc:"أولوية عالية لأجهزة العمل وسرعة كاملة.", ssidMatch:"Home-5G", schedule:{enabled:false,days:[0,1,2,3,4,5,6],on:"06:00",off:"23:00",overrideUntil:null}, down:null, up:null, priority:"عالية" },
+    { id:"gaming", label:"ألعاب", icon:"🎮", desc:"أولوية قصوى لجهاز الألعاب وتقليل التنافس على السرعة.", ssidMatch:"Home-5G", schedule:{enabled:false,days:[0,1,2,3,4,5,6],on:"06:00",off:"23:00",overrideUntil:null}, down:null, up:null, priority:"عالية" }
+  ];
+  function emptyServices(){ return { mode:null, alerts:[], speedHistory:[], guest:{ssid:"",expiresAt:null,schedule:{enabled:false,days:[0,1,2,3,4,5,6],on:"10:00",off:"23:00",overrideUntil:null}},
+    rebootSchedule:{enabled:false,day:5,time:"04:00"}, coverage:[], tickets:[], usage:[], temperatureC:null, signalDbm:null, internet:null }; }
+  function demoServices(){
+    var now=Date.now(), hist=[];
+    for(var i=6;i>=0;i--) hist.push({at:new Date(now-i*86400000).toISOString(),down:82+i*7,up:24+i,ping:22-i,demo:true});
+    return { mode:"study", demo:true,
+      alerts:[{id:"demo-a1",at:new Date(now-3600000).toISOString(),kind:"new-device",level:"info",title:"جهاز جديد على الشبكة (تجريبي)",detail:"تابلت الابن انضم لشبكة Kids",read:false,demo:true},
+              {id:"demo-a2",at:new Date(now-7200000).toISOString(),kind:"weak-signal",level:"warn",title:"ضعف إشارة (تجريبي)",detail:"موسّع الصالة عند -78 dBm",read:false,demo:true}],
+      speedHistory:hist,
+      guest:{ssid:"NetPro-Guest (تجريبي)",expiresAt:now+86400000,schedule:{enabled:true,days:[0,1,2,3,4,5,6],on:"10:00",off:"23:00",overrideUntil:null}},
+      rebootSchedule:{enabled:true,day:5,time:"04:00"},
+      coverage:[{room:"الصالة",signalDbm:-48,demo:true},{room:"المجلس",signalDbm:-61,demo:true},{room:"غرفة الأبناء",signalDbm:-74,demo:true},{room:"المطبخ",signalDbm:-82,demo:true}],
+      tickets:[], temperatureC:46, signalDbm:-58, internet:true,
+      usage:[{name:"آيفون الأب",gb:42,demo:true},{name:"تلفاز الصالة",gb:96,demo:true},{name:"تابلت الابن",gb:18,demo:true}] };
+  }
+  function applyMode(net, modeId){
+    var mode=MODES.filter(function(m){return m.id===modeId;})[0]; if(!mode||!net) return null;
+    net.services=net.services||emptyServices(); net.services.mode=mode.id;
+    (net.ssids||[]).forEach(function(s){ if(s.name.indexOf(mode.ssidMatch)!==-1) s.schedule=JSON.parse(JSON.stringify(mode.schedule)); });
+    (net.devices||[]).forEach(function(d){
+      if(mode.id==="work"||mode.id==="gaming"){ if(d.group==="الكبار"||d.type==="جوال") d.priority="عالية"; }
+      else if(d.group==="الأبناء"){ d.down=mode.down; d.up=mode.up; d.schedule=JSON.parse(JSON.stringify(mode.schedule)); }
+    });
+    if(mode.block) mode.block.forEach(function(x){ if(net.dns.block.indexOf(x)===-1) net.dns.block.push(x); });
+    if(mode.allow) mode.allow.forEach(function(x){ if(net.dns.allow.indexOf(x)===-1) net.dns.allow.push(x); });
+    return mode;
+  }
+  function evaluateAlerts(prev, cur, at){
+    var out=[], when=at||new Date().toISOString(); prev=prev||{}; cur=cur||{};
+    if(prev.internet===true && cur.internet===false) out.push({id:"outage-"+when,at:when,kind:"outage",level:"danger",title:"انقطع الإنترنت",detail:"لا رد من الإنترنت؛ جرّب مساعد الإصلاح.",read:false});
+    if(prev.internet===false && cur.internet===true) out.push({id:"back-"+when,at:when,kind:"back",level:"info",title:"عاد الإنترنت",detail:"الاتصال يعمل الآن.",read:false});
+    if(cur.signalDbm!=null && cur.signalDbm<=-75 && !(prev.signalDbm!=null&&prev.signalDbm<=-75))
+      out.push({id:"weak-"+when,at:when,kind:"weak-signal",level:"warn",title:"ضعف إشارة الواي فاي",detail:"الإشارة "+cur.signalDbm+" dBm؛ قرّب الموسّع أو غيّر القناة.",read:false});
+    var known={}; (prev.deviceMacs||[]).forEach(function(m){known[m]=1;});
+    (cur.deviceMacs||[]).forEach(function(m){ if(prev.deviceMacs && !known[m])
+      out.push({id:"new-"+m+"-"+when,at:when,kind:"new-device",level:"info",title:"جهاز جديد على الشبكة",detail:"MAC: "+m,read:false}); });
+    if(cur.temperatureC!=null && cur.temperatureC>=70 && !(prev.temperatureC>=70))
+      out.push({id:"hot-"+when,at:when,kind:"temperature",level:"warn",title:"حرارة المودم مرتفعة",detail:cur.temperatureC+"°C؛ تأكد من التهوية.",read:false});
+    return out;
+  }
+  function recordSpeed(history, sample, cap){
+    var h=(history||[]).slice(); if(!sample||!(sample.down>=0)) return h;
+    h.push({at:sample.at||new Date().toISOString(),down:+sample.down,up:sample.up==null?null:+sample.up,ping:sample.ping==null?null:+sample.ping,demo:!!sample.demo});
+    return h.slice(-(cap||90));
+  }
+  function weeklyReport(services, devices, now){
+    services=services||emptyServices(); var end=now||Date.now(), start=end-7*86400000;
+    var hist=(services.speedHistory||[]).filter(function(x){return new Date(x.at).getTime()>=start;});
+    var alerts=(services.alerts||[]).filter(function(x){return new Date(x.at).getTime()>=start;});
+    function avg(k){ var v=hist.map(function(x){return x[k];}).filter(function(x){return x!=null;});
+      return v.length?Math.round(v.reduce(function(a,b){return a+b;},0)/v.length*10)/10:null; }
+    var byHour={}; hist.forEach(function(x){var hr=new Date(x.at).getHours();byHour[hr]=(byHour[hr]||0)+1;});
+    var peak=null; Object.keys(byHour).forEach(function(h){ if(peak===null||byHour[h]>byHour[peak]) peak=+h; });
+    var usage=(services.usage||[]).slice().sort(function(a,b){return b.gb-a.gb;});
+    return {from:new Date(start).toISOString(),to:new Date(end).toISOString(),samples:hist.length,
+      avgDown:avg("down"),avgUp:avg("up"),avgPing:avg("ping"),peakHour:peak,
+      outages:alerts.filter(function(a){return a.kind==="outage";}).length,
+      newDevices:alerts.filter(function(a){return a.kind==="new-device";}).length,
+      topUsage:usage.slice(0,5), totalGb:usage.length?Math.round(usage.reduce(function(a,x){return a+x.gb;},0)*10)/10:null,
+      devices:(devices||[]).length, demo:!!services.demo};
+  }
+  function sanitizeBackup(obj){
+    var s=JSON.stringify(obj||{}), clean=JSON.parse(s);
+    (function walk(o){ if(!o||typeof o!=="object")return;
+      Object.keys(o).forEach(function(k){ if(/pass|token|secret|nonce/i.test(k)) delete o[k]; else walk(o[k]); }); })(clean);
+    return clean;
+  }
+  function makeBackup(net, at){
+    return sanitizeBackup({product:"NetPro",version:VERSION,at:at||new Date().toISOString(),demo:!!(net&&net.demo),
+      modem:{model:net&&net.modem?net.modem.model:"--",address:net&&net.modem?net.modem.address:"--"},
+      ssids:net?net.ssids:[],dns:net?net.dns:null,general:net?net.general:null,
+      devices:(net&&net.devices||[]).map(function(d){return {mac:d.mac,label:d.label,group:d.group,owner:d.owner,down:d.down,up:d.up,priority:d.priority,schedule:d.schedule,sites:d.sites};}),
+      services:net?net.services:null});
+  }
+  function restoreBackup(net, backup){
+    if(!backup||backup.product!=="NetPro") throw new Error("ملف نسخة غير صالح لنت برو.");
+    var clean=sanitizeBackup(backup);
+    if(Array.isArray(clean.ssids)&&clean.ssids.length) net.ssids=clean.ssids;
+    if(clean.dns) net.dns=clean.dns; if(clean.general) net.general=clean.general;
+    if(clean.services) net.services=clean.services;
+    (clean.devices||[]).forEach(function(bd){ var d=(net.devices||[]).filter(function(x){return x.mac===bd.mac;})[0];
+      if(d) Object.assign(d,bd); });
+    return net;
+  }
+  function wifiQrPayload(ssid,password,security){
+    function escQr(v){return String(v||"").replace(/([\\;,:"])/g,"\\$1");}
+    return "WIFI:T:"+(security||"WPA")+";S:"+escQr(ssid)+";P:"+escQr(password)+";;";
+  }
+  // QR encoder (byte mode, EC level M, versions 1-6, fixed mask 0 - valid QR).
+  var QR_TABLE=[null,{total:26,ec:10,blocks:[16],align:[],rem:0},{total:44,ec:16,blocks:[28],align:[6,18],rem:7},
+    {total:70,ec:26,blocks:[44],align:[6,22],rem:7},{total:100,ec:18,blocks:[32,32],align:[6,26],rem:7},
+    {total:134,ec:24,blocks:[43,43],align:[6,30],rem:7},{total:172,ec:16,blocks:[27,27,27,27],align:[6,34],rem:7}];
+  var GF_EXP=[],GF_LOG=[]; (function(){var x=1;for(var i=0;i<255;i++){GF_EXP[i]=x;GF_LOG[x]=i;x<<=1;if(x&256)x^=0x11d;}for(var j=255;j<512;j++)GF_EXP[j]=GF_EXP[j-255];})();
+  function gfMul(a,b){return a&&b?GF_EXP[GF_LOG[a]+GF_LOG[b]]:0;}
+  function rsGen(n){var p=[1];for(var i=0;i<n;i++){var q=[0];for(var j=0;j<p.length;j++){q[j]^=gfMul(p[j],GF_EXP[i]);q[j+1]=(q[j+1]||0)^p[j];}p=q;}return p;}
+  function rsEc(data,n){var gen=rsGen(n),res=new Array(n).fill(0);
+    data.forEach(function(b){var f=b^res.shift();res.push(0);for(var i=0;i<n;i++)res[i]^=gfMul(gen[i],f);});return res;}
+  function qrMatrix(text){
+    var bytes=[]; var utf=unescape(encodeURIComponent(String(text||"")));
+    for(var i=0;i<utf.length;i++)bytes.push(utf.charCodeAt(i));
+    var ver=0; for(var v=1;v<=6;v++){var cap=QR_TABLE[v].blocks.reduce(function(a,b){return a+b;},0);
+      if(bytes.length+2<=cap){ver=v;break;}}
+    if(!ver) throw new Error("بيانات QR طويلة؛ قصّر اسم شبكة الضيوف أو كلمة مرورها.");
+    var T=QR_TABLE[ver], dataCap=T.blocks.reduce(function(a,b){return a+b;},0);
+    var bits=[]; function put(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>>i)&1);}
+    put(4,4); put(bytes.length,8); bytes.forEach(function(b){put(b,8);});
+    put(0,Math.min(4,dataCap*8-bits.length)); while(bits.length%8)bits.push(0);
+    var data=[]; for(var i=0;i<bits.length;i+=8){var b=0;for(var j=0;j<8;j++)b=(b<<1)|bits[i+j];data.push(b);}
+    var pads=[0xec,0x11],pi=0; while(data.length<dataCap)data.push(pads[pi++%2]);
+    var blocks=[],ecs=[],off=0;
+    T.blocks.forEach(function(len){var blk=data.slice(off,off+len);off+=len;blocks.push(blk);ecs.push(rsEc(blk,T.ec));});
+    var cw=[]; var maxLen=Math.max.apply(null,T.blocks);
+    for(var i=0;i<maxLen;i++)blocks.forEach(function(b){if(i<b.length)cw.push(b[i]);});
+    for(var i=0;i<T.ec;i++)ecs.forEach(function(e){cw.push(e[i]);});
+    var finalBits=[]; cw.forEach(function(b){put2(finalBits,b,8);});
+    function put2(arr,val,len){for(var i=len-1;i>=0;i--)arr.push((val>>>i)&1);}
+    for(var i=0;i<T.rem;i++)finalBits.push(0);
+    var size=ver*4+17, m=[],fn=[];
+    for(var y=0;y<size;y++){m.push(new Array(size).fill(0));fn.push(new Array(size).fill(false));}
+    function set(x,y,val){if(x>=0&&x<size&&y>=0&&y<size){m[y][x]=val;fn[y][x]=true;}}
+    function finder(x,y){for(var dy=-1;dy<8;dy++)for(var dx=-1;dx<8;dx++){
+      var xx=x+dx,yy=y+dy; if(xx<0||xx>=size||yy<0||yy>=size)continue;
+      var v=(dx>=0&&dx<7&&(dy===0||dy===6))||(dy>=0&&dy<7&&(dx===0||dx===6))||(dx>=2&&dx<5&&dy>=2&&dy<5)?1:0; set(xx,yy,v);}}
+    finder(0,0);finder(size-7,0);finder(0,size-7);
+    for(var i=8;i<size-8;i++){set(i,6,i%2===0?1:0);set(6,i,i%2===0?1:0);}
+    T.align.forEach(function(cy){T.align.forEach(function(cx){
+      if((cx<9&&cy<9)||(cx>size-10&&cy<9)||(cx<9&&cy>size-10))return;
+      for(var dy=-2;dy<3;dy++)for(var dx=-2;dx<3;dx++)
+        set(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1?1:0);});});
+    set(8,size-8,1);
+    // reserve format areas
+    for(var i=0;i<9;i++){if(!fn[8][i])set(i,8,0);if(!fn[i][8])set(8,i,0);}
+    for(var i=0;i<8;i++){set(size-1-i,8,0);set(8,size-1-i,0);}
+    // data placement zigzag, mask 0: (x+y)%2==0 flip
+    var bitIdx=0, upward=true;
+    for(var x=size-1;x>0;x-=2){ if(x===6)x--;
+      for(var n=0;n<size;n++){ var y=upward?size-1-n:n;
+        for(var dx=0;dx<2;dx++){ var xx=x-dx; if(fn[y][xx])continue;
+          var bit=bitIdx<finalBits.length?finalBits[bitIdx++]:0;
+          if((xx+y)%2===0)bit^=1; m[y][xx]=bit; fn[y][xx]=true; } }
+      upward=!upward; }
+    // format info: EC M=00, mask 0 -> data 00000, BCH(15,5), xor mask
+    var fmtData=0, d=fmtData<<10;
+    for(var i=14;i>=10;i--) if(d&(1<<i)) d^=(0x537<<(i-10));
+    var fmt=((fmtData<<10)|d)^0x5412;
+    function fbit(i){return (fmt>>>i)&1;}
+    var pos1=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    pos1.forEach(function(p,i){m[p[1]][p[0]]=fbit(14-i);});
+    for(var i=0;i<8;i++)m[8][size-1-i]=fbit(14-i);
+    for(var i=8;i<15;i++)m[size-15+i][8]=fbit(14-i);
+    m[size-8][8]=1;
+    return m;
+  }
+  function coverageVerdict(points){
+    if(!points||!points.length)return{label:"--",weak:[]};
+    var weak=points.filter(function(p){return p.signalDbm<=-75;});
+    return {label:weak.length?"توجد نقاط ضعف":"التغطية جيدة",weak:weak,
+      avg:Math.round(points.reduce(function(a,p){return a+p.signalDbm;},0)/points.length)};
+  }
+  function nextSchedule(net, now){
+    var best=null; now=now||new Date();
+    function consider(label,schedule){ if(!schedule||!schedule.enabled)return;
+      var st=wifiStateAt(schedule,now); if(st.next&&(!best||st.next<best.at))best={label:label,at:st.next,on:!st.on}; }
+    (net&&net.ssids||[]).forEach(function(s){consider(s.name,s.schedule);});
+    (net&&net.devices||[]).forEach(function(d){consider(d.label||d.name,d.schedule);});
+    if(net&&net.services&&net.services.guest)consider("شبكة الضيوف",net.services.guest.schedule);
+    return best;
+  }
+  function dashboardSnapshot(net, agentHealthObj, now){
+    net=net||emptyNetwork(); var svc=net.services||emptyServices(); now=now||new Date();
+    var active=(net.devices||[]).filter(function(d){return deviceStateAt(d,now).on;}).length;
+    var hist=svc.speedHistory||[], latest=hist.length?hist[hist.length-1]:null;
+    var mode=MODES.filter(function(m){return m.id===svc.mode;})[0]||null;
+    return {demo:!!net.demo,agent:agentHealthObj||null,modem:net.modem,internet:svc.internet,
+      speed:latest,devicesActive:net.devices.length?active:null,devicesIdle:net.devices.length?net.devices.length-active:null,
+      alerts:(svc.alerts||[]).filter(function(a){return !a.read;}).length,
+      usageGb:svc.usage&&svc.usage.length?Math.round(svc.usage.reduce(function(a,x){return a+x.gb;},0)*10)/10:null,
+      next:nextSchedule(net,now),mode:mode,temperatureC:svc.temperatureC,signalDbm:svc.signalDbm,
+      updatedAt:now.toISOString()};
+  }
+
   var api = { VERSION: VERSION, compareVersion: compareVersion, agentHealth: agentHealth, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
     sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
     validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork,
     defaultDeviceSettings: defaultDeviceSettings, deviceStateAt: deviceStateAt,
     logDeviceChange: logDeviceChange, resetDeviceToGeneral: resetDeviceToGeneral,
-    deviceFromAgent: deviceFromAgent };
+    deviceFromAgent: deviceFromAgent, MODES: MODES, emptyServices: emptyServices, demoServices: demoServices,
+    applyMode: applyMode, evaluateAlerts: evaluateAlerts, recordSpeed: recordSpeed, weeklyReport: weeklyReport,
+    makeBackup: makeBackup, restoreBackup: restoreBackup, sanitizeBackup: sanitizeBackup,
+    wifiQrPayload: wifiQrPayload, qrMatrix: qrMatrix, coverageVerdict: coverageVerdict,
+    nextSchedule: nextSchedule, dashboardSnapshot: dashboardSnapshot };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.NetProCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

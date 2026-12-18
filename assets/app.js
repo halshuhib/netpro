@@ -190,8 +190,8 @@
 
   // ---- system login (stage 2) ----
   var ROLES = [
-    { id: "owner", label: "مالك الشبكة / المدير", tabs: ["overview", "wifi", "sites", "speed", "devices", "diag"] },
-    { id: "family", label: "مسؤول الأسرة", tabs: ["overview", "wifi", "sites", "devices"] },
+    { id: "owner", label: "مالك الشبكة / المدير", tabs: ["overview", "wifi", "sites", "speed", "devices", "services", "diag"] },
+    { id: "family", label: "مسؤول الأسرة", tabs: ["overview", "wifi", "sites", "devices", "services"] },
     { id: "viewer", label: "مشاهدة فقط", tabs: ["overview", "devices", "diag"] }
   ];
   function renderSystem() {
@@ -206,7 +206,7 @@
     box.querySelectorAll("[data-role]").forEach(function (b) {
       b.onclick = function () {
         state.systemUser = ROLES.filter(function (r) { return r.id === b.dataset.role; })[0];
-        if (!state.demo) { state.net = C.emptyNetwork(); }
+        if (!state.demo) { state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices()); }
         openDash();
       };
     });
@@ -219,7 +219,7 @@
   }
   $("#demoBtn").onclick = enterDemo;
   $("#exitDemo").onclick = function () {
-    state.demo = false; state.net = C.emptyNetwork();
+    state.demo = false; state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices());
     if (!state.systemUser) state.systemUser = ROLES[0];
     openDash();
     toast("خرجت من الشبكة التجريبية. هذه لوحة شبكتك الحقيقية، ولن تظهر بيانات إلا من مودمك عبر الوسيط.");
@@ -249,7 +249,7 @@
       b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
       b.onclick = function () { renderTab(b.dataset.tab); };
     });
-    renderAgent(); renderTab("overview"); show("dash");
+    renderAgent(); renderTab("overview"); show("dash"); startLiveDash();
   }
   function canWrite() { return state.systemUser && state.systemUser.id !== "viewer"; }
 
@@ -934,13 +934,213 @@
     };
   }
 
+
+  // ---- v2.7 dynamic dashboard + services ----
+  function svc(){ if(!state.net.services) state.net.services = state.demo?C.demoServices():store.get("servicesReal",C.emptyServices()); return state.net.services; }
+  function persistSvc(){ if(!state.demo) store.set("servicesReal", svc()); }
+  function fmtNum(v,suffix){ return v==null?"--":v+(suffix||""); }
+  function lineChart(hist){
+    if(!hist||hist.length<2) return '<p>لا سجل سرعة بعد — قس السرعة من تبويب الخدمات.</p>';
+    var max=Math.max.apply(null,hist.map(function(x){return x.down;}))*1.15||1;
+    function pts(key){return hist.map(function(x,i){return (i/(hist.length-1)*300)+","+(90-(x[key]||0)/max*80);}).join(" ");}
+    return '<svg viewBox="0 0 300 100" class="chart" role="img" aria-label="رسم سرعة التنزيل والرفع">'+
+      '<polyline points="'+pts("down")+'" fill="none" stroke="var(--brand)" stroke-width="3"/>'+
+      '<polyline points="'+pts("up")+'" fill="none" stroke="var(--accent)" stroke-width="3"/></svg>'+
+      '<p><span class="badge">تنزيل</span> <span class="badge demo">رفع</span> آخر قياس: '+esc(hist[hist.length-1].at)+'</p>';
+  }
+  function barChart(usage){
+    if(!usage||!usage.length) return '<p>الاستهلاك: -- حتى تتوفر بيانات حقيقية من المودم.</p>';
+    var max=Math.max.apply(null,usage.map(function(x){return x.gb;}))||1;
+    return usage.map(function(x){return '<div class="bar-row"><span>'+esc(x.name)+'</span><div class="bar"><div style="width:'+Math.round(x.gb/max*100)+'%"></div></div><strong>'+x.gb+' GB</strong></div>';}).join("");
+  }
+  function liveDashHtml(){
+    var snap=C.dashboardSnapshot(state.net,state.agent.health,new Date());
+    var h=state.agent.health;
+    function card(title,value,sub,cls){return '<div class="card live-card '+(cls||"")+'"><h3>'+title+'</h3><div class="live-value">'+value+'</div><p>'+sub+'</p></div>';}
+    return '<div class="live-head"><strong>داش بورد ديناميكي</strong> '+(state.demo?'<span class="badge demo">تجريبي موسوم</span>':'<span class="badge">حقيقي</span>')+
+      ' <span class="live-dot"></span> يتحدث تلقائيًا كل 5 ثوانٍ دون تحديث الصفحة — آخر تحديث '+new Date().toLocaleTimeString("ar-SA")+'</div>'+
+      '<div class="grid live-grid">'+
+      card("الوسيط",h.kind==="checking"?"جارٍ الفحص":(h.running?"يعمل الآن":"متوقف"),esc(h.label)+(h.version?" — "+esc(h.version):""))+
+      card("المودم",esc(snap.modem.model),esc(snap.modem.address))+
+      card("الإنترنت",snap.internet==null?"--":(snap.internet?"متصل ✅":"منقطع ❌"),state.demo?"حالة تجريبية":"من فحص الوسيط الحقيقي")+
+      card("السرعة",snap.speed?snap.speed.down+" Mbps":"--",snap.speed?("رفع "+fmtNum(snap.speed.up," Mbps")+" — بنق "+fmtNum(snap.speed.ping,"ms")):"قسها من الخدمات")+
+      card("الأجهزة",snap.devicesActive==null?"--":snap.devicesActive+" تعمل",snap.devicesIdle==null?"ساكنة: --":"ساكنة: "+snap.devicesIdle)+
+      card("التنبيهات",snap.alerts,"تنبيهات غير مقروءة")+
+      card("الاستهلاك",snap.usageGb==null?"--":snap.usageGb+" GB",state.demo?"استهلاك تجريبي":"حتى بيانات مودم حقيقية")+
+      card("الوضع الحالي",snap.mode?snap.mode.icon+" "+snap.mode.label:"--","أوضاع جاهزة من الخدمات")+
+      card("الجدولة القادمة",snap.next?esc(snap.next.label):"--",snap.next?((snap.next.on?"تشغيل ":"إيقاف ")+snap.next.at.toLocaleString("ar-SA")):"لا جدولة مفعّلة")+
+      card("حرارة المودم",fmtNum(snap.temperatureC,"°C"),snap.temperatureC==null?"-- حتى يثبتها المودم":"")+
+      card("الإشارة",fmtNum(snap.signalDbm," dBm"),snap.signalDbm==null?"-- حتى يثبتها المودم":"")+
+      '</div><div class="grid"><div class="card"><h3>سرعة آخر الأيام</h3>'+lineChart(svc().speedHistory)+'</div>'+
+      '<div class="card"><h3>الاستهلاك</h3>'+barChart(svc().usage)+'</div></div>';
+  }
+  var liveTimer=null, liveFetchAt=0;
+  function startLiveDash(){
+    if(liveTimer) clearInterval(liveTimer);
+    liveTimer=setInterval(function(){
+      var el=document.getElementById("liveDash");
+      if(!el||document.hidden||currentTab!=="overview"||$("#view-dash").classList.contains("hidden"))return;
+      el.innerHTML=liveDashHtml();
+      if(!state.demo&&state.agent.paired&&Date.now()-liveFetchAt>15000){
+        liveFetchAt=Date.now();
+        agentGet("/api/dashboard").then(function(r){
+          if(!r.ok)return; var v=svc();
+          v.internet=r.internet; v.alerts=r.alerts||v.alerts; v.speedHistory=r.speedHistory||v.speedHistory;
+          v.temperatureC=r.temperatureC; v.signalDbm=r.signalDbm; persistSvc();
+          var el2=document.getElementById("liveDash"); if(el2)el2.innerHTML=liveDashHtml();
+        }).catch(function(){});
+      }
+    },5000);
+  }
+  function serviceAction(action, demoApply, label){
+    if(!canWrite()) return toast("حساب المشاهدة فقط لا يغيّر شيئًا.");
+    confirmAction("تأكيد: "+label,state.demo?"سيطبق على الشبكة التجريبية فقط.":
+      "تُحفظ الإعدادات على هذا الجهاز، ويُرسل التنفيذ للوسيط؛ إن لم يثبت دعم مودمك سيُرفض صراحة دون تنفيذ وهمي.",function(){
+      demoApply(); persistSvc(); renderTab(currentTab);
+      if(state.demo){toast("طُبق على الشبكة التجريبية فقط.");return;}
+      ensurePaired($("#modemFlowStatus")).then(function(){return agentPost("/api/apply",{action:action,confirmed:true});})
+        .then(function(r){toast(r.ok?"نُفذ على المودم.":"حُفظت الإعدادات. تنفيذها على المودم: "+r.error);})
+        .catch(function(e){toast("حُفظت الإعدادات. تعذر إرسال التنفيذ: "+e.message);});
+    });
+  }
+  function renderServices(body){
+    var v=svc(), n=state.net, ro=canWrite()?"":" disabled";
+    var report=C.weeklyReport(v,n.devices,Date.now());
+    var cov=C.coverageVerdict(v.coverage);
+    body.innerHTML=
+    '<div class="card"><h3>1) التنبيهات</h3><p>انقطاع الإنترنت وضعف الإشارة وجهاز جديد وحرارة المودم. الوسيط في الخلفية يفحص الإنترنت والأجهزة كل دقيقة.</p>'+
+      (v.alerts.length?v.alerts.slice().reverse().map(function(a){return '<div class="notice '+(a.level==="danger"?"err":a.level==="warn"?"warn":"")+'"><strong>'+esc(a.title)+'</strong> — '+esc(a.detail)+'<br><small>'+esc(a.at)+(a.demo?" — تجريبي":"")+'</small></div>';}).join(""):'<p>لا تنبيهات بعد.</p>')+
+      '<div class="row"><button class="btn" id="checkAlerts">فحص التنبيهات الآن</button><button class="btn ghost" id="readAlerts">تحديد الكل مقروءًا</button></div><div id="alertStatus" aria-live="polite"></div></div>'+
+    '<div class="card"><h3>2) قياس سرعة حقيقي وسجل يومي</h3>'+lineChart(v.speedHistory)+
+      '<p><button class="btn" id="speedBtn">قياس السرعة الآن</button></p><div id="speedStatus" aria-live="polite"></div>'+
+      '<p>القياس الحقيقي من جهازك عبر الوسيط؛ لا رقم وهمي عند الفشل.</p></div>'+
+    '<div class="card"><h3>3) أوضاع جاهزة</h3><p>الوضع الحالي: <strong>'+(v.mode?esc((C.MODES.filter(function(m){return m.id===v.mode;})[0]||{}).label||v.mode):"--")+'</strong></p><div class="grid">'+
+      C.MODES.map(function(m){return '<div class="card mode-card"><h3>'+m.icon+' '+m.label+'</h3><p>'+m.desc+'</p><button class="btn" data-mode="'+m.id+'"'+ro+'>تفعيل وضع '+m.label+'</button></div>';}).join("")+'</div></div>'+
+    '<div class="card"><h3>4) نسخ احتياطي للإعدادات واستعادتها</h3><p>يحفظ الشبكات والجدولة والمواقع وإعدادات الأجهزة والخدمات دون أي كلمة مرور. نسخة إعدادات المودم الداخلية نفسها تنتظر إثبات الطراز.</p>'+
+      '<div class="row"><button class="btn" id="backupBtn">تنزيل نسخة احتياطية</button><div><label>استعادة نسخة</label><input type="file" id="restoreFile" accept=".json,application/json"'+ro+'></div></div></div>'+
+    '<div class="card"><h3>5) تقرير أسبوعي</h3><p>من '+esc(report.from.slice(0,10))+' إلى '+esc(report.to.slice(0,10))+(report.demo?' — <span class="badge demo">تجريبي</span>':'')+
+      '<br>متوسط التنزيل: '+fmtNum(report.avgDown," Mbps")+' — الرفع: '+fmtNum(report.avgUp," Mbps")+' — البنق: '+fmtNum(report.avgPing,"ms")+
+      '<br>ساعة الذروة: '+(report.peakHour==null?"--":report.peakHour+":00")+' — انقطاعات: '+report.outages+' — أجهزة جديدة: '+report.newDevices+
+      '<br>إجمالي الاستهلاك: '+fmtNum(report.totalGb," GB")+'</p>'+barChart(report.topUsage)+
+      '<p><button class="btn ghost" id="reportDownload">تنزيل التقرير الأسبوعي</button></p></div>'+
+    '<div class="card"><h3>6) مساعد إصلاح خطوة بخطوة</h3><p>يفحص الوسيط والمودم والإنترنت وDNS بالترتيب ويعطيك الخطوة التالية بلغة بسيطة.</p>'+
+      '<p><button class="btn" id="repairBtn">ابدأ الإصلاح</button></p><div id="repairOut" aria-live="polite"></div></div>'+
+    '<div class="card"><h3>7) QR ضيوف مؤقت وجدولة ضيوف</h3>'+
+      '<div class="row"><div><label>اسم شبكة الضيوف</label><input id="guestSsid" value="'+esc(v.guest.ssid||"")+'" placeholder="NetPro-Guest"'+ro+'></div>'+
+      '<div><label>كلمة مرور الضيوف</label><input id="guestPass" type="text" autocomplete="off" placeholder="لا تُحفظ في النسخة الاحتياطية"'+ro+'></div>'+
+      '<div><label>تنتهي بعد (ساعات)</label><input id="guestHours" type="number" min="1" max="168" value="24"'+ro+'></div></div>'+
+      '<div class="row"><div><label>تبدأ</label><input type="time" id="guestOn" value="'+v.guest.schedule.on+'"'+ro+'></div>'+
+      '<div><label>تتوقف</label><input type="time" id="guestOff" value="'+v.guest.schedule.off+'"'+ro+'></div></div>'+
+      '<p><button class="btn" id="guestBtn"'+ro+'>إنشاء QR ضيوف وتفعيل الجدولة</button></p><div id="guestOut"></div>'+
+      '<p>انتهاء الضيوف الحالي: '+(v.guest.expiresAt?new Date(v.guest.expiresAt).toLocaleString("ar-SA"):"--")+'</p></div>'+
+    '<div class="card"><h3>8) حرارة المودم وإعادة تشغيل مجدولة آمنة</h3><p>الحرارة: <strong>'+fmtNum(v.temperatureC,"°C")+'</strong>'+(v.temperatureC==null?" — -- حتى يثبتها المودم حيًا":"")+'</p>'+
+      '<div class="row"><div><label>يوم إعادة التشغيل</label><select id="rebootDay"'+ro+'>'+C.DAYS.map(function(d,i){return '<option value="'+i+'"'+(v.rebootSchedule.day===i?" selected":"")+'>'+d+'</option>';}).join("")+'</select></div>'+
+      '<div><label>الوقت</label><input type="time" id="rebootTime" value="'+v.rebootSchedule.time+'"'+ro+'></div></div>'+
+      '<p><label><input type="checkbox" id="rebootOn" '+(v.rebootSchedule.enabled?"checked":"")+' style="width:auto"'+ro+'> تفعيل إعادة تشغيل مجدولة آمنة</label></p>'+
+      '<p><button class="btn warn" id="rebootSave"'+ro+'>حفظ جدولة إعادة التشغيل</button></p><p>لن تُنفذ على مودم حقيقي قبل إثبات دعمه؛ لا إعادة تشغيل وهمية.</p></div>'+
+    '<div class="card"><h3>9) خريطة تغطية المنزل ونقاط الضعف</h3><p>'+esc(cov.label)+(cov.avg!=null?" — متوسط الإشارة "+cov.avg+" dBm":"")+'</p>'+
+      (v.coverage.length?'<div class="coverage-grid">'+v.coverage.map(function(p){var cls=p.signalDbm<=-75?"weak":p.signalDbm<=-65?"mid":"good";
+        return '<div class="coverage '+cls+'"><strong>'+esc(p.room)+'</strong><br>'+p.signalDbm+' dBm'+(p.demo?' <span class="badge demo">تجريبي</span>':'')+'</div>';}).join("")+'</div>':'<p>لا نقاط قياس بعد.</p>')+
+      '<div class="row"><div><label>الغرفة</label><input id="covRoom" placeholder="المجلس"'+ro+'></div>'+
+      '<div><label>الإشارة dBm</label><input id="covSignal" type="number" min="-100" max="-20" placeholder="-65"'+ro+'></div></div>'+
+      '<p><button class="btn" id="covAdd"'+ro+'>إضافة نقطة قياس</button></p><p>قس الإشارة من جوالك في كل غرفة وأدخلها؛ نقاط أضعف من -75 تحتاج موسّعًا أو نقل المودم.</p></div>'+
+    '<div class="card"><h3>10) دعم داخل النظام وطلب تطوير طراز</h3>'+
+      '<label>نوع الطلب</label><select id="ticketCat"><option>مشكلة اتصال</option><option>طلب تطوير طراز مودم</option><option>سؤال عن خدمة</option><option>أخرى</option></select>'+
+      '<label>رسالتك لمالك المنصة</label><textarea id="ticketMsg" rows="4" placeholder="اشرح المشكلة أو طراز مودمك دون كلمات مرور"></textarea>'+
+      '<p><button class="btn" id="ticketBtn">إرسال طلب الدعم</button> <button class="btn ghost" data-go-support="1">طلب إدراج طراز غير مدرج</button></p>'+
+      (v.tickets.length?'<h4>طلباتي</h4>'+v.tickets.slice().reverse().map(function(t){return '<p>'+esc(t.at)+' — '+esc(t.category)+' — '+esc(t.status)+'<br>'+esc(t.message)+'</p>';}).join(""):'<p>لا طلبات دعم بعد.</p>')+'</div>';
+    // bindings
+    var ca=$("#checkAlerts"); if(ca)ca.onclick=function(){
+      if(state.demo){toast("تنبيهات تجريبية موسومة؛ الفحص الحقيقي من الوسيط في الوضع الحقيقي.");return;}
+      ca.disabled=true;ca.innerHTML='<span class="spinner light"></span> جارٍ فحص الإنترنت والأجهزة…';
+      ensurePaired($("#alertStatus")).then(function(){return agentPost("/api/alerts/check",{});})
+      .then(function(r){v.internet=r.internet;v.alerts=r.alerts||v.alerts;persistSvc();renderTab("services");
+        toast(r.newAlerts&&r.newAlerts.length?"تنبيهات جديدة: "+r.newAlerts.length:"لا تنبيهات جديدة؛ الإنترنت "+(r.internet?"متصل":"منقطع")+".");})
+      .catch(function(e){ca.disabled=false;ca.textContent="فحص التنبيهات الآن";toast("تعذر الفحص: "+e.message);});};
+    var ra=$("#readAlerts"); if(ra)ra.onclick=function(){v.alerts.forEach(function(a){a.read=true;});persistSvc();renderTab("services");};
+    var sb=$("#speedBtn"); if(sb)sb.onclick=function(){
+      if(state.demo){var sample={at:new Date().toISOString(),down:Math.round(90+Math.random()*30),up:28,ping:16,demo:true};
+        v.speedHistory=C.recordSpeed(v.speedHistory,sample);renderTab("services");
+        toast("قياس تجريبي موسوم: تنزيل "+sample.down+" Mbps. القياس الحقيقي في الوضع الحقيقي عبر الوسيط.");return;}
+      sb.disabled=true;sb.innerHTML='<span class="spinner light"></span> جارٍ قياس السرعة الحقيقي… مهلة حتى 60 ثانية';
+      $("#speedStatus").innerHTML='<div class="notice"><span class="spinner"></span> نقيس التنزيل ثم الرفع من جهازك؛ لا تغلق الصفحة.</div>';
+      ensurePaired($("#speedStatus")).then(function(){return agentPost("/api/speedtest",{},65000);})
+      .then(function(r){if(!r.ok)throw new Error(r.error);v.speedHistory=r.speedHistory||C.recordSpeed(v.speedHistory,r.sample);
+        v.internet=true;persistSvc();renderTab("services");
+        toast("السرعة الحقيقية: تنزيل "+r.sample.down+" Mbps، رفع "+r.sample.up+" Mbps.");})
+      .catch(function(e){sb.disabled=false;sb.textContent="قياس السرعة الآن — إعادة المحاولة";
+        $("#speedStatus").innerHTML='<div class="notice err">تعذر القياس: '+esc(e.message)+' الخطوة التالية: تأكد من الإنترنت والوسيط ثم أعد المحاولة.</div>';});};
+    body.querySelectorAll("[data-mode]").forEach(function(b){b.onclick=function(){
+      var mode=C.MODES.filter(function(m){return m.id===b.dataset.mode;})[0];
+      serviceAction("mode.apply",function(){C.applyMode(n,mode.id);},"تفعيل وضع "+mode.label);};});
+    var bb=$("#backupBtn"); if(bb)bb.onclick=function(){
+      var a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(C.makeBackup(n),null,2)],{type:"application/json"}));
+      a.download="netpro-backup.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+      toast("نُزّلت النسخة الاحتياطية دون أي كلمة مرور.");};
+    var rf=$("#restoreFile"); if(rf)rf.onchange=function(){
+      var f=rf.files[0]; if(!f)return;
+      f.text().then(function(txt){var backup=JSON.parse(txt);
+        confirmAction("استعادة النسخة الاحتياطية","ستُستبدل إعدادات الشبكات والجدولة والمواقع والأجهزة والخدمات بما في الملف. لا كلمات مرور في النسخة.",function(){
+          try{C.restoreBackup(n,backup);persistSvc();renderTab("services");toast("استُعيدت الإعدادات على هذا الجهاز؛ تنفيذها على المودم ينتظر إثبات دعمه.");}
+          catch(e){toast(e.message);}});})
+      .catch(function(){toast("تعذر قراءة ملف النسخة؛ تأكد أنه JSON من نت برو.");});};
+    var rd=$("#reportDownload"); if(rd)rd.onclick=function(){
+      var a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
+      a.download="netpro-weekly-report.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);};
+    var rp=$("#repairBtn"); if(rp)rp.onclick=function(){
+      var out=$("#repairOut"); out.innerHTML='<div class="notice"><span class="spinner"></span> الخطوة 1: فحص الوسيط…</div>';
+      function step(html){out.innerHTML=html;}
+      refreshAgentHealth({pair:true}).then(function(found){
+        if(!found){step('<div class="notice err"><strong>الوسيط لا يرد.</strong> الخطوة التالية: شغّل المثبّت مرة واحدة من الرئيسية، أو اضغط تشغيل الوسيط تلقائيًا ووافق على تأكيد المتصفح.</div>');return null;}
+        step('<div class="notice"><span class="spinner"></span> الوسيط يعمل ✅ الخطوة 2: بنق المودم والإنترنت…</div>');
+        return Promise.all([agentPost("/api/ping",{host:"192.168.1.1"}).catch(function(e){return{ok:false,error:e.message};}),
+                            agentPost("/api/ping",{host:"1.1.1.1"}).catch(function(e){return{ok:false,error:e.message};})]);
+      }).then(function(res){
+        if(!res)return; var gw=res[0], net2=res[1];
+        if(gw.ok&&net2.ok)step('<div class="notice">✅ المودم يرد ('+gw.avgMs+'ms) والإنترنت يرد ('+net2.avgMs+'ms). إن بقي البطء فقِس السرعة من الخدمة 2 وجرّب وضع عمل أو ألعاب.</div>');
+        else if(gw.ok&&!net2.ok)step('<div class="notice warn"><strong>المودم يرد لكن الإنترنت لا يرد.</strong> الخطوة التالية: تأكد من شريحة/ألياف المزود، انتظر دقيقتين، ثم أعد تشغيل المودم يدويًا مرة واحدة إن استمر الانقطاع.</div>');
+        else step('<div class="notice err"><strong>المودم لا يرد على 192.168.1.1.</strong> الخطوة التالية: تأكد أن جهازك على شبكة المنزل نفسها، وأن عنوان المودم صحيح، وجرّب كابلًا إن أمكن.</div>');
+      }).catch(function(e){step('<div class="notice err">تعذر الإصلاح التلقائي: '+esc(e.message)+'</div>');});};
+    var gb=$("#guestBtn"); if(gb)gb.onclick=function(){
+      var ssid=$("#guestSsid").value.trim(), pass=$("#guestPass").value, hours=+$("#guestHours").value||24;
+      if(!ssid)return toast("أدخل اسم شبكة الضيوف.");
+      if(pass.length<8)return toast("كلمة مرور الضيوف 8 أحرف على الأقل.");
+      var payload; try{payload=C.wifiQrPayload(ssid,pass,"WPA"); var matrix=C.qrMatrix(payload);}
+      catch(e){return toast(e.message);}
+      serviceAction("guest.update",function(){
+        v.guest.ssid=ssid; v.guest.expiresAt=Date.now()+hours*3600000;
+        v.guest.schedule={enabled:true,days:[0,1,2,3,4,5,6],on:$("#guestOn").value,off:$("#guestOff").value,overrideUntil:null};
+        setTimeout(function(){var out=$("#guestOut"); if(out)out.innerHTML='<div class="qr-box">'+matrix.map(function(row){return '<div class="qr-row">'+row.map(function(c){return '<span class="'+(c?"on":"")+'"></span>';}).join("")+'</div>';}).join("")+'</div><p>امسح QR للانضمام لشبكة الضيوف '+esc(ssid)+' — ينتهي '+new Date(v.guest.expiresAt).toLocaleString("ar-SA")+'. كلمة المرور داخل QR فقط ولا تُحفظ في النسخة الاحتياطية.</p>';},50);
+      },"إنشاء QR ضيوف "+ssid);};
+    var rb=$("#rebootSave"); if(rb)rb.onclick=function(){
+      serviceAction("modem.reboot.schedule",function(){
+        v.rebootSchedule={enabled:$("#rebootOn").checked,day:+$("#rebootDay").value,time:$("#rebootTime").value};
+      },"جدولة إعادة تشغيل المودم");};
+    var cv=$("#covAdd"); if(cv)cv.onclick=function(){
+      var room=$("#covRoom").value.trim(), sig=+$("#covSignal").value;
+      if(!room||!(sig>=-100&&sig<=-20))return toast("أدخل غرفة وإشارة بين -100 و -20 dBm.");
+      v.coverage.push({room:room,signalDbm:sig,demo:state.demo});persistSvc();renderTab("services");
+      toast(sig<=-75?"نقطة ضعف في "+room+": قرّب الموسّع أو انقل المودم.":"أُضيفت نقطة التغطية.");};
+    var tb=$("#ticketBtn"); if(tb)tb.onclick=function(){
+      var msg=$("#ticketMsg").value.trim();
+      if(msg.length<5)return toast("اكتب وصفًا قصيرًا للمشكلة دون كلمات مرور.");
+      confirmAction("إرسال طلب الدعم","سيُحفظ طلبك لمالك المنصة داخل النظام. لا ترسل كلمة مرور مودمك أبدًا.",function(){
+        var ticket={at:new Date().toISOString(),category:$("#ticketCat").value,message:msg,status:"مفتوح — بانتظار مالك المنصة"};
+        v.tickets.push(ticket);persistSvc();
+        if(!state.demo&&state.agent.paired)agentPost("/api/support-ticket",{consent:true,category:ticket.category,message:msg}).catch(function(){});
+        renderTab("services");toast("حُفظ طلب الدعم؛ ستصل مالك المنصة عند ربط الحسابات السحابية.");});};
+    body.querySelectorAll("[data-go-support]").forEach(function(b){b.onclick=function(){show("support");};});
+  }
+
   function renderTab(tab) {
     currentTab = tab;
     document.querySelectorAll("#dashTabs button").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === tab); });
     var n = state.net, body = $("#tabBody");
     if (tab === "overview") {
       var now = new Date();
-      body.innerHTML = (state.demo ? '<div class="notice warn"><strong>بطاقات تجريبية:</strong> الشبكات والأجهزة التالية للتجربة فقط وليست مودمك.</div>' : (n.ssids.length ? '' : '<div class="notice">لا بيانات شبكات حقيقية بعد — اتصل بالمودم من البطاقة أعلاه، ولن نعرض بطاقات تجريبية مكان مودمك.</div>')) + '<div class="grid">' + n.ssids.map(function (s) {
+      body.innerHTML = '<div id="liveDash">'+liveDashHtml()+'</div>' + (state.demo ? '<div class="notice warn"><strong>بطاقات تجريبية:</strong> الشبكات والأجهزة التالية للتجربة فقط وليست مودمك.</div>' : (n.ssids.length ? '' : '<div class="notice">لا بيانات شبكات حقيقية بعد — اتصل بالمودم من البطاقة أعلاه، ولن نعرض بطاقات تجريبية مكان مودمك.</div>')) + '<div class="grid">' + n.ssids.map(function (s) {
         var st = C.wifiStateAt(s.schedule, now);
         return '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'تجريبي — ' : '') + esc(s.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' + (st.on ? "يعمل الآن" : "متوقف الآن") + "</span></h3>" +
           "<p>" + esc(s.band) + " — قناة " + esc(s.channel) + " — " + s.clients + " جهاز" +
@@ -1083,6 +1283,7 @@
         });
       };
     }
+    if (tab === "services") { renderServices(body); }
     if (tab === "diag") {
       body.innerHTML = '<div class="card"><h3>التشخيص</h3>' +
         '<label>عنوان للبنق</label><input id="pingHost" value="192.168.1.1" dir="ltr">' +
