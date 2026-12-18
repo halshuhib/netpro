@@ -1004,7 +1004,7 @@
     });
   }
   renderPlans();
-  // ---- modem wizard: step by step, verified before advancing (v3.12.1); old agent gets update file in-step ----
+  // ---- modem wizard: step by step, verified before advancing (v3.12.2); old agent gets update file in-step ----
   // One next button. A step is marked done only after its real check
   // passes, with completion time; failure stays on the same step with an
   // explicit reason, a fix step and retry. Final summary lists every op.
@@ -1056,7 +1056,10 @@
     var bodies = [
       '<div class="support-row"><div><label for="capSel">طراز المودم</label><select id="capSel"></select></div></div>' +
         "<p>الفحص مجاني ودون حساب ودون كلمة مرور، ونتيجته فورية من مصفوفة الدعم.</p>",
-      "<p>نشغّل الوسيط المحلي على جهازك أو نكتشفه إن كان يعمل أصلًا في الخلفية، ونتحقق من رده وإصداره قبل الانتقال.</p>",
+      "<p>نشغّل الوسيط المحلي على جهازك أو نكتشفه إن كان يعمل أصلًا في الخلفية، ونتحقق من رده وإصداره قبل الانتقال.</p>" +
+        '<div class="notice warn"><strong>ملف التحديث والربط هنا لإتمام هذه الخطوة:</strong> إن لم يكن الوسيط مثبتًا أو كان إصداره قديمًا، اضغط الزر لتنزيل الملف ثم شغّله مرة واحدة من التنزيلات؛ بعدها نعيد التحقق تلقائيًا هنا ونتابع المعالج.' +
+        '<p><a class="btn warn" id="wizAgentUpdate" href="NetPro-Setup.bat" download>⬇ نزّل وشغّل ملف التحديث والربط الآن</a></p>' +
+        '<small id="wizWatchNote">' + "عند الضغط يبدأ عدّاد إعادة التحقق التلقائية." + "</small></div>",
       "<p>اقتران تلقائي آمن بالوسيط دون أي رمز تنسخه، ونتحقق منه بطلب مصادق فعلي قبل الانتقال.</p>",
       '<div class="row"><div><label>عنوان المودم</label><input id="wizAddr" value="192.168.1.1"></div>' +
         '<div><label>اسم مستخدم المودم</label><input id="wizUser" value="user" autocomplete="off"></div>' +
@@ -1069,12 +1072,7 @@
       bodies[i] +
       (st.state === "done" ? '<div class="notice">✅ تمت هذه الخطوة في ' + esc(st.at) + " — " + esc(st.detail) + "</div>" : "") +
       (st.state === "failed" ? '<div class="notice err">⚠️ ' + esc(st.detail) + "</div>" : "") +
-      (i === 1 && st.state === "failed" && wiz.agentFix
-        ? '<div class="notice warn"><strong>الحل هنا لإتمام هذه الخطوة:</strong> اضغط الزر لتنزيل ملف التحديث والربط ثم شغّله مرة واحدة من التنزيلات؛ ' +
-          'بعدها نعيد التحقق تلقائيًا هنا ونتابع المعالج دون أن تذهب للرئيسية.' +
-          '<p><a class="btn warn" id="wizAgentUpdate" href="NetPro-Setup.bat" download>⬇ نزّل وشغّل ملف التحديث والربط الآن</a></p>' +
-          '<small id="wizWatchNote">' + (wiz.watching ? "جارٍ إعادة التحقق تلقائيًا كل ثانيتين…" : "عند الضغط يبدأ عدّاد إعادة التحقق التلقائية.") + "</small></div>"
-        : "") + "</div>";
+"</div>";
     if (i === 0) {
       var sel = $("#capSel");
       C.CAPABILITIES.forEach(function (c) {
@@ -3445,7 +3443,7 @@
       var out=$("#repairOut"); out.innerHTML='<div class="notice"><span class="spinner"></span> الخطوة 1: فحص الوسيط…</div>';
       function step(html){out.innerHTML=html;}
       refreshAgentHealth({pair:true}).then(function(found){
-        if(!found){step('<div class="notice err"><strong>الوسيط لا يرد.</strong> الخطوة التالية: شغّل المثبّت مرة واحدة من الرئيسية، أو اضغط تشغيل الوسيط تلقائيًا ووافق على تأكيد المتصفح.</div>');return null;}
+        if(!found){step('<div class="notice err"><strong>الوسيط لا يرد.</strong> الخطوة التالية: نزّل وشغّل ملف التحديث والربط من خطوة الوسيط، أو اضغط تشغيل الوسيط تلقائيًا ووافق على تأكيد المتصفح.</div>');return null;}
         step('<div class="notice"><span class="spinner"></span> الوسيط يعمل ✅ الخطوة 2: بنق المودم والإنترنت…</div>');
         return Promise.all([agentPost("/api/ping",{host:"192.168.1.1"}).catch(function(e){return{ok:false,error:e.message};}),
                             agentPost("/api/ping",{host:"1.1.1.1"}).catch(function(e){return{ok:false,error:e.message};})]);
