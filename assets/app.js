@@ -159,7 +159,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=341#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=342#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -1887,7 +1887,10 @@
     } else {
       state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false;
     }
+    var prevHealth = state.agent.health || {};
     state.agent.health = h;
+    if (h.kind === "current" && (prevHealth.kind === "old" || prevHealth.kind === "stopped"))
+      setTimeout(function () { toast("✅ نجح تحديث الوسيط إلى الإصدار " + h.version + " ويعمل الآن في الخلفية."); }, 100);
     diagState.agent = found; diagState.scannedAt = new Date().toISOString();
     renderAgentHealth();
     return h;

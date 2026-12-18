@@ -1,32 +1,17 @@
-import base64, os, re, unittest
-ROOT = os.path.join(os.path.dirname(__file__), "..")
+import base64, io, os, unittest, zipfile
+ROOT=os.path.join(os.path.dirname(__file__),"..")
 class InstallerTest(unittest.TestCase):
-    def setUp(self):
-        self.bat = open(os.path.join(ROOT, "NetPro-Setup.bat"), "rb").read().decode("ascii")
-    def embedded(self, dest_suffix):
-        chunks = []
-        for line in self.bat.splitlines():
-            m = re.match(r'>>? ".*' + re.escape(dest_suffix) + r'\.b64" echo (\S+)$', line)
-            if m: chunks.append(m.group(1))
-        return base64.b64decode("".join(chunks))
-    def test_embeds_agent_launcher_and_local_ui(self):
-        for dest, src in [("netpro_agent.py","agent/netpro_agent.py"),
-                          ("netpro_launcher.py","agent/netpro_launcher.py"),
-                          ("index.html","index.html"),
-                          ("app.js","assets/app.js"),
-                          ("app.css","assets/app.css"),
-                          ("core.js","assets/core.js")]:
-            self.assertEqual(self.embedded(dest),
-                             open(os.path.join(ROOT, src), "rb").read(), dest)
-    def test_installer_verifies_starts_and_opens(self):
-        for t in ["certutil -f -decode", "--install-verify", "NetPro-SelfTest.bat",
-                  "netpro-diagnostic.log", "pause >nul", "Python 3.",
-                  "NetPro-Disable-Autostart.bat", "NetPro-Enable-Autostart.bat",
-                  "logon autostart", "restart the PC or sign in"]:
-            self.assertIn(t, self.bat)
-    def test_crlf_ascii(self):
-        raw = open(os.path.join(ROOT, "NetPro-Setup.bat"), "rb").read()
-        self.assertTrue(all(b < 128 for b in raw))
-        self.assertIn(b"\r\n", raw)
-if __name__ == "__main__":
-    unittest.main()
+ def setUp(self): self.raw=open(os.path.join(ROOT,"NetPro-Setup.bat"),"rb").read(); self.bat=self.raw.decode("ascii")
+ def test_fast_single_payload(self):
+  payload=self.raw.rsplit(b"__NETPRO_PAYLOAD__",1)[1]
+  data=base64.b64decode(b"".join(payload.split()))
+  with zipfile.ZipFile(io.BytesIO(data)) as z:
+   for name in z.namelist():
+    self.assertEqual(z.read(name),open(os.path.join(ROOT,name),"rb").read(),name)
+  self.assertLess(len(self.raw),200000)
+ def test_stages_timeouts_stop_old(self):
+  for t in ["[%d/5]","max 6 seconds","max 20 seconds","Stopping old","verifying...","timed out","Fix:","netpro-diagnostic.log","--install-verify"]:
+   self.assertIn(t,self.bat)
+ def test_crlf_ascii(self):
+  self.assertTrue(all(b<128 for b in self.raw)); self.assertIn(b"\r\n",self.raw)
+if __name__=="__main__": unittest.main()

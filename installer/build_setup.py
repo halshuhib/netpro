@@ -1,106 +1,94 @@
 #!/usr/bin/env python3
-"""Build NetPro-Setup.bat: one free file, run ONCE. It installs the local
-agent and UI, registers netpro:// and a hidden logon autostart supervisor
-for the current Windows user (HKCU Run, no admin), verifies both, starts
-the agent in the background, waits for its reply, and opens the local
-NetPro page already paired. After that the agent starts by itself at
-every logon and restarts on crash. Sources are embedded
-base64 and decoded with certutil. The window never closes on error: it
-prints the reason, the fix step, and the diagnostic log path."""
-import base64, os
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-def b64_lines(rel):
-    data = open(os.path.join(ROOT, rel), "rb").read()
-    s = base64.b64encode(data).decode()
-    return [s[i:i + 76] for i in range(0, len(s), 76)]
-
-def emit(lines, rel, dest_expr, dest_name):
-    lines.append('> %s echo %s' % (dest_expr + ".b64\"", b64_lines(rel)[0]))
-    for chunk in b64_lines(rel)[1:]:
-        lines.append('>> %s echo %s' % (dest_expr + ".b64\"", chunk))
-    lines.append('certutil -f -decode %s %s >nul' % (dest_expr + ".b64\"", dest_expr + "\""))
-    lines.append('if errorlevel 1 goto decode_failed')
-    lines.append('del %s' % (dest_expr + ".b64\""))
-    lines.append('if not exist %s goto decode_failed' % (dest_expr + "\""))
-
+"""Build fast NetPro-Setup.bat: one compressed payload, visible stages,
+hard timeouts, safe stop of the old agent before replacing files."""
+import base64, io, os, zipfile
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FILES=["agent/netpro_agent.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/cloud.js"]
+INSTALLER=r'''
+import base64, concurrent.futures, io, os, subprocess, sys, time, urllib.request, zipfile
+BASE=os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),"NetPro")
+def stage(n,msg): print("[%d/5] %s"%(n,msg),flush=True)
+def fail(msg,fix):
+ print("[ERROR] "+msg,flush=True); print("Fix: "+fix,flush=True)
+ print("Diagnostic log: "+os.path.join(BASE,"netpro-diagnostic.log"),flush=True)
+ input("Press Enter to close."); return 1
+def stop_old():
+ stage(1,"Stopping old NetPro agent safely (max 6 seconds)...")
+ os.makedirs(BASE,exist_ok=True)
+ try: open(os.path.join(BASE,"netpro-paused.flag"),"w").write("update")
+ except OSError: pass
+ def stop(port):
+  try:
+   req=urllib.request.Request("http://127.0.0.1:%d/api/stop"%port,data=b"{}",headers={"Content-Type":"application/json","X-NetPro-Launcher":"1"},method="POST")
+   urllib.request.urlopen(req,timeout=0.7).read(); return port
+  except Exception: return None
+ with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
+  list(ex.map(stop,range(8765,8785)))
+ deadline=time.time()+5
+ while time.time()<deadline:
+  alive=[]
+  for port in range(8765,8785):
+   try: urllib.request.urlopen("http://127.0.0.1:%d/api/status"%port,timeout=0.15); alive.append(port)
+   except Exception: pass
+  if not alive: print("      old agent stopped.",flush=True); return True
+  print("      waiting for old agent to stop...",flush=True); time.sleep(0.7)
+ print("      old agent did not answer stop; continuing with safe replace.",flush=True); return False
+def extract():
+ stage(2,"Extracting NetPro files (fast, one package)...")
+ raw=open(os.path.abspath(__file__),"rb").read().rsplit(b"__NETPRO_PAYLOAD__",1)[1]
+ data=base64.b64decode(b"".join(raw.split()))
+ with zipfile.ZipFile(io.BytesIO(data)) as z:
+  names=z.namelist(); total=len(names)
+  for i,name in enumerate(names,1):
+   dest=os.path.join(BASE,name); os.makedirs(os.path.dirname(dest),exist_ok=True)
+   tmp=dest+".new"; open(tmp,"wb").write(z.read(name))
+   deadline=time.time()+5
+   while True:
+    try: os.replace(tmp,dest); break
+    except OSError:
+     if time.time()>deadline: raise
+     time.sleep(0.4)
+   print("      [%d/%d] %s"%(i,total,name),flush=True)
+def helpers():
+ stage(3,"Writing repair and uninstall shortcuts...")
+ py='"%s"'%sys.executable; launcher='"%LOCALAPPDATA%\\NetPro\\agent\\netpro_launcher.py"'
+ for name,arg in [("NetPro-Uninstall.bat","--uninstall"),("NetPro-Disable-Autostart.bat","--disable-autostart"),("NetPro-Enable-Autostart.bat","--enable-autostart"),("NetPro-SelfTest.bat","--selftest")]:
+  open(os.path.join(BASE,name),"w",newline="\r\n").write("@echo off\r\n%s %s %s\r\npause\r\n"%(py,launcher,arg))
+def verify():
+ stage(4,"Registering autostart and verifying agent reply (max 20 seconds)...")
+ try: os.remove(os.path.join(BASE,"netpro-paused.flag"))
+ except OSError: pass
+ p=subprocess.Popen([sys.executable,os.path.join(BASE,"agent","netpro_launcher.py"),"--install-verify"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ deadline=time.time()+20; last=0
+ while p.poll() is None:
+  if time.time()>deadline:
+   p.kill(); return fail("Verification timed out after 20 seconds.","Close NetPro windows, restart the PC once, then run setup again. If it repeats, send netpro-diagnostic.log.")
+  if time.time()-last>=2: print("      verifying... please wait",flush=True); last=time.time()
+  time.sleep(0.25)
+ out=p.stdout.read() if p.stdout else ""
+ if out.strip(): print(out.strip(),flush=True)
+ if p.returncode: return fail("Setup self-check failed.","Run setup again; if it repeats, send netpro-diagnostic.log (no passwords).")
+ stage(5,"Done. NetPro agent is running in the background.")
+ print("[OK] Update succeeded. Closing this window; success shows on the NetPro page.",flush=True); return 0
+def main():
+ print("NetPro setup (free, current user only, no admin)",flush=True)
+ try:
+  stop_old(); extract(); helpers(); return verify()
+ except Exception as e:
+  return fail("Install failed: %s"%type(e).__name__,"Close NetPro windows, check %LOCALAPPDATA%\\NetPro is writable, then run setup again.")
+if __name__=="__main__": sys.exit(main())
+'''
 def build():
-    L = []
-    L += ["@echo off", "setlocal", "title NetPro Setup",
-          "echo ============================================================",
-          "echo  NetPro setup (free, current user only, no admin)",
-          "echo  Run ONCE: installs the local agent + local page, registers",
-          "echo  netpro:// and hidden logon autostart (background, no window),",
-          "echo  starts the agent and verifies it replies. No new page is opened:",
-          "echo  and explains any error with its fix step.",
-          "echo ============================================================",
-          'set "BASE=%LOCALAPPDATA%\\NetPro"',
-          'set "DEST=%BASE%\\agent"',
-          'if not exist "%DEST%" mkdir "%DEST%"',
-          'if not exist "%BASE%\\assets" mkdir "%BASE%\\assets"',
-          "py -3 --version >nul 2>nul",
-          "if not errorlevel 1 goto have_py",
-          'python --version 2>nul | findstr /C:"Python 3." >nul',
-          "if not errorlevel 1 goto have_python",
-          "echo [ERROR] Python 3 was not found on this PC.",
-          'echo Fix: install Python 3 from python.org, tick "Add python.exe to PATH", then run this setup again.',
-          "goto end",
-          ":have_py", 'set "PY=py -3"', "goto install",
-          ":have_python", 'set "PY=python"', "goto install",
-          ":install",
-          "echo Installing NetPro to %BASE% ..."]
-    emit(L, "agent/netpro_agent.py", '"%DEST%\\netpro_agent.py', "netpro_agent.py")
-    emit(L, "agent/netpro_launcher.py", '"%DEST%\\netpro_launcher.py', "netpro_launcher.py")
-    emit(L, "index.html", '"%BASE%\\index.html', "index.html")
-    emit(L, "assets/app.js", '"%BASE%\\assets\\app.js', "app.js")
-    emit(L, "assets/app.css", '"%BASE%\\assets\\app.css', "app.css")
-    emit(L, "assets/core.js", '"%BASE%\\assets\\core.js', "core.js")
-    emit(L, "assets/cloud.js", '"%BASE%\\assets\\cloud.js', "cloud.js")
-    L += ['> "%BASE%\\NetPro-Uninstall.bat" echo @echo off',
-          '>> "%BASE%\\NetPro-Uninstall.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --uninstall',
-          '>> "%BASE%\\NetPro-Uninstall.bat" echo pause',
-          '> "%BASE%\\NetPro-Disable-Autostart.bat" echo @echo off',
-          '>> "%BASE%\\NetPro-Disable-Autostart.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --disable-autostart',
-          '>> "%BASE%\\NetPro-Disable-Autostart.bat" echo pause',
-          '> "%BASE%\\NetPro-Enable-Autostart.bat" echo @echo off',
-          '>> "%BASE%\\NetPro-Enable-Autostart.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --enable-autostart',
-          '>> "%BASE%\\NetPro-Enable-Autostart.bat" echo pause',
-          '> "%BASE%\\NetPro-SelfTest.bat" echo @echo off',
-          '>> "%BASE%\\NetPro-SelfTest.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --selftest',
-          '>> "%BASE%\\NetPro-SelfTest.bat" echo pause',
-          '%PY% "%DEST%\\netpro_launcher.py" --install-verify',
-          "if errorlevel 1 goto failed",
-          "echo.",
-          "echo [OK] Setup finished AND verified: protocol + logon autostart",
-          "echo      registered, agent running in the background and replied,",
-          "echo      return to your original NetPro page; it updates in place.",
-          "echo      From now on: restart the PC or sign in, open the NetPro",
-          "echo      page, and it finds the running agent and pairs by itself.",
-          "echo      No button, no BAT, no code. Allow Chrome local-network",
-          "echo      access once if asked. Stop/disable buttons are on the page.",
-          "goto end",
-          ":decode_failed",
-          "echo [ERROR] A setup file could not be written or decoded.",
-          "echo Fix: close any NetPro window, run this setup again, and",
-          "echo      check that %BASE% is writable by your Windows user.",
-          "goto end",
-          ":failed",
-          "echo [ERROR] Setup self-check failed - see the reason above.",
-          "echo Fix: run this setup again; if it repeats, send the file",
-          "echo      %BASE%\\netpro-diagnostic.log (it has no passwords).",
-          ":end",
-          "echo.",
-          "echo Diagnostic log: %BASE%\\netpro-diagnostic.log",
-          "echo Press any key to close.",
-          "pause >nul",
-          "endlocal"]
-    text = "\r\n".join(L) + "\r\n"
-    assert all(ord(c) < 128 for c in text), "setup bat must stay ASCII"
-    out = os.path.join(ROOT, "NetPro-Setup.bat")
-    with open(out, "wb") as f:
-        f.write(text.encode("ascii"))
-    print("wrote", out, len(text), "bytes")
-
-if __name__ == "__main__":
-    build()
+ buf=io.BytesIO()
+ with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+  for rel in FILES: z.write(os.path.join(ROOT,rel),rel)
+ payload=base64.b64encode(buf.getvalue()).decode()
+ lines=['@py -3 -x "%~f0" %* 2>nul || python -x "%~f0" %* & exit /b %errorlevel%']
+ lines+=INSTALLER.strip().splitlines()
+ lines.append("# __NETPRO_PAYLOAD__"); lines.append(chr(34)*3)
+ lines += [payload[i:i+100] for i in range(0,len(payload),100)]
+ lines.append(chr(34)*3); text="\r\n".join(lines)+"\r\n"
+ assert all(ord(c)<128 for c in text)
+ out=os.path.join(ROOT,"NetPro-Setup.bat"); open(out,"wb").write(text.encode())
+ print("wrote",out,len(text),"bytes")
+if __name__=="__main__": build()
