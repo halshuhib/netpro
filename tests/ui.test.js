@@ -5,7 +5,7 @@ assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('2.5.0'));
+assert(html.includes('id="autoStartStatus"') && html.includes('2.6.0'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
@@ -28,3 +28,8 @@ console.log('NETPRO UI BACKGROUND AUTOSTART TESTS PASSED');
 for (const t of ['إدارة الأجهزة — لكل جهاز إعداداته المستقلة','تعمل الآن','ساكنة','إدارة هذا الجهاز مستقلًا','إدارة مستقلة:','آخر ظهور','التسمية والمجموعة والمالك','حد السرعة والأولوية','جدول أوقات الاتصال','قوائم مواقع خاصة بهذا الجهاز','استثناء مؤقت ساعة','عودة للإعدادات العامة','سجل تغييرات هذا الجهاز','تحديث الأجهزة من الوسيط','لا أجهزة حقيقية بعد','deviceApply','persistDeviceSettings','deviceFromAgent']) assert((js+html).includes(t), t);
 assert(!js.includes('device.block'), 'no device blocking anywhere in UI');
 console.log('NETPRO UI PER-DEVICE TESTS PASSED');
+
+for (const t of ['single source of truth for agent status','state.agent.health','agentHealthLine','refreshAgentHealth','setAgentHealth','الوسيط يعمل لكنه إصدار قديم','تحديث الوسيط مرة واحدة','تحديث الحالة','يُعاد الفحص تلقائيًا كل 10 ثوانٍ','diagHealth','diagRefreshBtn','h.old || !opts.pair']) assert((js+html).includes(t), t);
+assert(!js.includes('renderAgentLive'), 'no independent banner verdict');
+assert(js.includes('setInterval(function () { if (!document.hidden && !autoStartRun) refreshAgentHealth({ pair: true }); }, 10000)'), 'periodic health refresh');
+console.log('NETPRO UI SINGLE AGENT HEALTH TESTS PASSED');

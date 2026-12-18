@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "2.5.0";
+  var VERSION = "2.6.0";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -191,7 +191,27 @@
       .sort(function (a, b) { return b.count - a.count || String(a.firstAt).localeCompare(String(b.firstAt)); });
   }
 
-  var api = { VERSION: VERSION, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
+  function compareVersion(a, b) {
+    var pa = String(a || "0").split("."), pb = String(b || "0").split(".");
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var d = (parseInt(pa[i], 10) || 0) - (parseInt(pb[i], 10) || 0);
+      if (d) return d < 0 ? -1 : 1;
+    }
+    return 0;
+  }
+  // Single classification for every agent-status surface. A responding
+  // old agent is running, never "stopped", even if pairing is unavailable.
+  function agentHealth(found, pageVersion) {
+    if (!found || !found.status) return { kind: "stopped", running: false, old: false,
+      version: null, paired: false, label: "الوسيط متوقف" };
+    var v = found.status.version || null;
+    var old = compareVersion(v, pageVersion || VERSION) < 0;
+    return { kind: old ? "old" : "current", running: true, old: old, version: v,
+      paired: !!found.status.paired,
+      label: old ? "الوسيط يعمل لكنه إصدار قديم" : "الوسيط يعمل الآن" };
+  }
+
+  var api = { VERSION: VERSION, compareVersion: compareVersion, agentHealth: agentHealth, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
     sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
     validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork,

@@ -12,7 +12,8 @@
     account: store.get("account", null),       // subscription account (owner)
     systemUser: null,                          // specialist inside the system
     net: null, demo: false,
-    agent: { base: agentBase(), token: null, paired: false, modemConnected: false, startedAt: null, startedAtEpoch: null, autostart: null }
+    agent: { base: agentBase(), token: null, paired: false, modemConnected: false, startedAt: null, startedAtEpoch: null, autostart: null,
+      health: { kind: "checking", running: false, old: false, version: null, paired: false, label: "جارٍ فحص الوسيط", base: null, checkedAt: null, error: null } }
   };
   function agentBase() {
     var q = new URLSearchParams(location.search).get("agentPort");
@@ -20,6 +21,7 @@
       return "http://127.0.0.1:" + (location.port || q || 8765);
     return "http://127.0.0.1:" + (q || 8765);
   }
+  var diagState = { permission: "unknown", agent: null, scannedAt: null };
   function toast(msg) { $("#toastText").textContent = msg; $("#toastModal").classList.add("open"); }
   function esc(s) { return String(s == null ? "--" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   var confirmCb = null;
@@ -277,34 +279,84 @@
       renderAgent();
     }).catch(function () { state.agent.autostart = { enabled: null }; renderAgent(); });
   }
-  function renderAgentLive(running) {
-    var box = $("#agentLiveStatus"); if (!box) return;
-    if (running && state.agent.paired) {
-      box.innerHTML = '<div class="notice"><span class="badge">الوسيط يعمل الآن</span> ' +
-        'اكتشفته الصفحة واقترنت به تلقائيًا دون زر تشغيل يدوي' +
-        (state.agent.startedAt ? ' — يعمل منذ ' + esc(state.agent.startedAt) : '') +
-        '. <button class="btn" id="liveConnectBtn" type="button">اتصال بالمودم</button></div>';
-      var b = $("#liveConnectBtn");
-      if (b) b.onclick = function () {
+  // ---- single source of truth for agent status ----
+  // Banner, diagnostics and the connection card all render state.agent.health.
+  // Nothing else may invent its own running/stopped verdict.
+  function agentHealthLine() {
+    var h = state.agent.health;
+    if (h.kind === "checking")
+      return '<span class="badge off">جارٍ فحص الوسيط</span> لحظات ونعرض حالة واحدة مؤكدة.';
+    if (h.kind === "old")
+      return '<span class="badge warn">الوسيط يعمل لكنه إصدار قديم</span> يعمل الآن على ' + esc(h.base) +
+        ' بالإصدار ' + esc(h.version) + '، والصفحة بالإصدار ' + esc(C.VERSION) +
+        '. حدّث الوسيط مرة واحدة بالمثبّت الجديد، وبعدها سيعمل تلقائيًا في الخلفية مع تشغيل ويندوز.' +
+        (h.paired ? ' (الوسيط القديم يفيد أنه مقترن.)' : '');
+    if (h.kind === "current")
+      return '<span class="badge">الوسيط يعمل الآن</span> الإصدار ' + esc(h.version) + ' على ' + esc(h.base) +
+        (state.agent.paired ? ' — مقترن تلقائيًا' : ' — جارٍ الاقتران التلقائي') +
+        (state.agent.startedAt ? ' — يعمل منذ ' + esc(state.agent.startedAt) : '') + '.';
+    return '<span class="badge off">الوسيط متوقف</span> لا يرد الوسيط الآن. إن ثبّته من قبل فشغّله الآن أو أصلحه بالمثبّت؛ وبعد التثبيت سيعمل وحده في الخلفية مع كل تسجيل دخول لويندوز.';
+  }
+  function renderAgentHealth() {
+    var h = state.agent.health, box = $("#agentLiveStatus");
+    if (box) {
+      var actions = '<button class="btn ghost" id="refreshAgentBtn" type="button">تحديث الحالة</button>';
+      if (h.kind === "old")
+        actions += '<a class="btn warn" href="NetPro-Setup.bat" download>تحديث الوسيط مرة واحدة</a>';
+      else if (h.kind === "current" && state.agent.paired)
+        actions += '<button class="btn" id="liveConnectBtn" type="button">اتصال بالمودم</button>';
+      else if (h.kind === "stopped")
+        actions += '<button class="btn" id="liveStartBtn" type="button">تشغيله الآن</button>' +
+          '<a class="btn warn" href="NetPro-Setup.bat" download>إصلاح / إعادة تثبيت</a>';
+      box.innerHTML = '<div class="notice ' + (h.kind === "current" ? "" : "warn") + '">' + agentHealthLine() +
+        (h.checkedAt ? ' <small>آخر فحص: ' + esc(h.checkedAt) + ' — يُعاد الفحص تلقائيًا كل 10 ثوانٍ.</small>' : '') +
+        '<div class="row" style="justify-content:center">' + actions + '</div></div>';
+      var rb = $("#refreshAgentBtn");
+      if (rb) rb.onclick = function () { refreshAgentHealth({ pair: true, manual: true }); };
+      var cb = $("#liveConnectBtn");
+      if (cb) cb.onclick = function () {
         if (!state.systemUser) state.systemUser = ROLES[0];
         state.demo = false; if (!state.net) state.net = C.emptyNetwork();
         openDash();
       };
-    } else {
-      box.innerHTML = '<div class="notice warn"><span class="badge off">الوسيط متوقف</span> ' +
-        'لا يرد الوسيط الآن. إن ثبّته من قبل فشغّله الآن أو أصلحه بالمثبّت؛ وبعد التثبيت سيعمل وحده في الخلفية مع كل تسجيل دخول لويندوز.' +
-        '<div class="row" style="justify-content:center"><button class="btn" id="liveStartBtn" type="button">تشغيله الآن</button>' +
-        '<a class="btn warn" href="NetPro-Setup.bat" download>إصلاح / إعادة تثبيت</a></div></div>';
       var sb = $("#liveStartBtn");
       if (sb) sb.onclick = function () { autoStartAgent($("#autoStartStatus")); };
     }
+    var diag = $("#diagHealth");
+    if (diag) diag.innerHTML = '<div class="notice ' + (h.kind === "current" ? "" : "warn") +
+      '" style="text-align:start"><strong>حالة الوسيط (المصدر نفسه أعلاه):</strong> ' + agentHealthLine() + '</div>';
+    if (!$("#view-dash").classList.contains("hidden")) renderAgent();
   }
-  function discoverAndPair() {
-    return scanAgentOnce().then(function (found) {
-      if (!found) { renderAgentLive(false); return null; }
+  function setAgentHealth(found, opts) {
+    opts = opts || {};
+    var h = C.agentHealth(found, C.VERSION);
+    h.base = found ? found.base : null;
+    h.checkedAt = new Date().toLocaleTimeString("ar-SA");
+    h.error = opts.error || null;
+    if (found) {
       state.agent.base = found.base;
-      state.agent.startedAt = found.status.startedAt || null;
-      state.agent.startedAtEpoch = found.status.startedAtEpoch || null;
+      state.agent.startedAt = found.status.startedAt || state.agent.startedAt;
+      state.agent.startedAtEpoch = found.status.startedAtEpoch || state.agent.startedAtEpoch;
+      if (opts.paired === true) h.paired = true;
+      if (!state.agent.token) state.agent.paired = false;
+    } else {
+      state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false;
+    }
+    state.agent.health = h;
+    diagState.agent = found; diagState.scannedAt = new Date().toISOString();
+    renderAgentHealth();
+    return h;
+  }
+  var healthRefresh = null;
+  function refreshAgentHealth(opts) {
+    opts = opts || {};
+    if (healthRefresh) return healthRefresh;
+    healthRefresh = scanAgentOnce().then(function (found) {
+      if (!found) { setAgentHealth(null); return null; }
+      var h = setAgentHealth(found);
+      // Old agent (e.g. 2.3.1) lacks /api/pair-auto: it is running, not
+      // stopped. Do not attempt pairing that would fail and flip the banner.
+      if (h.old || !opts.pair || (state.agent.paired && state.agent.token)) return found;
       return fetch(found.base + "/api/pair-auto", { method: "POST",
         headers: { "Content-Type": "application/json", "X-NetPro-Page": "1" },
         body: "{}", mode: "cors", credentials: "omit", cache: "no-store" })
@@ -315,18 +367,28 @@
           if (j.startedAt) state.agent.startedAt = j.startedAt;
           store.set("lastAutoStart", { ok: true, msg: "اكتشاف واقتران تلقائي بالوسيط العامل في الخلفية",
             at: new Date().toISOString(), origin: location.origin, agentBase: state.agent.base });
-          renderAgentLive(true);
-          if (!$("#view-dash").classList.contains("hidden")) renderAgent();
-          return j;
+          setAgentHealth(found, { paired: true });
+          return found;
+        })
+        .catch(function (e) {
+          // Responding agent + pairing failure is still "running".
+          setAgentHealth(found, { error: String(e && e.message || e) });
+          return found;
         });
-    }).catch(function () { renderAgentLive(false); return null; });
+    }).catch(function () { setAgentHealth(null); return null; })
+      .then(function (r) { healthRefresh = null; return r; },
+            function (e) { healthRefresh = null; throw e; });
+    return healthRefresh;
   }
+  function discoverAndPair() { return refreshAgentHealth({ pair: true }); }
   function renderAgent() {
     var a = state.agent;
     $("#agentBox").innerHTML = "<h3>الاتصال بمودمك الحقيقي</h3>" +
-      (a.paired
-        ? '<p><span class="badge">الوسيط يعمل الآن — مقترن تلقائيًا</span> العنوان ' + esc(a.base) + (a.startedAt ? ' — يعمل منذ ' + esc(a.startedAt) : '') + "</p>" + autostartLine()
-        : '<p><span class="badge off">الوسيط غير مقترن بعد</span> لا خطوة منفصلة عليك: زر الاتصال بالمودم سيشغّله ويقترن به تلقائيًا أولًا.</p>') +
+      '<p>' + agentHealthLine() + '</p>' +
+      (a.health.kind === "old"
+        ? '<p><a class="btn warn" href="NetPro-Setup.bat" download>تحديث الوسيط مرة واحدة</a> ' +
+          '<button class="btn ghost" id="agentRefreshBtn" type="button">تحديث الحالة</button></p>'
+        : (a.paired ? autostartLine() : '<p>لا خطوة منفصلة عليك: زر الاتصال بالمودم سيشغّله ويقترن به تلقائيًا أولًا.</p>')) +
       (a.modemConnected
         ? "<p>✅ جلسة المودم متصلة ومحفوظة في ذاكرة الوسيط فقط.</p>"
         : modemFields() +
@@ -348,6 +410,8 @@
         '<div><label>رمز الاقتران لمرة واحدة</label><input id="pairCode" inputmode="numeric" placeholder="6 أرقام"></div></div>' +
         '<p><button class="btn ghost" id="pairBtn">اقتران يدوي واتصال بالمودم</button></p></details>');
     bindEyes($("#agentBox"));
+    var arb = $("#agentRefreshBtn");
+    if (arb) arb.onclick = function () { refreshAgentHealth({ pair: true, manual: true }); };
     var ab = $("#autoStartBtn2");
     if (ab) ab.onclick = function () { autoStartAgent($("#autoStartStatus2")); };
     var mc = $("#modemConnectBtn");
@@ -359,7 +423,7 @@
     var st = $("#agentStop");
     if (st) st.onclick = function () {
       confirmAction("إيقاف الوسيط الآن", "سيتوقف الوسيط وتُمسح جلسة المودم وكلمة مروره، ولن يعيد المشرف تشغيله حتى تشغّله يدويًا أو تسجل دخول ويندوز من جديد. البدء التلقائي نفسه يبقى مفعّلًا.", function () {
-        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; renderAgent(); renderAgentLive(false); toast("توقف الوسيط الآن."); });
+        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; setAgentHealth(null); renderAgent(); toast("توقف الوسيط الآن."); });
       });
     };
     var ad = $("#autostartDisable");
@@ -368,7 +432,7 @@
         agentPost("/api/autostart/disable", { confirmed: true }).then(function (r) {
           state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false;
           if (state.agent.autostart) state.agent.autostart.enabled = false;
-          renderAgent(); renderAgentLive(false); toast(r.message || "عُطّل البدء التلقائي.");
+          setAgentHealth(null); renderAgent(); toast(r.message || "عُطّل البدء التلقائي.");
         }).catch(function (e) { toast("تعذر تعطيل البدء التلقائي: " + e.message); });
       });
     };
@@ -597,7 +661,7 @@
     }
     autoStartRun.promise = round().then(function (r) {
       state.agent.base = r.base; state.agent.token = r.token; state.agent.paired = true;
-      finish(true, "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه."); renderAgentLive(true);
+      finish(true, "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه."); refreshAgentHealth({ pair: true });
       if (!opts.embedded) {
         if (state.demo || !state.net) { state.demo = false; state.net = C.emptyNetwork(); }
         if (!state.systemUser) state.systemUser = ROLES[0];
@@ -607,7 +671,8 @@
       return r;
     }).catch(function (e) {
       if (!cancelled) {
-        finish(false, "لم يرد الوسيط خلال " + TOTAL + " ثانية.");
+        finish(false, "لم يكتمل التشغيل التلقائي خلال " + TOTAL + " ثانية.");
+        refreshAgentHealth({ pair: true });
         var panel = $("#installPanel");
         if (panel) { panel.classList.remove("hidden"); if (!opts.embedded) panel.scrollIntoView({ behavior: "smooth" }); }
       }
@@ -617,11 +682,10 @@
     return autoStartRun.promise;
   }
   discoverAndPair();
-  setInterval(function () { if (!state.agent.paired && !document.hidden) discoverAndPair(); }, 20000);
+  setInterval(function () { if (!document.hidden && !autoStartRun) refreshAgentHealth({ pair: true }); }, 10000);
   var heroAuto = $("#autoStartBtn");
   if (heroAuto) heroAuto.onclick = function () { autoStartAgent($("#autoStartStatus")); };
   // ---- diagnostics: honest page-side checks + report (no secrets) ----
-  var diagState = { permission: "unknown", agent: null, scannedAt: null };
   function loopbackPermission() {
     if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve("unsupported");
     return navigator.permissions.query({ name: "loopback-network" })
@@ -650,22 +714,19 @@
   }
   function runSelfTest() {
     var box = $("#diagResult"); if (!box) return;
-    box.innerHTML = '<div class="notice"><span class="spinner"></span> جارٍ الفحص الذاتي: إذن الشبكة المحلية ثم البحث عن الوسيط…</div>';
+    box.innerHTML = '<div class="notice"><span class="spinner"></span> جارٍ الفحص الذاتي: إذن الشبكة المحلية ثم تحديث حالة الوسيط من مصدرها الواحد…</div>';
     loopbackPermission().then(function (perm) {
       diagState.permission = perm;
-      return scanAgentOnce();
-    }).then(function (found) {
-      diagState.agent = found; diagState.scannedAt = new Date().toISOString();
-      var last = store.get("lastAutoStart", null);
-      var rows = [];
+      return refreshAgentHealth({ pair: true, manual: true });
+    }).then(function () {
+      var h = state.agent.health, last = store.get("lastAutoStart", null), rows = [];
       rows.push("إذن الوصول للشبكة المحلية في كروم: <strong>" +
         ({ granted: "مسموح ✅", denied: "مرفوض ❌ — اسمح به من إعدادات الموقع بجانب شريط العنوان ثم أعد المحاولة",
            prompt: "سيطلب كروم الإذن — وافق عليه عند ظهوره", unsupported: "غير مدعوم في هذا المتصفح",
            unknown: "تعذر قراءته" }[diagState.permission] || diagState.permission) + "</strong>");
-      rows.push(found
-        ? "الوسيط يرد الآن ✅ على " + esc(found.base) + " — الإصدار " + esc(found.status.version) +
-          "، مقترن: " + (found.status.paired ? "نعم" : "لا") + "."
-        : "الوسيط لا يرد من هذه الصفحة ❌ — إما غير مثبّت/غير مشغّل، أو كروم يحجب الصفحة العامة عن جهازك. الحل المضمون: شغّل المثبّت؛ في نهايته يفتح صفحة نت برو المحلية مقترنة تلقائيًا.");
+      rows.push(agentHealthLine());
+      if (h.kind === "old")
+        rows.push('الخطوة التالية واحدة فقط: <a class="btn warn" href="NetPro-Setup.bat" download>تحديث الوسيط مرة واحدة</a> ثم افتح الصفحة؛ سيعمل بعدها تلقائيًا في الخلفية مع تشغيل ويندوز.');
       rows.push("تسجيل بروتوكول netpro:// في ويندوز: الصفحة لا تستطيع قراءة سجل ويندوز، لكن المثبّت يتحقق منه ويعرض [OK]، وملف NetPro-SelfTest.bat في مجلد NetPro يفحصه في أي وقت.");
       if (last) rows.push("آخر محاولة تشغيل تلقائي: " + (last.ok ? "نجحت" : "فشلت") + " — " + esc(last.msg) + " (" + esc(last.at) + ").");
       box.innerHTML = '<div class="notice" style="text-align:start"><strong>نتيجة الفحص الذاتي</strong><ul>' +
@@ -673,10 +734,10 @@
     });
   }
   function downloadReport() {
-    var report = { product: "NetPro", pageVersion: "2.5.0", at: new Date().toISOString(),
+    var report = { product: "NetPro", pageVersion: C.VERSION, at: new Date().toISOString(),
       origin: location.origin, userAgent: navigator.userAgent,
       loopbackPermission: diagState.permission,
-      agentFound: diagState.agent ? { base: diagState.agent.base, status: diagState.agent.status } : null,
+      agentHealth: state.agent.health, agentFound: diagState.agent ? { base: diagState.agent.base, status: diagState.agent.status } : null,
       scannedAt: diagState.scannedAt, lastAutoStart: store.get("lastAutoStart", null),
       note: "No passwords, pairing codes or nonces are included." };
     var a = document.createElement("a");
@@ -686,6 +747,7 @@
   }
   var stBtn = $("#selfTestBtn"); if (stBtn) stBtn.onclick = runSelfTest;
   var repBtn = $("#reportBtn"); if (repBtn) repBtn.onclick = downloadReport;
+  var drBtn = $("#diagRefreshBtn"); if (drBtn) drBtn.onclick = function () { refreshAgentHealth({ pair: true, manual: true }); };
   // Installer opens the local page with #autopair=<nonce>: redeem same-origin,
   // clear the fragment, enter the dashboard paired. Nonce is one-time/2min.
   (function fragmentAutopair() {
@@ -698,7 +760,7 @@
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j.ok) throw new Error(j.error || "autopair");
-        state.agent.token = j.token; state.agent.paired = true;
+        state.agent.token = j.token; state.agent.paired = true; refreshAgentHealth({ pair: true });
         store.set("lastAutoStart", { ok: true, msg: "اقتران محلي من المثبّت", at: new Date().toISOString(), origin: location.origin, agentBase: state.agent.base });
         state.demo = false; state.net = C.emptyNetwork();
         if (!state.systemUser) state.systemUser = ROLES[0];

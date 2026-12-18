@@ -35,7 +35,7 @@ class LauncherTest(unittest.TestCase):
         port, st = launcher.ensure_agent(nonce)
         self.assertIsNotNone(port, st)
         self.assertEqual(st["service"], "netpro-agent")
-        self.assertEqual(st["version"], "2.5.0")
+        self.assertEqual(st["version"], "2.6.0")
         j = launcher._request(port, "/api/autopair", {"nonce": nonce},
                               headers={"Origin": "https://halshuhib.github.io"})
         self.assertTrue(j["ok"] and j["token"])
@@ -85,7 +85,7 @@ class AutostartTest(unittest.TestCase):
         port = launcher.find_running_agent()
         self.assertIsNotNone(port)
         st = launcher.agent_status(port)
-        self.assertEqual(st["version"], "2.5.0")
+        self.assertEqual(st["version"], "2.6.0")
         self.assertIn("startedAtEpoch", st)
         # Stop now: pause flag prevents supervisor restart.
         self.assertTrue(launcher.pause_agent())
