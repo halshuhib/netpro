@@ -1,6 +1,6 @@
 const assert = require("assert");
 const C = require("../assets/core.js");
-assert.strictEqual(C.VERSION, "2.7.1");
+assert.strictEqual(C.VERSION, "2.8.0");
 // support verdicts are honest: nothing proven yet
 assert.strictEqual(C.supportVerdict("huawei-lg8245x6").level, "partial");
 assert.strictEqual(C.supportVerdict("other").level, "unknown");
@@ -56,14 +56,14 @@ assert.strictEqual(C.emptyNetwork().devices.length, 0, 'real mode empty until mo
 console.log('NETPRO PER-DEVICE CORE TESTS PASSED');
 
 // Single agent-health classification: old != stopped.
-assert.strictEqual(C.compareVersion("2.3.1", "2.7.1"), -1);
-assert.strictEqual(C.compareVersion("2.7.1", "2.7.1"), 0);
-let oldH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.3.1",paired:true}}, "2.7.1");
+assert.strictEqual(C.compareVersion("2.3.1", "2.8.0"), -1);
+assert.strictEqual(C.compareVersion("2.8.0", "2.8.0"), 0);
+let oldH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.3.1",paired:true}}, "2.8.0");
 assert.deepStrictEqual([oldH.kind, oldH.running, oldH.old, oldH.label],
   ["old", true, true, "الوسيط يعمل لكنه إصدار قديم"]);
-let curH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.7.1",paired:true}}, "2.7.1");
+let curH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.8.0",paired:true}}, "2.8.0");
 assert.deepStrictEqual([curH.kind, curH.running, curH.old], ["current", true, false]);
-let stopH = C.agentHealth(null, "2.7.1");
+let stopH = C.agentHealth(null, "2.8.0");
 assert.deepStrictEqual([stopH.kind, stopH.running, stopH.label], ["stopped", false, "الوسيط متوقف"]);
 console.log('NETPRO AGENT HEALTH TESTS PASSED');
 

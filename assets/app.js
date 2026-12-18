@@ -31,6 +31,85 @@
   }
   $("#confirmNo").onclick = function () { $("#confirmModal").classList.remove("open"); confirmCb = null; };
   $("#confirmYes").onclick = function () { $("#confirmModal").classList.remove("open"); if (confirmCb) confirmCb(); confirmCb = null; };
+  // ---- universal button feedback: no silent buttons ----
+  // Every button / .btn link click immediately shows a working state in a
+  // sticky status bar, then a clear Arabic result: the toast text if one
+  // opened, a waiting-for-confirmation state, a navigation/tab/toggle
+  // success, a download instruction, or an honest "no result appeared"
+  // failure with the next step. Nothing succeeds silently or falsely.
+  var actionSeq = 0;
+  function setActionStatus(kind, msg) {
+    var box = $("#actionStatus"); if (!box) return;
+    box.className = "action-status " + kind;
+    box.innerHTML = (kind === "working" ? '<span class="spinner"></span> ' :
+      kind === "ok" ? "✅ " : kind === "fail" ? "⚠️ " : "⏳ ") + esc(msg);
+  }
+  function btnLabel(el) {
+    return (el.getAttribute("aria-label") || el.textContent || "زر").replace(/\s+/g, " ").trim().slice(0, 70) || "زر";
+  }
+  function visibleView() {
+    var v = ["home", "support", "plans", "account", "system", "dash"].filter(function (x) {
+      var e = $("#view-" + x); return e && !e.classList.contains("hidden");
+    })[0] || "";
+    var tab = document.querySelector("#dashTabs button.active");
+    return v + "/" + (tab ? tab.dataset.tab : "");
+  }
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest ? ev.target.closest("button, a.btn") : null;
+    if (!el || el.disabled) return;
+    var label = btnLabel(el), seq = ++actionSeq;
+    var isDownload = el.tagName === "A" && el.hasAttribute("download");
+    var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye");
+    setActionStatus("working", "جارٍ تنفيذ «" + label + "»…");
+    el.setAttribute("aria-busy", "true");
+    var before = { view: visibleView(),
+      toast: $("#toastModal").classList.contains("open") ? $("#toastText").textContent : null,
+      confirm: $("#confirmModal").classList.contains("open"),
+      cls: el.className, text: el.textContent };
+    var longRun = /تشغيل|اتصال|قياس|فحص|تحديث|بنق|إصلاح|اقتران|جمع|أوافق/.test(label);
+    var deadline = Date.now() + (longRun ? 40000 : 5000), sawWorking = false;
+    // Disable only after the click handler has started (disabling during
+    // capture would swallow the click itself).
+    setTimeout(function () {
+      if (seq === actionSeq && el.isConnected && !isToggle && el.tagName === "BUTTON" &&
+          !el.closest("#mainNav") && !el.closest("#dashTabs") &&
+          el.id !== "confirmYes" && el.id !== "confirmNo" && el.id !== "toastOk")
+        el.disabled = true;
+    }, 0);
+    function finish(kind, msg) {
+      if (seq !== actionSeq) return;
+      clearInterval(timer);
+      if (el.isConnected) { el.removeAttribute("aria-busy"); el.disabled = false; }
+      setActionStatus(kind, msg);
+    }
+    var timer = setInterval(function () {
+      if (seq !== actionSeq) { clearInterval(timer); return; }
+      var toastOpen = $("#toastModal").classList.contains("open");
+      var toastText = $("#toastText").textContent;
+      if (toastOpen && toastText && toastText !== before.toast)
+        return finish(/تعذر|فشل|غير صحيح|أدخل|يلزم|لا |لم |انتهت|مرفوض|قيد الإثبات|لن ندّعي/.test(toastText) ? "fail" : "ok", toastText);
+      if ($("#confirmModal").classList.contains("open") && !before.confirm)
+        return finish("wait", "«" + label + "» بانتظار تأكيدك في النافذة الظاهرة؛ اختر «نعم، نفّذ» أو «إلغاء».");
+      if (isDownload)
+        return finish("ok", "بدأ تنزيل «" + label + "». شغّل الملف المنزّل مرة واحدة ثم عد لهذه الصفحة نفسها؛ ستتحدث حالتها في مكانها دون صفحة جديدة.");
+      if (visibleView() !== before.view)
+        return finish("ok", "تم «" + label + "» — انتقلت إلى القسم الظاهر الآن.");
+      if (isToggle && (el.className !== before.cls || el.getAttribute("aria-pressed") !== null))
+        return finish("ok", "تم «" + label + "» — تغيّرت حالته كما يظهر على الزر نفسه" +
+          (el.hasAttribute("data-eye") ? " (إظهار/إخفاء كلمة المرور)." : el.classList.contains("on") ? " (مفعّل الآن)." : " (غير مفعّل الآن)."));
+      if (!el.isConnected)
+        return finish("ok", "تم «" + label + "» — حُدّثت الصفحة بالنتيجة الظاهرة.");
+      if (el.disabled || el.querySelector(".spinner")) { sawWorking = true; deadline = Math.max(deadline, Date.now() + 15000); }
+      if (Date.now() > deadline)
+        return finish("fail", "ضغطت «" + label + "» ولم تظهر نتيجة" + (sawWorking ? " بعد الانتظار" : "") +
+          ". قد يكون الإجراء قيد الإثبات على مودمك أو تعذر تنفيذه؛ لم نعتبره ناجحًا. الخطوة التالية: أعد المحاولة، وإن تكرر فافحص دعم مودمك أو أرسل طلب دعم من تبويب الخدمات.");
+    }, 200);
+  }, true);
+  $("#toastOk").onclick = function () {
+    $("#toastModal").classList.remove("open");
+    setActionStatus("ok", "أُغلقت رسالة النتيجة. تابع من القسم الظاهر.");
+  };
+
 
   function show(view) {
     ["home", "support", "plans", "account", "system", "dash"].forEach(function (v) {
@@ -47,7 +126,13 @@
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
   var theme = store.get("theme", "mint");
   document.body.dataset.theme = theme; $("#themeSel").value = theme;
-  $("#themeSel").onchange = function () { document.body.dataset.theme = this.value; store.set("theme", this.value); };
+  $("#themeSel").onchange = function () { document.body.dataset.theme = this.value; store.set("theme", this.value);
+    setActionStatus("ok", "تم تغيير الثيم إلى «" + this.options[this.selectedIndex].text + "» وحُفظ اختيارك."); };
+  function ctaDemo(tab) { return function () { enterDemo(); if (tab) renderTab(tab); }; }
+  [["ctaDash", "overview"], ["ctaAlerts", "services"], ["ctaModes", "services"],
+   ["ctaRepair", "services"], ["ctaSchedule", "wifi"], ["ctaDns", "sites"]].forEach(function (pair) {
+    var b = document.getElementById(pair[0]); if (b) b.onclick = ctaDemo(pair[1]);
+  });
 
   // ---- support check ----
   var capSel = $("#capSel");
@@ -61,6 +146,8 @@
       esc(v.cap ? v.cap.note : "") + (v.canSubscribe
         ? '<br><button class="btn" onclick="document.querySelector(\'[data-view=account]\').click()">ابدأ تجربتك المجانية 14 يومًا</button>'
         : "<br>لا نشتركك في ما لا نثبته. بموافقتك نرسل طلب تطوير دعم هذا الطراز لمالك المنصة دون كلمة مرور مودمك.") + "</div>";
+    if (v.canSubscribe) { $("#supportRequestBox").innerHTML = ""; }
+    else renderSupportForm(v.cap);
   };
 
   // ---- unlisted modem: consent-based support request ----
@@ -100,6 +187,7 @@
         '<button class="btn ghost" id="srCancel">إلغاء — لا ترسل شيئًا</button></div></div>';
       $("#srCancel").onclick = function () { $("#srPreview").innerHTML = '<div class="notice">أُلغي؛ لم يُرسل شيء.</div>'; };
       $("#srApprove").onclick = function () {
+        this.disabled = true; this.innerHTML = '<span class="spinner light"></span> جارٍ إرسال طلب الإدراج…';
         var list = supportRequests();
         list.push(Object.assign({}, req, { at: new Date().toISOString() }));
         store.set("supportRequests", list);
@@ -184,7 +272,11 @@
   function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return "h" + h; }
   function bindEyes(scope) {
     scope.querySelectorAll("[data-eye]").forEach(function (b) {
-      b.onclick = function () { var i = document.getElementById(b.dataset.eye); i.type = i.type === "password" ? "text" : "password"; };
+      b.setAttribute("aria-pressed", "false");
+      b.onclick = function () { var i = document.getElementById(b.dataset.eye);
+        i.type = i.type === "password" ? "text" : "password";
+        b.setAttribute("aria-pressed", i.type === "text" ? "true" : "false");
+        b.setAttribute("aria-label", i.type === "text" ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"); };
     });
   }
 
@@ -352,6 +444,11 @@
     opts = opts || {};
     if (healthRefresh) return healthRefresh;
     healthRefresh = scanAgentOnce().then(function (found) {
+      if (opts.manual) setTimeout(function () {
+        toast("نتيجة تحديث الحالة: " + state.agent.health.label +
+          (state.agent.health.running ? " على " + state.agent.base + " بالإصدار " + state.agent.health.version + "." :
+           ". الخطوة التالية: شغّله الآن أو أصلحه بالمثبّت مرة واحدة."));
+      }, 50);
       if (!found) { setAgentHealth(null); return null; }
       var h = setAgentHealth(found);
       // Old agent (e.g. 2.3.1) lacks /api/pair-auto: it is running, not
@@ -419,11 +516,14 @@
     var pb = $("#pairBtn");
     if (pb) pb.onclick = pairAgent;
     var dc = $("#agentDisconnect");
-    if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {}).then(function (r) { state.agent.modemConnected = false; renderAgent(); toast(r.message || "تم الفصل."); }); };
+    if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {})
+      .then(function (r) { state.agent.modemConnected = false; renderAgent(); toast(r.message || "تم الفصل ومسح كلمة مرور المودم."); })
+      .catch(function (e) { toast("تعذر فصل جلسة المودم: " + e.message + " الخطوة التالية: حدّث الحالة ثم أعد المحاولة."); }); };
     var st = $("#agentStop");
     if (st) st.onclick = function () {
       confirmAction("إيقاف الوسيط الآن", "سيتوقف الوسيط وتُمسح جلسة المودم وكلمة مروره، ولن يعيد المشرف تشغيله حتى تشغّله يدويًا أو تسجل دخول ويندوز من جديد. البدء التلقائي نفسه يبقى مفعّلًا.", function () {
-        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; setAgentHealth(null); renderAgent(); toast("توقف الوسيط الآن."); });
+        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; setAgentHealth(null); renderAgent(); toast("توقف الوسيط الآن."); })
+          .catch(function (e) { toast("تعذر إيقاف الوسيط: " + e.message + " الخطوة التالية: حدّث الحالة ثم أعد المحاولة."); });
       });
     };
     var ad = $("#autostartDisable");
@@ -743,6 +843,7 @@
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
     a.download = "netpro-diagnostic-report.json"; a.click();
+    toast("نُزّل تقرير التشخيص دون أي كلمات مرور أو رموز اقتران.");
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
   var stBtn = $("#selfTestBtn"); if (stBtn) stBtn.onclick = runSelfTest;
@@ -882,7 +983,9 @@
         }).join("") + "</ul>" : "<p>لا تغييرات مسجلة بعد.</p>") + "</div>";
     $("#backDevices").onclick = function () { selectedDeviceId = null; renderTab("devices"); };
     body.querySelectorAll("[data-dev-day]").forEach(function (b) {
-      b.onclick = function () { b.classList.toggle("on"); };
+      b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false");
+      b.onclick = function () { b.classList.toggle("on");
+        b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); };
     });
     function collect() {
       var days = Array.prototype.slice.call(body.querySelectorAll("[data-dev-day]"))
@@ -1057,7 +1160,9 @@
       .then(function(r){v.internet=r.internet;v.alerts=r.alerts||v.alerts;persistSvc();renderTab("services");
         toast(r.newAlerts&&r.newAlerts.length?"تنبيهات جديدة: "+r.newAlerts.length:"لا تنبيهات جديدة؛ الإنترنت "+(r.internet?"متصل":"منقطع")+".");})
       .catch(function(e){ca.disabled=false;ca.textContent="فحص التنبيهات الآن";toast("تعذر الفحص: "+e.message);});};
-    var ra=$("#readAlerts"); if(ra)ra.onclick=function(){v.alerts.forEach(function(a){a.read=true;});persistSvc();renderTab("services");};
+    var ra=$("#readAlerts"); if(ra)ra.onclick=function(){var n=v.alerts.filter(function(a){return !a.read;}).length;
+      v.alerts.forEach(function(a){a.read=true;});persistSvc();renderTab("services");
+      toast(n?"حُدّدت "+n+" تنبيهات مقروءة.":"لا تنبيهات غير مقروءة أصلًا.");};
     var sb=$("#speedBtn"); if(sb)sb.onclick=function(){
       if(state.demo){var sample={at:new Date().toISOString(),down:Math.round(90+Math.random()*30),up:28,ping:16,demo:true};
         v.speedHistory=C.recordSpeed(v.speedHistory,sample);renderTab("services");
@@ -1079,7 +1184,8 @@
       a.download="netpro-backup.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
       toast("نُزّلت النسخة الاحتياطية دون أي كلمة مرور.");};
     var rf=$("#restoreFile"); if(rf)rf.onchange=function(){
-      var f=rf.files[0]; if(!f)return;
+      var f=rf.files[0]; if(!f){setActionStatus("fail","لم تختر ملف نسخة احتياطية؛ اختر ملف JSON من نت برو.");return;}
+      setActionStatus("working","جارٍ قراءة ملف النسخة الاحتياطية «"+f.name+"»…");
       f.text().then(function(txt){var backup=JSON.parse(txt);
         confirmAction("استعادة النسخة الاحتياطية","ستُستبدل إعدادات الشبكات والجدولة والمواقع والأجهزة والخدمات بما في الملف. لا كلمات مرور في النسخة.",function(){
           try{C.restoreBackup(n,backup);persistSvc();renderTab("services");toast("استُعيدت الإعدادات على هذا الجهاز؛ تنفيذها على المودم ينتظر إثبات دعمه.");}
@@ -1088,7 +1194,8 @@
     var rd=$("#reportDownload"); if(rd)rd.onclick=function(){
       var a=document.createElement("a");
       a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
-      a.download="netpro-weekly-report.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);};
+      a.download="netpro-weekly-report.json";a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+      toast("نُزّل التقرير الأسبوعي.");};
     var rp=$("#repairBtn"); if(rp)rp.onclick=function(){
       var out=$("#repairOut"); out.innerHTML='<div class="notice"><span class="spinner"></span> الخطوة 1: فحص الوسيط…</div>';
       function step(html){out.innerHTML=html;}
@@ -1164,7 +1271,10 @@
           '<button class="btn ghost" data-override="' + i + '">تشغيل استثنائي ساعة</button>' +
           '<button class="btn ghost" data-always="' + i + '">إيقاف الجدولة — تشغيل دائم</button></div></div>';
       }).join("");
-      body.querySelectorAll("[data-day]").forEach(function (b) { b.onclick = function () { b.classList.toggle("on"); }; });
+      body.querySelectorAll("[data-day]").forEach(function (b) {
+        b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false");
+        b.onclick = function () { b.classList.toggle("on");
+          b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); }; });
       body.querySelectorAll("[data-save-wifi]").forEach(function (b) {
         b.onclick = function () {
           var i = +b.dataset.saveWifi, s = n.ssids[i];
