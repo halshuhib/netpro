@@ -8,8 +8,10 @@
     get: function (k, d) { try { var v = localStorage.getItem("netpro2:" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem("netpro2:" + k, JSON.stringify(v)); } catch (e) {} }
   };
+  var Cloud = window.NetProCloud || null;
+  var cloudUser = null, cloudProfile = null, pricingCache = null;
   var state = {
-    account: store.get("account", null),       // subscription account (owner)
+    account: null,                              // cloud subscriber profile (Firestore)
     systemUser: null,                          // specialist inside the system
     net: null, demo: false,
     agent: { base: agentBase(), token: null, paired: false, modemConnected: false, startedAt: null, startedAtEpoch: null, autostart: null,
@@ -126,7 +128,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=311#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=320#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -164,146 +166,191 @@
   document.body.dataset.theme = theme; $("#themeSel").value = theme;
   $("#themeSel").onchange = function () { document.body.dataset.theme = this.value; store.set("theme", this.value);
     setActionStatus("ok", "تم تغيير الثيم إلى «" + this.options[this.selectedIndex].text + "» وحُفظ اختيارك."); };
-  function ctaDemo(tab) { return function () {
-    if (state.account) { if (!state.systemUser) state.systemUser = ROLES[0]; openDash(); if (tab) renderTab(tab); }
-    else { show("subscribe"); toast("أنشئ حساب اشتراكك أولًا، ثم ادخل نظام شبكتك الحقيقية. لا شبكة تجريبية."); }
-  }; }
-  [["ctaDash", "overview"], ["ctaAlerts", "services"], ["ctaModes", "services"],
-   ["ctaRepair", "services"], ["ctaSchedule", "wifi"], ["ctaDns", "sites"]].forEach(function (pair) {
-    var b = document.getElementById(pair[0]); if (b) b.onclick = ctaDemo(pair[1]);
-  });
+  // ---- free homepage tools (real, no account) ----
+  function bindFreeTools() {
+    var b;
+    b = document.getElementById("freeSchedBtn"); if (b) b.onclick = function () {
+      var sched = { enabled: true, days: [0,1,2,3,4,5,6],
+        on: document.getElementById("freeSchedOn").value, off: document.getElementById("freeSchedOff").value, overrideUntil: null };
+      var st = C.wifiStateAt(sched, new Date());
+      document.getElementById("freeSchedOut").innerHTML = '<div class="notice">الشبكة الآن <strong>' +
+        (st.on ? "تعمل" : "متوقفة") + "</strong>" + (st.next ? "، والموعد التالي " + st.next.toLocaleString("ar-SA") : "") +
+        ". تطبيقها فعليًا على مودمك خدمة اشتراك بعد إثبات طرازه.</div>";
+      toast("حُسبت الجدولة مجانًا: الشبكة " + (st.on ? "تعمل الآن" : "متوقفة الآن") + ".");
+    };
+    b = document.getElementById("freeCovBtn"); if (b) b.onclick = function () {
+      var sig = +document.getElementById("freeCovSignal").value;
+      if (!(sig >= -100 && sig <= -20)) return toast("أدخل إشارة بين -100 و -20 dBm.");
+      var v = C.coverageVerdict([{ room: "غرفتك", signalDbm: sig }]);
+      document.getElementById("freeCovOut").innerHTML = '<div class="notice ' + (v.weak.length ? "warn" : "") + '">' +
+        esc(v.label) + " عند " + sig + " dBm" + (v.weak.length ? "؛ قرّب الموسّع أو انقل المودم." : "؛ إشارة جيدة.") + "</div>";
+      toast("فحص التغطية المجاني: " + v.label + ".");
+    };
+    b = document.getElementById("freeDnsBtn"); if (b) b.onclick = function () {
+      document.getElementById("freeDnsOut").innerHTML = '<div class="notice" style="text-align:start"><strong>دليل DNS العائلي المجاني:</strong><ol>' +
+        "<li>ادخل صفحة مودمك من متصفحك بعنوانه المعتاد.</li><li>ابحث عن إعدادات DNS في قسم الإنترنت/WAN.</li>" +
+        "<li>اختر DNS عائليًا آمنًا من مزودك أو خدمة ترشيح موثوقة، واحفظ.</li>" +
+        "<li>أعد تشغيل المودم مرة واحدة وجرّب موقعًا محظورًا.</li></ol>إدارة المواقع لكل جهاز وجدولتها تلقائيًا خدمة اشتراك.</div>";
+      toast("ظهر دليل DNS العائلي المجاني أسفل البطاقة.");
+    };
+    b = document.getElementById("freeGuestBtn"); if (b) b.onclick = function () {
+      var ssid = document.getElementById("freeGuestSsid").value.trim();
+      var pass = document.getElementById("freeGuestPass").value;
+      if (!ssid) return toast("أدخل اسم شبكة الضيوف.");
+      if (pass.length < 8) return toast("كلمة مرور الضيوف 8 أحرف على الأقل.");
+      try {
+        var matrix = C.qrMatrix(C.wifiQrPayload(ssid, pass, "WPA"));
+        document.getElementById("freeGuestOut").innerHTML = '<div class="qr-box">' + matrix.map(function (row) {
+          return '<div class="qr-row">' + row.map(function (c) { return '<span class="' + (c ? "on" : "") + '"></span>'; }).join("") + "</div>";
+        }).join("") + "</div><p>امسح QR للانضمام لشبكة " + esc(ssid) + ". وُلّد محليًا ولم يُرسل لأي خادم.</p>";
+        toast("وُلّد QR ضيوف مجاني لشبكة " + ssid + ".");
+      } catch (e) { toast(e.message); }
+    };
+    b = document.getElementById("freeDiagBtn"); if (b) b.onclick = function () { runSelfTest(); };
+  }
+  bindFreeTools();
 
-  // ---- platform owner (never a subscriber) ----
+  // ---- platform owner: primary & sole, Firebase Auth, verified email ----
   var OWNER_EMAIL = "halshuhiyb@gmail.com";
-  // The platform-owner account is created in the system data from day one.
-  // No password exists in code: on first entry the owner sets his own
-  // password (salted SHA-256 hash stored locally; Firebase Auth on linking).
-  function platformOwner() {
-    var o = store.get("platformOwner", null);
-    if (!o || o.email !== OWNER_EMAIL) {
-      o = { email: OWNER_EMAIL, role: "platform_owner", createdAt: new Date().toISOString(),
-            passHash: null, salt: null };
-      store.set("platformOwner", o);
-    }
-    return o;
-  }
-  platformOwner();
   var ownerSession = false;
-  function ownerHash(pw, salt) {
-    var text = salt + ":" + pw;
-    if (window.crypto && crypto.subtle && crypto.subtle.digest)
-      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (buf) {
-        return "s256:" + Array.prototype.map.call(new Uint8Array(buf), function (b) {
-          return ("0" + b.toString(16)).slice(-2); }).join("");
-      });
-    return Promise.resolve("h:" + hash(text));
-  }
+  function platformOwner() { return { email: OWNER_EMAIL, role: "platform_owner", primary: true }; }
   function renderOwner() {
     var box = $("#ownerBox"); if (!box) return;
-    var o = platformOwner();
-    if (ownerSession) {
+    if (!Cloud || !Cloud.ready) {
+      box.innerHTML = '<div class="card"><h3>دخول مالك المنصة</h3><div class="notice err">' +
+        esc(Cloud ? Cloud.initError : "Firebase غير محمّل") + ' حدّث الصفحة وتحقق من الإنترنت.</div></div>';
+      return;
+    }
+    if (ownerSession && cloudUser && Cloud.isOwner(cloudUser)) {
       box.innerHTML = '<div class="card"><h3>لوحة مالك المنصة ✅</h3>' +
-        '<p>أهلًا حسين — حسابك منشأ كمالك منصة: <strong dir="ltr">' + OWNER_EMAIL + '</strong> ' +
-        '(مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات).</p>' +
+        '<p>أهلًا حسين — حسابك مالك المنصة الأساسي الوحيد في Firebase: <strong dir="ltr">' + OWNER_EMAIL + '</strong> ' +
+        '(مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات، ولا يرى شبكات المشتركين).</p>' +
         '<div class="row"><button class="btn ghost" id="ownerLogout">خروج مالك المنصة</button></div>' +
-        '<div id="ownerPanel"></div></div>';
+        '<div id="ownerPanel"><p><span class="spinner"></span> جارٍ تحميل بيانات المنصة من Firestore…</p></div></div>';
       renderOwnerPanel(box.querySelector("#ownerPanel"));
       box.querySelector("#ownerLogout").onclick = function () {
-        ownerSession = false; renderOwner(); toast("خرجت من لوحة مالك المنصة وقُفلت.");
+        Cloud.signOut().then(function () { ownerSession = false; renderOwner(); toast("خرجت من لوحة مالك المنصة وقُفلت."); });
       };
       return;
     }
-    if (!o.passHash) {
-      box.innerHTML = '<div class="card"><h3>حساب مالك المنصة منشأ ✅ — أول دخول</h3>' +
-        '<p>حسابك موجود في النظام كمالك منصة فقط. اضبط كلمة مرورك بنفسك الآن؛ ' +
-        'لا توجد كلمة مرور جاهزة في الكود، وتُحفظ بصمتها المشفرة على هذا الجهاز فقط حتى ربط Firebase.</p>' +
-        '<label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" value="' + OWNER_EMAIL + '" readonly>' +
-        '<label>كلمة مرور جديدة (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass1" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass1" aria-label="إظهار كلمة المرور">👁</button></div>' +
-        '<label>أعد كلمة المرور</label><div class="pw"><input id="ownerPass2" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass2" aria-label="إظهار كلمة المرور">👁</button></div>' +
-        '<p><button class="btn" id="ownerSetPass">ضبط كلمة المرور ودخول لوحة مالك المنصة</button></p></div>';
-      bindEyes(box);
-      box.querySelector("#ownerSetPass").onclick = function () {
-        var p1 = box.querySelector("#ownerPass1").value, p2 = box.querySelector("#ownerPass2").value;
-        if (p1.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
-        if (p1 !== p2) return toast("كلمتا المرور غير متطابقتين؛ أعدهما من فضلك.");
-        var salt = "np" + Date.now() + Math.random().toString(36).slice(2);
-        ownerHash(p1, salt).then(function (h) {
-          o.passHash = h; o.salt = salt; o.passwordSetAt = new Date().toISOString();
-          store.set("platformOwner", o); ownerSession = true; renderOwner();
-          toast("ضُبطت كلمة مرور مالك المنصة، ودخلت لوحتك. احفظها في مكان آمن؛ لا تُرسل لأحد.");
-        });
-      };
-      return;
-    }
-    box.innerHTML = '<div class="card"><h3>دخول مالك المنصة</h3>' +
-      '<p>حساب مالك المنصة: <strong dir="ltr">' + OWNER_EMAIL + '</strong> — مالك فقط، لا مشترك.</p>' +
-      '<label>البريد الإلكتروني</label><input id="ownerEmail" type="email" dir="ltr" value="' + OWNER_EMAIL + '" autocomplete="username">' +
-      '<label>كلمة المرور</label><div class="pw"><input id="ownerPass" type="password" autocomplete="current-password"><button type="button" data-eye="ownerPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
-      '<p><button class="btn" id="ownerLogin">دخول لوحة مالك المنصة</button></p>' +
-      '<p>نسيتها؟ حتى ربط Firebase، إعادة الضبط من هذا الجهاز فقط بعد مسح بيانات الموقع؛ وعند الربط تكون عبر بريدك الآمن.</p></div>';
+    box.innerHTML = '<div class="card"><h3>حساب مالك المنصة منشأ ✅ — دخول Firebase</h3>' +
+      '<p>حسابك مالك المنصة الأساسي الوحيد: <strong dir="ltr">' + OWNER_EMAIL + '</strong>. ' +
+      'أول مرة: اضبط كلمة مرورك بنفسك وسيصلك بريد توثيق؛ لا توجد كلمة مرور جاهزة في الكود، واللوحة لا تُفتح قبل توثيق بريدك.</p>' +
+      '<label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" value="' + OWNER_EMAIL + '" readonly>' +
+      '<label>كلمة المرور (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass" type="password" autocomplete="current-password"><button type="button" data-eye="ownerPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+      '<p><button class="btn" id="ownerLogin">دخول لوحة مالك المنصة</button> ' +
+      '<button class="btn ghost" id="ownerSetPass">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> ' +
+      '<button class="btn ghost" id="ownerReset">نسيت كلمة المرور</button></p></div>';
     bindEyes(box);
+    box.querySelector("#ownerSetPass").onclick = function () {
+      var pw = box.querySelector("#ownerPass").value;
+      if (pw.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
+      Cloud.signUp(OWNER_EMAIL, pw).then(function (u) { return Cloud.sendVerify(u); })
+        .then(function () { return Cloud.signOut(); })
+        .then(function () { toast("ضُبطت كلمة مرور مالك المنصة وأُرسل بريد التوثيق إلى " + OWNER_EMAIL + ". افتح بريدك ووثّقه ثم عد وسجّل دخولك."); })
+        .catch(function (e) { toast(Cloud.errAr(e)); });
+    };
     box.querySelector("#ownerLogin").onclick = function () {
-      var email = box.querySelector("#ownerEmail").value.trim().toLowerCase();
-      if (email !== OWNER_EMAIL) return toast("هذا البريد ليس بريد مالك المنصة؛ اللوحة للمالك فقط.");
-      ownerHash(box.querySelector("#ownerPass").value, o.salt).then(function (h) {
-        if (h !== o.passHash) return toast("كلمة مرور مالك المنصة غير صحيحة؛ أعد المحاولة.");
-        ownerSession = true; renderOwner();
-        toast("أهلًا حسين، دخلت لوحة مالك المنصة.");
-      });
+      var pw = box.querySelector("#ownerPass").value;
+      if (!pw) return toast("أدخل كلمة مرور مالك المنصة.");
+      Cloud.signIn(OWNER_EMAIL, pw).then(function (u) {
+        if (!u.emailVerified) {
+          return Cloud.sendVerify(u).then(function () { return Cloud.signOut(); })
+            .then(function () { toast("بريد مالك المنصة غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق. وثّق بريدك ثم سجّل دخولك."); });
+        }
+        ownerSession = true;
+        return Cloud.ensureOwnerRecord().catch(function () {}).then(function () {
+          renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase.");
+        });
+      }).catch(function (e) { toast(Cloud.errAr(e)); });
+    };
+    box.querySelector("#ownerReset").onclick = function () {
+      Cloud.resetPassword(OWNER_EMAIL)
+        .then(function () { toast("أُرسل رابط إعادة ضبط كلمة المرور إلى بريد مالك المنصة؛ افتح أحدث رسالة فقط."); })
+        .catch(function (e) { toast(Cloud.errAr(e)); });
     };
   }
-  // ---- subscriber login ----
+  // ---- subscriber login (Firebase Auth) ----
   var subscriberSession = false;
   function renderLogin() {
     var box = $("#loginBox"); if (!box) return;
-    if (!state.account) {
-      box.innerHTML = '<div class="card"><h3>لا حساب اشتراك على هذا الجهاز بعد</h3>' +
-        '<p>أنشئ طلب اشتراكك أولًا وابدأ التجربة المجانية 14 يومًا، ثم عد هنا للدخول.</p>' +
-        '<p><button class="btn" data-go="subscribe">طلب اشتراك</button> ' +
-        '<button class="btn ghost" data-go="support">افحص دعم مودمك قبل الاشتراك</button></p></div>';
-      box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
-      return;
-    }
-    if (subscriberSession) {
+    if (subscriberSession && state.account) {
       box.innerHTML = '<div class="card"><h3>أهلًا ' + esc(state.account.name) + ' ✅</h3>' +
-        '<p>أنت داخل حساب اشتراكك (' + esc(state.account.email) + '). الخطوة التالية: دخول نظام الشبكة بصلاحية كل مختص.</p>' +
+        '<p>أنت داخل حساب اشتراكك السحابي (' + esc(state.account.email) + '). الخطوة التالية: دخول نظام الشبكة بصلاحية كل مختص.</p>' +
         '<div class="row"><button class="btn" id="loginGoSystem">دخول نظام الشبكة</button>' +
         '<button class="btn ghost" data-go="subscribe">حساب الاشتراك والترقية والدعم</button>' +
         '<button class="btn ghost" id="loginLogout">خروج المشترك</button></div></div>';
       box.querySelector("#loginGoSystem").onclick = function () { show("system"); };
       box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
       box.querySelector("#loginLogout").onclick = function () {
-        subscriberSession = false; state.systemUser = null; renderLogin();
-        toast("خرجت من حساب المشترك وقُفل دخول النظام.");
+        Cloud.signOut().then(function () {
+          subscriberSession = false; state.account = null; cloudProfile = null; state.systemUser = null;
+          renderLogin(); toast("خرجت من حساب المشترك وقُفل دخول النظام.");
+        });
       };
       return;
     }
     box.innerHTML = '<div class="card"><h3>دخول المشترك</h3>' +
       '<label>البريد الإلكتروني</label><input id="loginEmail" type="email" dir="ltr" autocomplete="username" placeholder="بريد حساب اشتراكك">' +
       '<label>كلمة المرور</label><div class="pw"><input id="loginPass" type="password" autocomplete="current-password"><button type="button" data-eye="loginPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
-      '<p><button class="btn" id="loginBtn">دخول</button></p>' +
+      '<p><button class="btn" id="loginBtn">دخول</button> <button class="btn ghost" id="loginReset">نسيت كلمة المرور</button></p>' +
       '<p>لا حساب بعد؟ <button class="btn ghost" data-go="subscribe">طلب اشتراك — تجربة مجانية 14 يومًا</button></p></div>';
     bindEyes(box);
     box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+    box.querySelector("#loginReset").onclick = function () {
+      var email = box.querySelector("#loginEmail").value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("أدخل بريد حسابك أولًا لإرسال رابط إعادة الضبط.");
+      Cloud.resetPassword(email)
+        .then(function () { toast("أُرسل رابط إعادة ضبط كلمة المرور إلى بريدك؛ افتح أحدث رسالة فقط."); })
+        .catch(function (e) { toast(Cloud.errAr(e)); });
+    };
     box.querySelector("#loginBtn").onclick = function () {
       var email = box.querySelector("#loginEmail").value.trim().toLowerCase();
       if (email === OWNER_EMAIL) { show("owner"); return toast("هذا بريد مالك المنصة؛ دخولك من «دخول مالك المنصة» لا من دخول المشترك."); }
-      if (email !== state.account.email.toLowerCase()) return toast("لا حساب اشتراك بهذا البريد على هذا الجهاز؛ تحقق من البريد أو اطلب اشتراكًا.");
-      if (hash(box.querySelector("#loginPass").value) !== state.account.passHash)
-        return toast("كلمة المرور غير صحيحة؛ أعد المحاولة.");
-      subscriberSession = true; renderLogin();
-      toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك.");
+      Cloud.signIn(email, box.querySelector("#loginPass").value)
+        .then(function (u) { return loadCloudProfile(u); })
+        .then(function () { renderLogin(); toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك السحابي."); })
+        .catch(function (e) { toast(Cloud.errAr(e)); });
     };
   }
-  function platformPlans() { return store.get("platformPlans", [
-    { id: "free", name: "المجانية", price: 0, desc: "فحص دعم، حاسبة جدولة، دليل DNS." },
-    { id: "basic", name: "الأساسية", price: 19, desc: "شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص." },
-    { id: "family", name: "العائلية", price: 39, desc: "كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية." }]); }
+  function loadCloudProfile(u) {
+    return Cloud.getSubscriber(u.uid).then(function (prof) {
+      if (!prof) throw new Error("لا ملف اشتراك لهذا الحساب في Firestore؛ اطلب اشتراكًا أولًا.");
+      cloudProfile = prof;
+      state.account = { uid: u.uid, name: prof.name, mobile: prof.mobile, email: prof.email,
+        marketingConsent: !!prof.marketingConsent, plan: prof.planName || "تجربة مجانية 14 يومًا",
+        planId: prof.planId, status: prof.status, trialStart: prof.trialStart,
+        expiresAt: prof.expiresAt || null };
+      subscriberSession = true;
+      return Cloud.loadTenantSettings(u.uid).then(function (settings) {
+        if (settings) store.set("servicesReal", settings);
+      }).catch(function () {});
+    });
+  }
+  // Single source of pricing: Firestore platform/pricing; defaults only
+  // until the owner saves prices there.
+  function defaultPlans() { return [
+    { id: "free", name: "المجانية", price: 0, desc: "فحص دعم، حاسبة جدولة، فاحص تغطية، دليل DNS، QR ضيوف أساسي." },
+    { id: "basic", name: "الأساسية", price: 19, desc: "شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص وتنبيهات." },
+    { id: "family", name: "العائلية", price: 39, desc: "كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية." }]; }
+  function platformPlans() { return (pricingCache && pricingCache.plans) || defaultPlans(); }
+  function annualDiscount() { return pricingCache ? (+pricingCache.annualDiscountPercent || 0) : 0; }
+  function annualPrice(plan) { return Math.round(plan.price * 12 * (1 - annualDiscount() / 100)); }
+  function loadPricing() {
+    if (!Cloud || !Cloud.ready) return Promise.resolve(null);
+    return Cloud.getPricing().then(function (pricing) {
+      if (pricing && pricing.plans) { pricingCache = pricing; renderPlans(); }
+      return pricing;
+    }).catch(function () { return null; });
+  }
   function renderPlans() {
     var g = $("#plansGrid"); if (!g) return;
     g.innerHTML = platformPlans().map(function (pl) {
       return '<div class="card"><h3>' + esc(pl.name) + '</h3><div class="price">' + pl.price +
-        ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div><p>' + esc(pl.desc) + '</p>' +
+        ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div>' +
+        (pl.price ? '<p>سنويًا: <strong>' + annualPrice(pl) + ' ر.س</strong>' +
+          (annualDiscount() ? ' (خصم سنوي ' + annualDiscount() + '٪ مطبق تلقائيًا، ولا تُطبق أكواد الخصم على السنوي)' : '') + '</p>' : '') +
+        '<p>' + esc(pl.desc) + '</p>' +
         '<p><button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'subscribe' : 'support') + '">' +
         (pl.price ? 'ابدأ التجربة المجانية 14 يومًا' : 'ابدأ مجانًا بفحص الدعم') + '</button></p></div>';
     }).join("");
@@ -369,11 +416,17 @@
         store.set("supportRequests", list);
         var done = function (msg) { toast(msg); renderRequestedModels();
           $("#srPreview").innerHTML = '<div class="notice">✅ أُدرج في قائمة الطرازات المطلوبة: ' + esc(C.UNSUPPORTED_LABEL) + "</div>"; };
-        if (state.agent.paired) {
-          agentPost("/api/support-request", { consent: true, request: req })
-            .then(function (r) { done(r.ok ? r.message : "حُفظ الطلب في المنصة على هذا الجهاز."); })
-            .catch(function () { done("حُفظ الطلب في المنصة على هذا الجهاز."); });
-        } else done("حُفظ الطلب في المنصة على هذا الجهاز، وسيصل مدير النظام عند ربط الحسابات السحابية.");
+        var cloudSave = (Cloud && Cloud.ready)
+          ? Cloud.createModelRequest(Object.assign({}, req, { consent: true }))
+          : Promise.reject(new Error("cloud unavailable"));
+        cloudSave.then(function () { done("وصل طلب الإدراج إلى مالك المنصة في Firestore."); })
+          .catch(function () {
+            if (state.agent.paired) {
+              agentPost("/api/support-request", { consent: true, request: req })
+                .then(function (r) { done(r.ok ? r.message : "حُفظ الطلب على هذا الجهاز؛ تعذر إرساله سحابيًا الآن."); })
+                .catch(function () { done("حُفظ الطلب على هذا الجهاز؛ تعذر إرساله سحابيًا الآن."); });
+            } else done("حُفظ الطلب على هذا الجهاز؛ تعذر إرساله سحابيًا الآن، أعد المحاولة عند عودة الإنترنت.");
+          });
       };
     }
     $("#srManual").onclick = preview;
@@ -398,92 +451,200 @@
   }
   renderRequestedModels();
 
-  // ---- subscription account (stage 1) ----
-  function subRequests() { return store.get("subscriptionRequests", []); }
-  function internalMail() { return store.get("internalMail", []); }
-  function addSubRequest(kind, plan) {
-    var list = subRequests();
-    var req = { id: "r" + Date.now(), at: new Date().toISOString(), kind: kind,
+  // ---- subscription account (stage 1, Firestore) ----
+  function fmtDate(v) {
+    if (!v) return "--";
+    var d = v.toDate ? v.toDate() : new Date(v);
+    return isNaN(d) ? "--" : d.toLocaleString("ar-SA");
+  }
+  function addSubRequest(kind, plan, billing, coupon) {
+    var price = billing === "annual" ? annualPrice(plan) : plan.price;
+    var discount = (billing === "monthly" && coupon) ? +coupon.discountPercent || 0 : 0;
+    var finalPrice = Math.round(price * (1 - discount / 100));
+    return Cloud.createRequest({ tenantId: cloudUser.uid, kind: kind,
       username: state.account.name, email: state.account.email, mobile: state.account.mobile,
       marketingConsent: !!state.account.marketingConsent, planId: plan.id, planName: plan.name,
-      price: plan.price, status: "بانتظار اعتماد مالك المنصة" };
-    list.push(req); store.set("subscriptionRequests", list); return req;
+      billing: billing || "monthly", price: price, couponCode: discount ? coupon.id : null,
+      discountPercent: discount, finalPrice: finalPrice, status: "pending" });
   }
   function renderOwnerPanel(panel) {
-    var plans = platformPlans();
-    var subs = (state.account && state.account.email.toLowerCase() !== OWNER_EMAIL) ? [state.account] : [];
-    var agg = C.aggregateSupportRequests(supportRequests());
-    var tickets = (store.get("servicesReal", C.emptyServices()).tickets || []);
-    panel.innerHTML =
-      '<div class="notice"><strong>حالة الربط:</strong> Firebase غير مربوط بعد؛ لا دخول سحابي ولا بيانات مشتركين حقيقية هنا. الأعداد أسفل محلية على هذا الجهاز فقط، ومالك المنصة مستبعد منها دائمًا.</div>' +
-      '<h4>إدارة الباقات</h4>' + plans.map(function (pl, i) {
-        return '<div class="row"><div><label>' + esc(pl.name) + ' — السعر الشهري ر.س</label>' +
-          '<input id="planPrice' + i + '" type="number" min="0" value="' + pl.price + '"></div></div>';
-      }).join("") + '<p><button class="btn" id="plansSave">حفظ أسعار الباقات</button></p>' +
-      '<h4>المشتركون (محليًا حتى ربط Firebase)</h4><p>العدد: ' + subs.length + ' — الإيرادات: -- (لا قبض ولا بوابة دفع بعد؛ التفعيل باعتماد المالك بعد الاستلام)</p>' +
-      (subs.length ? subs.map(function (s) { return '<p>' + esc(s.name) + ' — ' + esc(s.email) + ' — ' + esc(s.mobile) + ' — ' + esc(s.plan) + '</p>'; }).join("")
-                   : '<p>لا مشتركين على هذا الجهاز بعد.</p>') +
-      '<h4>طلبات الاشتراك والترقية والتجديد</h4>' +
-      (subRequests().length ? subRequests().slice().reverse().map(function (r) {
-        return '<p><strong>' + esc(r.kind) + ' — ' + esc(r.planName) + '</strong> (' + r.price + ' ر.س/شهر)<br>' +
-          esc(r.username) + ' — ' + esc(r.email) + ' — ' + esc(r.mobile) +
-          ' — موافقة ترويج: ' + (r.marketingConsent ? 'نعم' : 'لا') + '<br>الحالة: ' + esc(r.status) + ' — ' + esc(r.at) +
-          (r.status.indexOf('بانتظار') === 0
-            ? '<br><button class="btn" data-approve="' + r.id + '">اعتماد الطلب</button> <button class="btn ghost" data-reject="' + r.id + '">رفض بملاحظة</button>' : '') + '</p>';
-      }).join("") : '<p>لا طلبات اشتراك بعد. لا بيع أو قبض قبل الحسم النظامي؛ الاعتماد هنا لا يعني قبضًا.</p>') +
-      '<h4>البريد الداخلي</h4>' +
-      (internalMail().length ? internalMail().slice().reverse().map(function (m) {
-        return '<p>' + esc(m.at) + ' — من ' + esc(m.from) + ' إلى ' + esc(m.to) + '<br><strong>' + esc(m.subject) + '</strong><br>' + esc(m.body) + '</p>';
-      }).join("") : '<p>لا رسائل داخلية بعد.</p>') +
-      '<label>رد مالك المنصة على المشترك</label><input id="ownerMailSubject" placeholder="موضوع الرد">' +
-      '<textarea id="ownerMailBody" rows="3" placeholder="اكتب الرد دون كلمات مرور"></textarea>' +
-      '<p><button class="btn" id="ownerMailSend">إرسال الرد بالبريد الداخلي</button></p>' +
-      '<h4>طلبات إدراج الطرازات</h4>' + (agg.length ? agg.map(function (r) {
-        return '<p><strong>' + esc(r.brand) + ' ' + esc(r.model) + '</strong> (' + esc(r.firmware) + ') — ' + r.count + ' طلب — ' + esc(r.status) + '</p>';
-      }).join("") : '<p>لا طلبات إدراج بعد.</p>') +
-      '<h4>طلبات الدعم</h4>' + (tickets.length ? tickets.slice().reverse().map(function (tk) {
-        return '<p>' + esc(tk.at) + ' — ' + esc(tk.category) + ' — ' + esc(tk.status) + '<br>' + esc(tk.message) + '</p>';
-      }).join("") : '<p>لا طلبات دعم بعد.</p>');
-    panel.querySelector("#plansSave").onclick = function () {
-      var next = plans.map(function (pl, i) {
-        var v = +panel.querySelector("#planPrice" + i).value;
-        return { id: pl.id, name: pl.name, price: isFinite(v) && v >= 0 ? v : pl.price, desc: pl.desc };
-      });
-      store.set("platformPlans", next); renderPlans();
-      toast("حُفظت أسعار الباقات وظهرت في صفحة الباقات فورًا.");
-    };
-    panel.querySelectorAll("[data-approve],[data-reject]").forEach(function (b) {
-      b.onclick = function () {
-        var approve = b.hasAttribute("data-approve");
-        var id = b.dataset.approve || b.dataset.reject;
-        var list = subRequests().map(function (r) {
-          if (r.id === id) r.status = approve ? "معتمد من مالك المنصة — التفعيل بعد الاستلام والحسم النظامي" : "مرفوض من مالك المنصة — تواصل بالبريد الداخلي";
-          return r;
+    if (!panel) return;
+    Promise.all([Cloud.listSubscribers(), Cloud.allRequests(), Cloud.listModelRequests(),
+                 Cloud.allTickets(), Cloud.allMail(), Cloud.listCoupons(), loadPricing()])
+    .then(function (res) {
+      var subs = res[0].filter(function (x) { return x.email !== OWNER_EMAIL; });
+      var reqs = res[1], models = C.aggregateSupportRequests(res[2].map(function (r) {
+        return Object.assign({}, r, { at: fmtDate(r.createdAt) }); }));
+      var tickets = res[3], mail = res[4], coupons = res[5], plans = platformPlans();
+      var pending = reqs.filter(function (r) { return r.status === "pending"; });
+      panel.innerHTML =
+        '<div class="notice"><strong>Firebase مربوط ✅</strong> مشروع netpro-a4814 (Spark مجاني). ' +
+        'أنت مالك المنصة الأساسي الوحيد، وبيانات شبكات المشتركين معزولة عنك بقواعد Firestore.</div>' +
+        '<div class="grid"><div class="card"><h3>المشتركون</h3><div class="price">' + subs.length + '</div><p>لا تشملك كمالك منصة.</p></div>' +
+        '<div class="card"><h3>طلبات بانتظار اعتمادك</h3><div class="price">' + pending.length + '</div><p>اعتمادك لا يعني قبضًا؛ لا بيع أو قبض قبل الحسم النظامي.</p></div>' +
+        '<div class="card"><h3>طلبات الطرازات</h3><div class="price">' + res[2].length + '</div><p>بيانات تقنية فقط بموافقة العملاء.</p></div>' +
+        '<div class="card"><h3>طلبات الدعم</h3><div class="price">' + tickets.length + '</div><p>من داخل البوابة.</p></div></div>' +
+        '<h4>إدارة الباقات (مصدر واحد: Firestore platform/pricing)</h4>' + plans.map(function (pl, i) {
+          return '<div class="row"><div><label>' + esc(pl.name) + ' — السعر الشهري ر.س</label>' +
+            '<input id="planPrice' + i + '" type="number" min="0" value="' + pl.price + '"></div></div>';
+        }).join("") +
+        '<div class="row"><div><label>خصم الاشتراك السنوي ٪ (يُحسب السنوي تلقائيًا)</label>' +
+        '<input id="annualDiscount" type="number" min="0" max="90" value="' + annualDiscount() + '"></div></div>' +
+        '<p><button class="btn" id="plansSave">حفظ الباقات في Firestore</button></p>' +
+        '<h4>أكواد الخصم</h4><p>الافتراضي عند العميل «بلا خصم» حتى يختار الكود ويضغط تطبيق. كودك 100٪ لاشتراكك ببريد منفصل إن أردت استخدام النظام.</p>' +
+        (coupons.length ? coupons.map(function (c) {
+          return '<p><strong dir="ltr">' + esc(c.id) + '</strong> — خصم ' + c.discountPercent + '٪ — ' +
+            (c.active ? 'يعمل الآن' : 'موقوف') + ' — ينتهي ' + fmtDate(c.expiresAt) +
+            ' <button class="btn ghost" data-coupon-toggle="' + esc(c.id) + '">' + (c.active ? 'إيقاف الكود' : 'تفعيل الكود') + '</button></p>';
+        }).join("") : '<p>لا أكواد خصم بعد.</p>') +
+        '<div class="row"><div><label>الكود</label><input id="couponCode" dir="ltr" placeholder="AHLAN20"></div>' +
+        '<div><label>نسبة الخصم ٪</label><input id="couponPct" type="number" min="1" max="100" value="20"></div>' +
+        '<div><label>مدة الصلاحية بالأيام (أقلها 5)</label><input id="couponDays" type="number" min="5" value="30"></div></div>' +
+        '<p><button class="btn" id="couponCreate">إنشاء كود خصم</button></p>' +
+        '<h4>المشتركون</h4>' + (subs.length ? subs.map(function (x) {
+          return '<p><strong>' + esc(x.name) + '</strong> — ' + esc(x.email) + ' — ' + esc(x.mobile) +
+            '<br>الباقة: ' + esc(x.planName || "--") + ' — الحالة: ' + esc(x.status) +
+            ' — التجربة تنتهي: ' + fmtDate(x.trialEndsAt) + ' — الاشتراك ينتهي: ' + fmtDate(x.expiresAt) +
+            ' — موافقة ترويج: ' + (x.marketingConsent ? 'نعم' : 'لا') + '</p>';
+        }).join("") : '<p>لا مشتركين بعد.</p>') +
+        '<h4>طلبات الاشتراك والترقية والتجديد</h4>' + (reqs.length ? reqs.slice().reverse().map(function (r) {
+          return '<p><strong>' + esc(r.kind) + ' — ' + esc(r.planName) + '</strong> (' +
+            (r.billing === "annual" ? 'سنوي' : 'شهري') + ' — ' + r.finalPrice + ' ر.س' +
+            (r.discountPercent ? ' بعد خصم ' + r.discountPercent + '٪ بكود ' + esc(r.couponCode || "") : '') + ')<br>' +
+            esc(r.username) + ' — ' + esc(r.email) + ' — ' + esc(r.mobile) +
+            ' — موافقة ترويج: ' + (r.marketingConsent ? 'نعم' : 'لا') + '<br>الحالة: ' + esc(r.status) +
+            ' — ' + fmtDate(r.createdAt) +
+            (r.status === 'pending'
+              ? '<br><button class="btn" data-approve="' + r.id + '">اعتماد الطلب</button> <button class="btn ghost" data-reject="' + r.id + '">رفض بملاحظة</button>' : '') + '</p>';
+        }).join("") : '<p>لا طلبات بعد.</p>') +
+        '<h4>البريد الداخلي</h4>' + (mail.length ? mail.slice().reverse().map(function (m) {
+          return '<p>' + fmtDate(m.createdAt) + ' — من ' + esc(m.fromEmail) + ' إلى ' + esc(m.toEmail) +
+            '<br><strong>' + esc(m.subject) + '</strong><br>' + esc(m.body) + '</p>';
+        }).join("") : '<p>لا رسائل داخلية بعد.</p>') +
+        '<label>الرد على مشترك (اختره)</label><select id="ownerMailTo">' +
+        (subs.length ? subs.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + ' — ' + esc(x.email) + '</option>'; }).join("")
+                     : '<option value="">لا مشتركين بعد</option>') + '</select>' +
+        '<label>موضوع الرد</label><input id="ownerMailSubject" placeholder="موضوع الرد">' +
+        '<textarea id="ownerMailBody" rows="3" placeholder="اكتب الرد دون كلمات مرور"></textarea>' +
+        '<p><button class="btn" id="ownerMailSend">إرسال الرد بالبريد الداخلي</button></p>' +
+        '<h4>طلبات إدراج الطرازات</h4>' + (models.length ? models.map(function (r) {
+          return '<p><strong>' + esc(r.brand) + ' ' + esc(r.model) + '</strong> (' + esc(r.firmware) + ') — ' +
+            r.count + ' طلب — ' + esc(r.status) + '</p>';
+        }).join("") : '<p>لا طلبات إدراج بعد.</p>') +
+        '<h4>طلبات الدعم</h4>' + (tickets.length ? tickets.slice().reverse().map(function (tk) {
+          return '<p>' + fmtDate(tk.createdAt) + ' — ' + esc(tk.email || "") + ' — ' + esc(tk.category) +
+            ' — ' + esc(tk.status) + '<br>' + esc(tk.message) +
+            (tk.status.indexOf('مفتوح') === 0 ? '<br><button class="btn ghost" data-ticket-close="' + tk.id + '">إغلاق الطلب</button>' : '') + '</p>';
+        }).join("") : '<p>لا طلبات دعم بعد.</p>');
+      panel.querySelector("#plansSave").onclick = function () {
+        var next = plans.map(function (pl, i) {
+          var v = +panel.querySelector("#planPrice" + i).value;
+          return { id: pl.id, name: pl.name, price: isFinite(v) && v >= 0 ? v : pl.price, desc: pl.desc };
         });
-        store.set("subscriptionRequests", list);
-        if (approve && state.account) {
-          var req = list.filter(function (r) { return r.id === id; })[0];
-          if (req && req.email === state.account.email) { state.account.plan = req.planName; store.set("account", state.account); }
-        }
-        renderOwnerPanel(panel);
-        toast(approve ? "اعتُمد الطلب. لا قبض ولا تفعيل مدفوع قبل الاستلام والحسم النظامي." : "رُفض الطلب وسُجلت حالته للمشترك.");
+        var disc = Math.min(90, Math.max(0, +panel.querySelector("#annualDiscount").value || 0));
+        Cloud.savePricing({ plans: next, annualDiscountPercent: disc, trialDays: 14 })
+          .then(function () { pricingCache = { plans: next, annualDiscountPercent: disc }; renderPlans();
+            toast("حُفظت الباقات في Firestore وظهرت للزوار فورًا."); renderOwnerPanel(panel); })
+          .catch(function (e) { toast(Cloud.errAr(e)); });
       };
+      panel.querySelector("#couponCreate").onclick = function () {
+        var code = panel.querySelector("#couponCode").value.trim().toUpperCase();
+        var pct = +panel.querySelector("#couponPct").value;
+        var days = Math.max(5, +panel.querySelector("#couponDays").value || 5);
+        if (!/^[A-Z0-9_-]{3,24}$/.test(code)) return toast("الكود أحرف إنجليزية وأرقام، 3 على الأقل.");
+        if (!(pct >= 1 && pct <= 100)) return toast("نسبة الخصم بين 1 و100.");
+        Cloud.saveCoupon(code, { discountPercent: pct, active: true,
+          expiresAt: Date.now() + days * 86400000 })
+          .then(function () { toast("أُنشئ كود الخصم " + code + " بنسبة " + pct + "٪ لمدة " + days + " يومًا."); renderOwnerPanel(panel); })
+          .catch(function (e) { toast(Cloud.errAr(e)); });
+      };
+      panel.querySelectorAll("[data-coupon-toggle]").forEach(function (b) {
+        b.onclick = function () {
+          var c = coupons.filter(function (x) { return x.id === b.dataset.couponToggle; })[0];
+          Cloud.saveCoupon(c.id, { discountPercent: c.discountPercent, active: !c.active, expiresAt: c.expiresAt })
+            .then(function () { toast(c.active ? "أُوقف الكود " + c.id + "." : "فُعّل الكود " + c.id + " ويعمل الآن."); renderOwnerPanel(panel); })
+            .catch(function (e) { toast(Cloud.errAr(e)); });
+        };
+      });
+      panel.querySelectorAll("[data-approve],[data-reject]").forEach(function (b) {
+        b.onclick = function () {
+          var approve = b.hasAttribute("data-approve");
+          var r = reqs.filter(function (x) { return x.id === (b.dataset.approve || b.dataset.reject); })[0];
+          var note = approve ? "معتمد من مالك المنصة — التفعيل بعد الاستلام والحسم النظامي"
+                             : "مرفوض من مالك المنصة — تواصل بالبريد الداخلي";
+          Cloud.updateRequest(r.id, { status: approve ? "approved" : "rejected", ownerNote: note })
+            .then(function () {
+              if (!approve) return null;
+              var months = r.billing === "annual" ? 12 : 1;
+              return Cloud.updateSubscriber(r.tenantId, { planId: r.planId, planName: r.planName,
+                status: "active", expiresAt: Date.now() + months * 30 * 86400000 });
+            })
+            .then(function () { toast(approve
+              ? "اعتُمد الطلب وفُعّلت باقة المشترك. لا قبض قبل الاستلام والحسم النظامي."
+              : "رُفض الطلب وسُجلت حالته للمشترك."); renderOwnerPanel(panel); })
+            .catch(function (e) { toast(Cloud.errAr(e)); });
+        };
+      });
+      panel.querySelectorAll("[data-ticket-close]").forEach(function (b) {
+        b.onclick = function () {
+          Cloud.updateTicket(b.dataset.ticketClose, { status: "مغلق — رد مالك المنصة" })
+            .then(function () { toast("أُغلق طلب الدعم."); renderOwnerPanel(panel); })
+            .catch(function (e) { toast(Cloud.errAr(e)); });
+        };
+      });
+      panel.querySelector("#ownerMailSend").onclick = function () {
+        var toUid = panel.querySelector("#ownerMailTo").value;
+        var subject = panel.querySelector("#ownerMailSubject").value.trim();
+        var body = panel.querySelector("#ownerMailBody").value.trim();
+        if (!toUid) return toast("لا مشترك للرد عليه بعد.");
+        if (!subject || body.length < 3) return toast("اكتب موضوعًا ونص رد قصيرًا.");
+        var to = subs.filter(function (x) { return x.id === toUid; })[0];
+        Cloud.sendMail({ fromUid: cloudUser.uid, fromEmail: OWNER_EMAIL,
+          toUid: toUid, toEmail: to ? to.email : "", subject: subject, body: body })
+          .then(function () { toast("أُرسل الرد بالبريد الداخلي داخل البوابة."); renderOwnerPanel(panel); })
+          .catch(function (e) { toast(Cloud.errAr(e)); });
+      };
+    }).catch(function (e) {
+      panel.innerHTML = '<div class="notice err">تعذر تحميل بيانات Firestore: ' + esc(Cloud.errAr(e)) +
+        ' الخطوة التالية: تحقق من نشر قواعد Firestore وتوثيق بريدك ثم حدّث الصفحة.</div>';
     });
-    panel.querySelector("#ownerMailSend").onclick = function () {
-      var subject = panel.querySelector("#ownerMailSubject").value.trim();
-      var body = panel.querySelector("#ownerMailBody").value.trim();
-      if (!subject || body.length < 3) return toast("اكتب موضوعًا ونص رد قصيرًا.");
-      var mail = internalMail();
-      mail.push({ at: new Date().toISOString(), from: OWNER_EMAIL,
-        to: state.account ? state.account.email : "المشترك", subject: subject, body: body });
-      store.set("internalMail", mail); renderOwnerPanel(panel);
-      toast("أُرسل الرد بالبريد الداخلي داخل البوابة.");
+  }
+  function couponFieldHtml() {
+    return '<label>كوبون الخصم</label><select id="couponMode"><option value="none" selected>بلا خصم</option>' +
+      '<option value="code">لدي كود خصم</option></select>' +
+      '<div id="couponBox" class="hidden"><div class="row"><div><label>الكود</label>' +
+      '<input id="couponInput" dir="ltr" placeholder="اكتب الكود"></div></div>' +
+      '<p><button class="btn ghost" id="couponApply" type="button">تطبيق الكود</button></p>' +
+      '<div id="couponOut" aria-live="polite"></div></div>';
+  }
+  function bindCoupon(box, holder) {
+    var mode = box.querySelector("#couponMode"); if (!mode) return;
+    mode.onchange = function () {
+      box.querySelector("#couponBox").classList.toggle("hidden", mode.value !== "code");
+      if (mode.value === "none") { holder.coupon = null;
+        setActionStatus("ok", "الكوبون: بلا خصم — السعر كما هو دون خصم."); }
+    };
+    box.querySelector("#couponApply").onclick = function () {
+      var code = box.querySelector("#couponInput").value.trim().toUpperCase();
+      if (!code) return toast("اكتب كود الخصم أولًا ثم اضغط تطبيق.");
+      Cloud.getCoupon(code).then(function (c) {
+        if (!c || !c.active || (c.expiresAt && c.expiresAt < Date.now())) {
+          holder.coupon = null;
+          box.querySelector("#couponOut").innerHTML = '<div class="notice err">الكود غير صالح أو منتهٍ؛ بقي السعر بلا خصم.</div>';
+          return toast("الكود غير صالح أو منتهٍ؛ لم يُطبق أي خصم.");
+        }
+        holder.coupon = c;
+        box.querySelector("#couponOut").innerHTML = '<div class="notice">✅ طُبق خصم ' + c.discountPercent +
+          '٪ على الاشتراك الشهري. إن كان الخصم السنوي فاعلًا فلا تُطبق الأكواد على السنوي.</div>';
+        toast("طُبق كود الخصم بنسبة " + c.discountPercent + "٪ على الشهري.");
+      }).catch(function (e) { toast(Cloud.errAr(e)); });
     };
   }
   function renderAccount() {
     var box = $("#accountBox");
     if (!state.account) {
-      box.innerHTML = '<div class="card"><h3>إنشاء حساب اشتراك مالك الشبكة</h3>' +
+      var holder = { coupon: null };
+      box.innerHTML = '<div class="card"><h3>طلب اشتراك ذاتي — تجربة مجانية 14 يومًا</h3>' +
         '<label>اسم المستخدم *</label><input id="accName" autocomplete="off">' +
         '<label>رقم الجوال *</label><input id="accMobile" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="off">' +
         '<label>البريد الإلكتروني *</label><input id="accEmail" type="email" autocomplete="off">' +
@@ -491,81 +652,124 @@
         platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
           return '<option value="' + pl.id + '">' + esc(pl.name) + ' — ' + pl.price + ' ر.س/شهر</option>';
         }).join("") + '</select>' +
+        '<label>مدة الاشتراك</label><select id="accBilling"><option value="monthly">شهري</option>' +
+        '<option value="annual">سنوي' + (annualDiscount() ? ' — خصم ' + annualDiscount() + '٪' : '') + '</option></select>' +
+        couponFieldHtml() +
         '<p><label><input type="checkbox" id="accMarketing" style="width:auto"> أوافق على رسائل الترويج والعروض بالبريد أو واتساب (اختياري، ويمكن إلغاؤه)</label></p>' +
-        '<p>تجربة مجانية 14 يومًا كاملة أولًا. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
+        '<p>تجربة مجانية 14 يومًا كاملة أولًا دون بطاقة. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
         '<p><button class="btn" id="accCreate">إنشاء الحساب وبدء التجربة المجانية</button></p>' +
         '</div><div class="notice">مالك المنصة؟ حسابك منفصل تمامًا: اضغط «دخول مالك المنصة» في الشريط العلوي.</div>';
-      bindEyes(box);
+      bindEyes(box); bindCoupon(box, holder);
       $("#accCreate").onclick = function () {
         var mobile = C.normalizeSaudiMobile($("#accMobile").value);
+        var email = $("#accEmail").value.trim().toLowerCase();
         if (!$("#accName").value.trim()) return toast("اسم المستخدم إلزامي؛ أدخله من فضلك.");
         if (!mobile) return toast("رقم الجوال غير صحيح؛ أدخل رقمًا سعوديًا يبدأ بـ05.");
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("#accEmail").value)) return toast("البريد الإلكتروني غير صحيح.");
-        if ($("#accEmail").value.trim().toLowerCase() === OWNER_EMAIL)
-          show("owner"); return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. دخولك من «دخول مالك المنصة».");
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("البريد الإلكتروني غير صحيح.");
+        if (email === OWNER_EMAIL) { show("owner");
+          return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. دخولك من «دخول مالك المنصة»."); }
         if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
         var chosen = platformPlans().filter(function (pl) { return pl.id === $("#accPlan").value; })[0] || platformPlans()[1];
-        state.account = { name: $("#accName").value.trim(), mobile: mobile, email: $("#accEmail").value.trim(),
-          marketingConsent: $("#accMarketing").checked,
-          passHash: hash($("#accPass").value), trialStart: Date.now(), plan: "تجربة مجانية 14 يومًا" };
-        store.set("account", state.account); subscriberSession = true;
-        addSubRequest("طلب اشتراك", chosen);
-        toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا، وطلب باقة " + chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
-        renderAccount();
+        var billing = $("#accBilling").value;
+        var now = Date.now();
+        Cloud.signUp(email, $("#accPass").value).then(function (u) {
+          cloudUser = u;
+          return Cloud.createSubscriber(u.uid, { name: $("#accName").value.trim(), mobile: mobile,
+            email: email, marketingConsent: $("#accMarketing").checked, planId: chosen.id,
+            planName: "تجربة مجانية 14 يومًا", status: "trial",
+            trialStart: now, trialEndsAt: now + 14 * 86400000, expiresAt: null })
+          .then(function () { return loadCloudProfile(u); });
+        }).then(function () { return addSubRequest("طلب اشتراك", chosen, billing, holder.coupon); })
+        .then(function () {
+          toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا في حسابك السحابي، وطلب باقة " +
+            chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
+          renderAccount();
+        }).catch(function (e) { toast(Cloud.errAr(e)); });
       };
       return;
     }
     var t = C.trialState(state.account.trialStart, Date.now());
-    box.innerHTML = '<div class="card"><h3>أهلًا ' + esc(state.account.name) + '</h3>' +
-      "<p>الباقة: <strong>" + esc(state.account.plan) + "</strong> — " +
-      (t.active ? "متبقي من التجربة " + t.daysLeft + " يوم" : "انتهت التجربة؛ رقِّ باقتك أو تابع بالخدمات المجانية وبياناتك محفوظة") + "</p>" +
+    var exp = state.account.expiresAt;
+    var remind = "";
+    if (state.account.status === "trial" && t.active && t.daysLeft <= 3)
+      remind = '<div class="notice warn">⏳ تنبيه: متبقي من تجربتك المجانية ' + t.daysLeft + ' يوم؛ رقِّ باقتك قبل انتهائها حتى لا تُقفل الخدمات المدفوعة.</div>';
+    if (state.account.status === "trial" && !t.active)
+      remind = '<div class="notice err">انتهت تجربتك المجانية؛ بياناتك محفوظة والخدمات المجانية تعمل، ورقِّ باقتك لفتح خدمات الاشتراك.</div>';
+    if (exp && exp - Date.now() < 7 * 86400000 && exp > Date.now())
+      remind = '<div class="notice warn">⏳ تنبيه: اشتراكك ينتهي خلال ' + Math.ceil((exp - Date.now()) / 86400000) + ' يوم؛ جدّد قبل الانتهاء.</div>';
+    box.innerHTML = '<div class="card"><h3>أهلًا ' + esc(state.account.name) + '</h3>' + remind +
+      "<p>الباقة: <strong>" + esc(state.account.plan) + "</strong> — الحالة: " + esc(state.account.status) + " — " +
+      (state.account.status === "trial"
+        ? (t.active ? "متبقي من التجربة " + t.daysLeft + " يوم" : "انتهت التجربة")
+        : "ينتهي الاشتراك " + fmtDate(exp)) + "</p>" +
       '<div class="row"><button class="btn" id="goSystem">دخول نظام الشبكة</button>' +
       '<button class="btn ghost" id="accLogout">خروج الاشتراك</button></div>' +
       "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p>" +
       "<p>اسم المستخدم: " + esc(state.account.name) + " — الجوال: " + esc(state.account.mobile) +
       " — البريد: " + esc(state.account.email) + " — موافقة الترويج: " + (state.account.marketingConsent ? "نعم" : "لا") + "</p></div>" +
       '<div class="card"><h3>الترقية والتجديد</h3><p>الطلبات المدفوعة بانتظار اعتماد مالك المنصة؛ لا بيع أو قبض قبل الحسم النظامي، والتفعيل بعد الاستلام واعتماده.</p>' +
+      '<label>مدة الاشتراك</label><select id="upBilling"><option value="monthly">شهري</option>' +
+      '<option value="annual">سنوي' + (annualDiscount() ? ' — خصم ' + annualDiscount() + '٪' : '') + '</option></select>' +
+      couponFieldHtml() +
       platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
-        return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر ' +
-          '<button class="btn ghost" data-upgrade="' + pl.id + '">طلب ترقية إلى ' + esc(pl.name) + '</button> ' +
-          '<button class="btn ghost" data-renew="' + pl.id + '">طلب تجديد ' + esc(pl.name) + '</button></p>';
-      }).join("") +
-      (subRequests().filter(function (r) { return r.email === state.account.email; }).length
-        ? '<h4>طلباتي</h4>' + subRequests().filter(function (r) { return r.email === state.account.email; }).slice().reverse().map(function (r) {
-            return '<p>' + esc(r.kind) + ' — ' + esc(r.planName) + ' — ' + esc(r.status) + ' — ' + esc(r.at) + '</p>';
-          }).join("") : '<p>لا طلبات ترقية أو تجديد بعد.</p>') + '</div>' +
+        var current = state.account.planId === pl.id && state.account.status === "active";
+        return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر — سنويًا ' + annualPrice(pl) + ' ر.س ' +
+          (current ? '<button class="btn ghost" data-go="plans" disabled>باقتك الحالية — تعمل الآن</button>'
+                   : '<button class="btn ghost" data-upgrade="' + pl.id + '">طلب ترقية إلى ' + esc(pl.name) + '</button>') +
+          ' <button class="btn ghost" data-renew="' + pl.id + '">طلب تجديد ' + esc(pl.name) + '</button></p>';
+      }).join("") + '<div id="myRequests"><p><span class="spinner"></span> جارٍ تحميل طلباتي من Firestore…</p></div></div>' +
       '<div class="card"><h3>الدعم والبريد الداخلي</h3>' +
       '<label>موضوع الرسالة لمالك المنصة</label><input id="mailSubject" placeholder="مثال: سؤال عن الترقية">' +
       '<label>رسالتك</label><textarea id="mailBody" rows="4" placeholder="اشرح طلبك دون كلمات مرور"></textarea>' +
       '<p><button class="btn" id="mailSend">إرسال لمالك المنصة بالبريد الداخلي</button></p>' +
-      (internalMail().length ? '<h4>صندوق البريد الداخلي</h4>' + internalMail().slice().reverse().map(function (m) {
-        return '<p>' + esc(m.at) + ' — من ' + esc(m.from) + '<br><strong>' + esc(m.subject) + '</strong><br>' + esc(m.body) + '</p>';
-      }).join("") : '<p>لا رسائل داخلية بعد.</p>') + '</div>';
+      '<div id="myMail"><p><span class="spinner"></span> جارٍ تحميل البريد الداخلي…</p></div></div>';
+    var holder2 = { coupon: null }; bindCoupon(box, holder2);
     $("#goSystem").onclick = function () { show("system"); };
     box.querySelectorAll("[data-upgrade],[data-renew]").forEach(function (b) {
       b.onclick = function () {
         var plan = platformPlans().filter(function (pl) { return pl.id === (b.dataset.upgrade || b.dataset.renew); })[0];
         var kind = b.hasAttribute("data-upgrade") ? "طلب ترقية" : "طلب تجديد";
+        var billing = $("#upBilling").value;
         confirmAction(kind + " إلى " + plan.name,
           "سيُرسل الطلب لمالك المنصة بانتظار اعتماده. لا بيع أو قبض الآن، والتفعيل بعد الاستلام والحسم النظامي.",
-          function () { addSubRequest(kind, plan); renderAccount();
-            toast("أُرسل " + kind + " إلى " + plan.name + " وهو بانتظار اعتماد مالك المنصة."); });
+          function () {
+            addSubRequest(kind, plan, billing, holder2.coupon)
+              .then(function () { toast("أُرسل " + kind + " إلى " + plan.name + " وهو بانتظار اعتماد مالك المنصة."); renderAccount(); })
+              .catch(function (e) { toast(Cloud.errAr(e)); });
+          });
       };
     });
     $("#mailSend").onclick = function () {
       var subject = $("#mailSubject").value.trim(), body = $("#mailBody").value.trim();
       if (!subject || body.length < 3) return toast("اكتب موضوعًا ورسالة قصيرة لمالك المنصة.");
-      var mail = internalMail();
-      mail.push({ at: new Date().toISOString(), from: state.account.email, to: OWNER_EMAIL, subject: subject, body: body });
-      store.set("internalMail", mail); renderAccount();
-      toast("أُرسلت رسالتك لمالك المنصة بالبريد الداخلي.");
+      Cloud.sendMail({ fromUid: cloudUser.uid, fromEmail: state.account.email,
+        toUid: "platform-owner", toEmail: OWNER_EMAIL, subject: subject, body: body })
+        .then(function () { toast("أُرسلت رسالتك لمالك المنصة بالبريد الداخلي."); renderAccount(); })
+        .catch(function (e) { toast(Cloud.errAr(e)); });
     };
     $("#accLogout").onclick = function () {
-      confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة.", function () {
-        state.systemUser = null; subscriberSession = false; show("home"); toast("خرجت من حساب الاشتراك.");
+      confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة في حسابك السحابي.", function () {
+        Cloud.signOut().then(function () {
+          state.systemUser = null; subscriberSession = false; state.account = null; cloudProfile = null;
+          show("home"); toast("خرجت من حساب الاشتراك.");
+        });
       });
     };
+    Cloud.myRequests(cloudUser.uid).then(function (reqs) {
+      var el = $("#myRequests"); if (!el) return;
+      el.innerHTML = reqs.length ? '<h4>طلباتي</h4>' + reqs.slice().reverse().map(function (r) {
+        return '<p>' + esc(r.kind) + ' — ' + esc(r.planName) + ' — ' + r.finalPrice + ' ر.س — ' +
+          esc(r.status === "pending" ? "بانتظار اعتماد مالك المنصة" : r.status) +
+          (r.ownerNote ? ' — ' + esc(r.ownerNote) : '') + ' — ' + fmtDate(r.createdAt) + '</p>';
+      }).join("") : '<p>لا طلبات ترقية أو تجديد بعد.</p>';
+    }).catch(function (e) { var el = $("#myRequests"); if (el) el.innerHTML = '<div class="notice err">' + esc(Cloud.errAr(e)) + '</div>'; });
+    Cloud.myMail(cloudUser.uid).then(function (mail) {
+      var el = $("#myMail"); if (!el) return;
+      el.innerHTML = mail.length ? '<h4>صندوق البريد الداخلي</h4>' + mail.slice().reverse().map(function (m) {
+        return '<p>' + fmtDate(m.createdAt) + ' — من ' + esc(m.fromEmail) + '<br><strong>' + esc(m.subject) + '</strong><br>' + esc(m.body) + '</p>';
+      }).join("") : '<p>لا رسائل داخلية بعد.</p>';
+    }).catch(function () {});
   }
   function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return "h" + h; }
   function bindEyes(scope) {
@@ -1316,7 +1520,8 @@
 
   // ---- v2.7 dynamic dashboard + services ----
   function svc(){ if(!state.net.services) state.net.services = state.demo?C.demoServices():store.get("servicesReal",C.emptyServices()); return state.net.services; }
-  function persistSvc(){ if(!state.demo) store.set("servicesReal", svc()); }
+  function persistSvc(){ if(!state.demo){ store.set("servicesReal", svc());
+    if(cloudUser && state.account) Cloud.saveTenantSettings(cloudUser.uid, C.sanitizeBackup(svc())).catch(function(){}); } }
   function fmtNum(v,suffix){ return v==null?"--":v+(suffix||""); }
   function lineChart(hist){
     if(!hist||hist.length<2) return '<p>لا سجل سرعة بعد — قس السرعة من تبويب الخدمات.</p>';
@@ -1512,8 +1717,10 @@
       confirmAction("إرسال طلب الدعم","سيُحفظ طلبك لمالك المنصة داخل النظام. لا ترسل كلمة مرور مودمك أبدًا.",function(){
         var ticket={at:new Date().toISOString(),category:$("#ticketCat").value,message:msg,status:"مفتوح — بانتظار مالك المنصة"};
         v.tickets.push(ticket);persistSvc();
-        if(!state.demo&&state.agent.paired)agentPost("/api/support-ticket",{consent:true,category:ticket.category,message:msg}).catch(function(){});
-        renderTab("services");toast("حُفظ طلب الدعم؛ ستصل مالك المنصة عند ربط الحسابات السحابية.");});};
+        var send=(cloudUser&&state.account)?Cloud.createTicket({tenantId:cloudUser.uid,email:state.account.email,
+          category:ticket.category,message:msg,status:ticket.status}):Promise.reject(new Error("no cloud session"));
+        send.then(function(){renderTab("services");toast("وصل طلب الدعم إلى مالك المنصة في Firestore.");})
+          .catch(function(){renderTab("services");toast("حُفظ طلب الدعم على هذا الجهاز؛ تعذر إرساله سحابيًا الآن.");});});};
     body.querySelectorAll("[data-go-support]").forEach(function(b){b.onclick=function(){show("support");};});
   }
 
@@ -1684,6 +1891,24 @@
         }).catch(function (e) { $("#pingOut").textContent = "تعذر إكمال التسلسل: " + e.message; });
       };
     }
+  }
+  // ---- Firebase session restore ----
+  if (Cloud && Cloud.ready) {
+    loadPricing();
+    Cloud.onAuth(function (u) {
+      cloudUser = u;
+      if (!u) { ownerSession = false; return; }
+      if (Cloud.isOwner(u)) {
+        ownerSession = !!u.emailVerified;
+        if (visibleView().split("/")[0] === "owner") renderOwner();
+        return;
+      }
+      if (!state.account) loadCloudProfile(u).then(function () {
+        var v = visibleView().split("/")[0];
+        if (v === "login") renderLogin();
+        if (v === "subscribe") renderAccount();
+      }).catch(function () {});
+    });
   }
   var initialView = (location.hash || "").replace("#", "");
   show(VIEWS.indexOf(initialView) !== -1 ? initialView : "home");

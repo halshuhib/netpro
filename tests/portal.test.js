@@ -5,11 +5,11 @@ const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
 const js = fs.readFileSync("assets/app.js", "utf8");
 const C = require("../assets/core.js");
-const src = html + js;
+const src = html + js + fs.readFileSync("assets/cloud.js", "utf8");
 
 // 1) Marketing home + free services + support check before subscription
 for (const t of ["كيف تبدأ في 3 خطوات", "افحص دعم مودمك قبل الاشتراك", "طلب اشتراك ذاتي",
-  "دخول نظام الشبكة", "لماذا نت برو؟", "خدمات مجانية دون حساب", "داش بورد ديناميكي",
+  "دخول نظام الشبكة", "لماذا نت برو؟", "خدمات مجانية فعلية", "داش بورد ديناميكي",
   "renderSupportForm(v.cap)", "الطرازات المطلوبة"])
   assert(src.includes(t), "home/support missing: " + t);
 
@@ -37,7 +37,7 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.1.1"));
+assert(html.includes("3.2.0"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
@@ -52,6 +52,6 @@ for (const t of ["platformOwner()", 'role: "platform_owner"', "حساب مالك
 assert(!src.includes("ownerCardHtml") && !src.includes('show("account")'), "no buried owner card");
 const rules = fs.readFileSync("docs/firestore.rules", "utf8");
 assert(rules.includes("isPlatformOwner") && rules.includes("halshuhiyb@gmail.com")
-  && rules.includes("/platform/owner") && rules.includes("subscriptionRequests"), "firestore owner rules");
+  && rules.includes("/platform/pricing") && rules.includes("subscriptionRequests"), "firestore owner rules");
 
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");

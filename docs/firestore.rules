@@ -1,49 +1,108 @@
 rules_version = '2';
-// NetPro - ready for Firebase Spark when accounts go live.
-// Platform owner account: halshuhiyb@gmail.com (created in system data,
-// role platform_owner, never a subscriber). No password in code: first
-// entry sets his own password (Firebase Auth when linked).
-// Owner manages plans/requests/support but cannot read tenant network data.
+// NetPro Firestore rules — Firebase Spark (zero cost), project netpro-a4814.
+// Platform owner (primary, sole): halshuhiyb@gmail.com, email must be verified.
+// Owner manages pricing/subscribers/requests/coupons/support/mail, but can
+// NEVER read tenant network data (tenants/**). Subscribers see only their own.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function email() { return signedIn() ? request.auth.token.email : ''; }
     function isPlatformOwner() {
-      return signedIn() && request.auth.token.email == 'halshuhiyb@gmail.com';
+      return signedIn() && email() == 'halshuhiyb@gmail.com'
+        && request.auth.token.email_verified == true;
     }
     function isTenant(tenantId) { return signedIn() && request.auth.uid == tenantId; }
-    // Platform-owner account record (owner only)
-    match /platform/owner {
-      allow read, write: if isPlatformOwner();
+    function notOwner() { return signedIn() && email() != 'halshuhiyb@gmail.com'; }
+
+    // Single source of pricing: public read, owner-only write.
+    match /platform/pricing {
+      allow read: if true;
+      allow write: if isPlatformOwner();
     }
+    // Owner record + any other platform docs: owner only.
     match /platform/{document=**} {
       allow read, write: if isPlatformOwner();
     }
-    // Subscriber network data: tenant only, owner excluded
+
+    // Subscriber profile/subscription state. Owner reads/manages all;
+    // subscriber reads own and may edit contact fields only (never plan,
+    // status, trial or expiry — those change by owner approval only).
+    match /subscribers/{uid} {
+      allow create: if isTenant(uid) && notOwner()
+        && request.resource.data.email == email()
+        && request.resource.data.status == 'trial';
+      allow read: if isTenant(uid) || isPlatformOwner();
+      allow update: if isPlatformOwner()
+        || (isTenant(uid)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['name', 'mobile', 'marketingConsent', 'updatedAt']));
+      allow delete: if false;
+      allow list: if isPlatformOwner();
+    }
+
+    // Tenant network data (settings/devices/services): tenant only.
+    // The platform owner is deliberately excluded.
     match /tenants/{tenantId} {
-      allow read, write: if isTenant(tenantId);
+      allow read, write: if isTenant(tenantId) && notOwner();
       match /{document=**} {
-        allow read, write: if isTenant(tenantId);
+        allow read, write: if isTenant(tenantId) && notOwner();
       }
     }
+
     // Subscription / upgrade / renew requests: subscriber creates own,
-    // platform owner reads and approves/rejects
+    // owner approves/rejects. No sale/collection before legal clearance is
+    // enforced in the UI; approval never implies payment received.
     match /subscriptionRequests/{id} {
-      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid
-        && request.auth.token.email != 'halshuhiyb@gmail.com';
-      allow read, update: if isPlatformOwner()
+      allow create: if notOwner()
+        && request.resource.data.tenantId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow read: if isPlatformOwner()
         || (signedIn() && resource.data.tenantId == request.auth.uid);
+      allow update: if isPlatformOwner();
+      allow delete: if false;
     }
-    match /supportRequests/{id} {
-      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
-      allow read, update: if isPlatformOwner()
+
+    // Coupons: owner manages; signed-in subscriber may read one code to
+    // validate it (default in UI is "no discount" until applied).
+    match /coupons/{code} {
+      allow get: if signedIn();
+      allow list, write: if isPlatformOwner();
+    }
+
+    // Unlisted-modem support requests: technical fields only, with consent.
+    // Guests may submit (free support check); only the owner reads them.
+    match /modelRequests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+            ['brand','model','firmware','provider','connectionType',
+             'capabilities','status','consent','createdAt'])
+        && request.resource.data.consent == true
+        && request.resource.data.status == 'غير مدعوم حاليًا — سيتم إدراجه مستقبلًا';
+      allow read, update: if isPlatformOwner();
+      allow delete: if false;
+    }
+
+    // Support tickets: subscriber creates/reads own; owner reads/replies.
+    match /supportTickets/{id} {
+      allow create: if notOwner()
+        && request.resource.data.tenantId == request.auth.uid;
+      allow read: if isPlatformOwner()
         || (signedIn() && resource.data.tenantId == request.auth.uid);
+      allow update: if isPlatformOwner();
+      allow delete: if false;
     }
+
+    // Internal mail: participants + owner only.
     match /internalMail/{id} {
-      allow create: if signedIn();
-      allow read, update: if isPlatformOwner()
+      allow create: if signedIn() && request.resource.data.fromUid == request.auth.uid;
+      allow read: if isPlatformOwner()
         || (signedIn() && (resource.data.fromUid == request.auth.uid
                            || resource.data.toUid == request.auth.uid));
+      allow update: if isPlatformOwner()
+        || (signedIn() && resource.data.toUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
+      allow delete: if false;
     }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

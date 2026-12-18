@@ -109,3 +109,5 @@ main>.hidden{display:none!important}
 main>div[id^="view-"]{scroll-margin-top:150px}
 #view-owner .owner-first-card{border:2px solid var(--accent);box-shadow:0 10px 30px rgba(0,0,0,.10)}
 .owner-loading-note{color:var(--muted);font-size:15px}
+.locked-card{border:2px dashed var(--warn,#d97706);background:linear-gradient(180deg,#fffaf0,#fff)}
+.locked-card h3{color:#92400e}

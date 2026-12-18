@@ -1,0 +1,43 @@
+// Firebase/Firestore integration audit (v3.2.0): cloud config, owner
+// primary+verified, pricing single source, coupons, free vs locked home.
+const fs = require("fs"), assert = require("assert");
+const html = fs.readFileSync("index.html", "utf8");
+const js = fs.readFileSync("assets/app.js", "utf8");
+const cloud = fs.readFileSync("assets/cloud.js", "utf8");
+const rules = fs.readFileSync("docs/firestore.rules", "utf8");
+const src = html + js + cloud;
+
+for (const t of ["netpro-a4814", "netpro-a4814.firebaseapp.com", "80379275640",
+  "firebase-app-compat.js", "firebase-auth-compat.js", "firebase-firestore-compat.js",
+  "assets/cloud.js?v=320", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
+  "sendEmailVerification", "sendPasswordResetEmail"])
+  assert(src.includes(t), "firebase wiring missing: " + t);
+
+// Owner primary sole + verified, never subscriber, cannot read tenants
+assert(rules.includes("halshuhiyb@gmail.com") && rules.includes("email_verified == true"));
+assert(rules.includes("match /tenants/{tenantId}") && rules.includes("notOwner()"));
+assert(js.includes("مالك المنصة الأساسي الوحيد"));
+assert(!js.includes("passHash: hash") && !cloud.includes("passHash"), "no local password hashes");
+
+// Pricing single source + trial + coupon default none + annual rule
+for (const t of ["platform/pricing", "annualDiscountPercent", "بلا خصم", "couponApply",
+  "لا تُطبق أكواد الخصم على السنوي", "trialEndsAt", "تنبيه: متبقي من تجربتك",
+  "بانتظار اعتماد مالك المنصة", "لا بيع أو قبض قبل الحسم النظامي"])
+  assert(src.includes(t), "pricing/subscription missing: " + t);
+assert(rules.includes("match /platform/pricing") && rules.includes("allow read: if true"));
+assert(rules.includes("match /coupons/{code}"));
+assert(rules.includes("match /subscriptionRequests/{id}"));
+assert(rules.includes("match /subscribers/{uid}"));
+assert(rules.includes("match /modelRequests/{id}"));
+assert(rules.includes("match /supportTickets/{id}"));
+assert(rules.includes("match /internalMail/{id}"));
+assert(rules.includes("allow read, write: if false"), "default deny");
+
+// Rich free homepage + locked subscription services
+for (const t of ["خدمات مجانية فعلية", "freeSchedBtn", "freeCovBtn", "freeDnsBtn",
+  "freeGuestBtn", "freeDiagBtn", "خدمات الاشتراك — مقفلة حتى تشترك",
+  "يشترط الاشتراك", "اشترك وافتحها", "locked-card"])
+  assert(src.includes(t), "free/locked home missing: " + t);
+assert((html.match(/locked-card/g) || []).length >= 6, "six locked cards");
+assert(html.includes("3.2.0"));
+console.log("NETPRO CLOUD TESTS PASSED: Firebase Auth/Firestore, owner primary, pricing, coupons, free+locked home");

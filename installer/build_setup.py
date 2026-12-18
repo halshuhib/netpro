@@ -56,6 +56,7 @@ def build():
     emit(L, "assets/app.js", '"%BASE%\\assets\\app.js', "app.js")
     emit(L, "assets/app.css", '"%BASE%\\assets\\app.css', "app.css")
     emit(L, "assets/core.js", '"%BASE%\\assets\\core.js', "core.js")
+    emit(L, "assets/cloud.js", '"%BASE%\\assets\\cloud.js', "cloud.js")
     L += ['> "%BASE%\\NetPro-Uninstall.bat" echo @echo off',
           '>> "%BASE%\\NetPro-Uninstall.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --uninstall',
           '>> "%BASE%\\NetPro-Uninstall.bat" echo pause',

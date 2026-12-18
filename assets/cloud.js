@@ -1,0 +1,100 @@
+// NetPro cloud layer: Firebase Auth + Firestore (Spark, zero cost).
+// Web config is public by design; access is enforced by Firestore rules
+// (docs/firestore.rules) and the API key is restricted to the site domain.
+(function (root) {
+  "use strict";
+  var CONFIG = {
+    apiKey: "AIzaSyB6Bqj3V_7oSvULSUlZlsolyDDYH126xkc",
+    authDomain: "netpro-a4814.firebaseapp.com",
+    projectId: "netpro-a4814",
+    storageBucket: "netpro-a4814.firebasestorage.app",
+    messagingSenderId: "80379275640",
+    appId: "1:80379275640:web:a6b519b6ecac9bf179c08d"
+  };
+  var OWNER_EMAIL = "halshuhiyb@gmail.com";
+  var ready = false, initError = null;
+  try {
+    if (root.firebase && root.firebase.initializeApp) {
+      if (!root.firebase.apps.length) root.firebase.initializeApp(CONFIG);
+      ready = true;
+    } else initError = "لم تُحمّل مكتبة Firebase؛ تحقق من الإنترنت وحدّث الصفحة.";
+  } catch (e) { initError = "تعذر تهيئة Firebase: " + e.message; }
+  function auth() { return root.firebase.auth(); }
+  function db() { return root.firebase.firestore(); }
+  function need() { if (!ready) return Promise.reject(new Error(initError || "Firebase غير جاهز.")); return null; }
+  function ts() { return root.firebase.firestore.FieldValue.serverTimestamp(); }
+  function docs(snap) { var out = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; out.push(o); }); return out; }
+  function errAr(e) {
+    var c = (e && e.code) || "";
+    if (c === "auth/email-already-in-use") return "هذا البريد مسجل أصلًا؛ سجّل دخولك بدل إنشاء حساب جديد.";
+    if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found")
+      return "البريد أو كلمة المرور غير صحيحة؛ تحقق منهما أو استخدم «نسيت كلمة المرور».";
+    if (c === "auth/weak-password") return "كلمة المرور ضعيفة؛ اجعلها 8 أحرف على الأقل.";
+    if (c === "auth/invalid-email") return "البريد الإلكتروني غير صحيح.";
+    if (c === "auth/too-many-requests") return "محاولات كثيرة؛ انتظر قليلًا ثم أعد المحاولة.";
+    if (c === "auth/network-request-failed") return "لا اتصال بالإنترنت؛ تحقق من الشبكة ثم أعد المحاولة.";
+    if (c === "permission-denied") return "رفضت قواعد Firestore العملية؛ إن كنت مالك المنصة فتحقق من توثيق بريدك ونشر القواعد.";
+    if (c === "unavailable") return "Firestore غير متاح مؤقتًا؛ أعد المحاولة بعد قليل.";
+    return (e && e.message) || "حدث خطأ غير متوقع.";
+  }
+  var api = {
+    ready: ready, initError: initError, config: CONFIG, OWNER_EMAIL: OWNER_EMAIL, errAr: errAr,
+    isOwner: function (u) { return !!u && (u.email || "").toLowerCase() === OWNER_EMAIL; },
+    onAuth: function (cb) { if (!ready) { cb(null); return; } auth().onAuthStateChanged(cb); },
+    currentUser: function () { return ready ? auth().currentUser : null; },
+    signUp: function (email, pw) { return need() || auth().createUserWithEmailAndPassword(email, pw).then(function (r) { return r.user; }); },
+    signIn: function (email, pw) { return need() || auth().signInWithEmailAndPassword(email, pw).then(function (r) { return r.user; }); },
+    signOut: function () { return need() || auth().signOut(); },
+    sendVerify: function (u) { return u.sendEmailVerification(); },
+    resetPassword: function (email) { return need() || auth().sendPasswordResetEmail(email); },
+    reloadUser: function () { var u = api.currentUser(); return u ? u.reload().then(function () { return auth().currentUser; }) : Promise.resolve(null); },
+    // Single source of pricing: platform/pricing (public read, owner write)
+    getPricing: function () { return need() || db().doc("platform/pricing").get()
+      .then(function (d) { return d.exists ? d.data() : null; }); },
+    savePricing: function (pricing) { return need() || db().doc("platform/pricing")
+      .set(Object.assign({}, pricing, { updatedAt: ts() })); },
+    ensureOwnerRecord: function () { return need() || db().doc("platform/owner").set({
+      email: OWNER_EMAIL, role: "platform_owner", primary: true, updatedAt: ts() }, { merge: true }); },
+    createSubscriber: function (uid, profile) { return need() || db().doc("subscribers/" + uid)
+      .set(Object.assign({}, profile, { createdAt: ts(), updatedAt: ts() })); },
+    getSubscriber: function (uid) { return need() || db().doc("subscribers/" + uid).get()
+      .then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }); },
+    updateSubscriber: function (uid, patch) { return need() || db().doc("subscribers/" + uid)
+      .update(Object.assign({}, patch, { updatedAt: ts() })); },
+    listSubscribers: function () { return need() || db().collection("subscribers").get().then(docs); },
+    createRequest: function (req) { return need() || db().collection("subscriptionRequests")
+      .add(Object.assign({}, req, { createdAt: ts() })).then(function (r) { return r.id; }); },
+    myRequests: function (uid) { return need() || db().collection("subscriptionRequests")
+      .where("tenantId", "==", uid).get().then(docs); },
+    allRequests: function () { return need() || db().collection("subscriptionRequests").get().then(docs); },
+    updateRequest: function (id, patch) { return need() || db().doc("subscriptionRequests/" + id).update(patch); },
+    getCoupon: function (code) { return need() || db().doc("coupons/" + code).get()
+      .then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }); },
+    listCoupons: function () { return need() || db().collection("coupons").get().then(docs); },
+    saveCoupon: function (code, data) { return need() || db().doc("coupons/" + code)
+      .set(Object.assign({}, data, { updatedAt: ts() })); },
+    createModelRequest: function (req) { return need() || db().collection("modelRequests")
+      .add(Object.assign({}, req, { createdAt: ts() })).then(function (r) { return r.id; }); },
+    listModelRequests: function () { return need() || db().collection("modelRequests").get().then(docs); },
+    createTicket: function (t) { return need() || db().collection("supportTickets")
+      .add(Object.assign({}, t, { createdAt: ts() })).then(function (r) { return r.id; }); },
+    myTickets: function (uid) { return need() || db().collection("supportTickets")
+      .where("tenantId", "==", uid).get().then(docs); },
+    allTickets: function () { return need() || db().collection("supportTickets").get().then(docs); },
+    updateTicket: function (id, patch) { return need() || db().doc("supportTickets/" + id).update(patch); },
+    sendMail: function (m) { return need() || db().collection("internalMail")
+      .add(Object.assign({}, m, { createdAt: ts(), read: false })).then(function (r) { return r.id; }); },
+    myMail: function (uid) { return need() || Promise.all([
+      db().collection("internalMail").where("toUid", "==", uid).get().then(docs),
+      db().collection("internalMail").where("fromUid", "==", uid).get().then(docs)
+    ]).then(function (a) { var seen = {}, out = [];
+      a[0].concat(a[1]).forEach(function (m) { if (!seen[m.id]) { seen[m.id] = 1; out.push(m); } });
+      return out; }); },
+    allMail: function () { return need() || db().collection("internalMail").get().then(docs); },
+    saveTenantSettings: function (uid, settings) { return need() || db()
+      .doc("tenants/" + uid + "/settings/main").set({ data: settings, updatedAt: ts() }); },
+    loadTenantSettings: function (uid) { return need() || db().doc("tenants/" + uid + "/settings/main")
+      .get().then(function (d) { return d.exists ? d.data().data : null; }); }
+  };
+  root.NetProCloud = api;
+})(typeof window !== "undefined" ? window : globalThis);
