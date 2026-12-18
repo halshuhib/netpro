@@ -164,7 +164,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3123#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3124#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -172,7 +172,10 @@
   var DEFAULT_TERMS = {
     terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية دون حظر أجهزة، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا.",
     privacy: "كلمة مرور مودمك تبقى في ذاكرة الوسيط المحلي على جهازك فقط، وبيانات كل مشترك معزولة عن غيره، ولا تُباع بياناتك.",
-    subscription: "التجربة المجانية والاشتراك والتمديد والترقية والإلغاء والاسترداد وفق ما يضبطه مالك المنصة في لوحته، والتفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء."
+    subscription: "التجربة المجانية والاشتراك والتمديد والترقية والإلغاء والاسترداد وفق ما يضبطه مالك المنصة في لوحته، والتفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء.",
+    support: "الدعم داخل البوابة بتذكرة موثقة ورد من مالك المنصة أو موظف مخول، ولا تُطلب كلمة مرور المودم أو رمز تحقق في رسائل الدعم.",
+    security: "أمن المعلومات: عزل بيانات كل مشترك، صلاحيات حسب الدور، سجل تدقيق، وكلمة مرور المودم في ذاكرة الوسيط المحلي فقط؛ لا ادعاء شهادة امتثال أو اعتماد حكومي قبل تحققه رسميًا.",
+    billing: "الدفع والفوترة: السداد تحويل أو محفظة باعتماد مالك المنصة بعد الاستلام، والفاتورة من المنصة ليست فوترة ZATCA معتمدة ما لم يُربط النظام ويُعتمد رسميًا؛ إن سُجل رقم ضريبي صحيح كان السعر شامل الضريبة وتُستخرج منه، وإن لم يوجد فلا ضريبة."
   };
   function renderTerms() {
     var s = (pricingCache && pricingCache.settings) || {}, box = $("#termsBox"); if (!box) return;
@@ -180,7 +183,10 @@
       "<p>هذه النصوص يضبطها مالك المنصة (الأدمن) وحده من لوحته، وتظهر لك هنا للقراءة فقط.</p>" +
       "<h3>شروط الاستخدام</h3><p>" + esc(s.terms || DEFAULT_TERMS.terms) + "</p>" +
       "<h3>سياسة الخصوصية</h3><p>" + esc(s.privacy || DEFAULT_TERMS.privacy) + "</p>" +
-      "<h3>الاشتراك والتجديد والإلغاء والاسترداد</h3><p>" + esc(s.subscriptionTerms || DEFAULT_TERMS.subscription) + "</p></div>";
+      "<h3>الاشتراك والتجديد والإلغاء والاسترداد</h3><p>" + esc(s.subscriptionTerms || DEFAULT_TERMS.subscription) + "</p>" +
+      "<h3>سياسة الدعم الفني</h3><p>" + esc(s.supportTerms || DEFAULT_TERMS.support) + "</p>" +
+      "<h3>سياسة أمن المعلومات</h3><p>" + esc(s.securityTerms || DEFAULT_TERMS.security) + "</p>" +
+      "<h3>سياسة الدفع والفوترة</h3><p>" + esc(s.billingTerms || DEFAULT_TERMS.billing) + "</p></div>";
   }
   function show(view) {
     if (VIEWS.indexOf(view) === -1) view = "home";
@@ -1004,7 +1010,7 @@
     });
   }
   renderPlans();
-  // ---- modem wizard: step by step, verified before advancing (v3.12.3); old agent gets update file in-step ----
+  // ---- modem wizard: step by step, verified before advancing (v3.12.4); old agent gets update file in-step ----
   // One next button. A step is marked done only after its real check
   // passes, with completion time; failure stays on the same step with an
   // explicit reason, a fix step and retry. Final summary lists every op.
@@ -1632,6 +1638,9 @@
         '<label>شروط الاستخدام</label><textarea id="termsText" rows="3">'+esc(pset.terms||DEFAULT_TERMS.terms)+'</textarea>' +
         '<label>سياسة الخصوصية</label><textarea id="privacyText" rows="3">'+esc(pset.privacy||DEFAULT_TERMS.privacy)+'</textarea>' +
         '<label>شروط الاشتراك والتجديد والإلغاء والاسترداد</label><textarea id="subscriptionTermsText" rows="3">'+esc(pset.subscriptionTerms||DEFAULT_TERMS.subscription)+'</textarea>' +
+        '<label>سياسة الدعم الفني</label><textarea id="supportTermsText" rows="3">'+esc(pset.supportTerms||DEFAULT_TERMS.support)+'</textarea>' +
+        '<label>سياسة أمن المعلومات</label><textarea id="securityTermsText" rows="3">'+esc(pset.securityTerms||DEFAULT_TERMS.security)+'</textarea>' +
+        '<label>سياسة الدفع والفوترة</label><textarea id="billingTermsText" rows="3">'+esc(pset.billingTerms||DEFAULT_TERMS.billing)+'</textarea>' +
         '<p><button class="btn" id="platformSettingsSave">حفظ إعدادات النظام والقيود والشروط</button></p>' +
         C.BUSINESS_MODULES.map(function(m){return businessSectionHtml(m,businessRecords,subs);}).join("")+
         '<h4 id="ownerAudit">سجل العمليات والتدقيق</h4>' +
@@ -1765,7 +1774,10 @@
         {settings:Object.assign({},platformSettings(),{name:panel.querySelector("#platformName").value.trim()||"نت برو NetPro",
           freeLimits:limits,terms:panel.querySelector("#termsText").value.trim(),
           privacy:panel.querySelector("#privacyText").value.trim(),
-          subscriptionTerms:panel.querySelector("#subscriptionTermsText").value.trim()})});
+          subscriptionTerms:panel.querySelector("#subscriptionTermsText").value.trim(),
+          supportTerms:panel.querySelector("#supportTermsText").value.trim(),
+          securityTerms:panel.querySelector("#securityTermsText").value.trim(),
+          billingTerms:panel.querySelector("#billingTermsText").value.trim()})});
         Cloud.savePricing(next).then(function(){pricingCache=next;Cloud.audit({action:"settings.save",by:OWNER_EMAIL,detail:"system settings, free limits and terms"});
           toast("حُفظت إعدادات النظام والقيود والشروط، وتظهر للمشتركين قراءة فقط.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
       panel.querySelector("#couponCreate").onclick = function () {
