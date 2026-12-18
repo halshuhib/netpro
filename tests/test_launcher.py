@@ -35,7 +35,7 @@ class LauncherTest(unittest.TestCase):
         port, st = launcher.ensure_agent(nonce)
         self.assertIsNotNone(port, st)
         self.assertEqual(st["service"], "netpro-agent")
-        self.assertEqual(st["version"], "2.2.0")
+        self.assertEqual(st["version"], "2.3.0")
         j = launcher._request(port, "/api/autopair", {"nonce": nonce},
                               headers={"Origin": "https://halshuhib.github.io"})
         self.assertTrue(j["ok"] and j["token"])

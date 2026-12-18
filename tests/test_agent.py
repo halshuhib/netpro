@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.2.0")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.3.0")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -98,6 +98,31 @@ class AgentTest(unittest.TestCase):
     def test_10_arp_parse(self):
         devs = agent.parse_arp(" 192.168.1.10  aa-bb-cc-00-00-01  dynamic\n 192.168.1.255 ff-ff-ff-ff-ff-ff static")
         self.assertEqual(len(devs), 1); self.assertEqual(devs[0]["mac"], "AA:BB:CC:00:00:01")
+
+    def fresh_token(self):
+        nonce = "z" * 32
+        self.call("/api/arm-autopair", {"nonce": nonce}, extra={"X-NetPro-Launcher": "1"})
+        s, j = self.call("/api/autopair", {"nonce": nonce}, origin="https://halshuhib.github.io")
+        type(self).token = j["token"]; return j["token"]
+    def test_20_fingerprint_requires_consent(self):
+        self.fresh_token()
+        s, _ = self.call("/api/modem/fingerprint", {"address": "127.0.0.1"}, token=self.token)
+        self.assertEqual(s, 428)
+        s, j = self.call("/api/modem/fingerprint", {"address": "127.0.0.1", "consent": True}, token=self.token)
+        self.assertEqual(s, 200)
+        self.assertEqual(j["fingerprint"]["status"], agent.UNSUPPORTED_LABEL)
+        self.assertNotIn("password", json.dumps(j).lower())
+    def test_21_support_request_consent_and_sanitize(self):
+        s, _ = self.call("/api/support-request", {"request": {"model": "X100"}}, token=self.token)
+        self.assertEqual(s, 428)
+        s, j = self.call("/api/support-request", {"consent": True, "request": {
+            "brand": "Acme", "model": "X100", "firmware": "V1", "provider": "Zain",
+            "connectionType": "5G", "capabilities": ["web"], "password": "secret-x",
+            "wifiPassword": "secret-y", "devices": ["phone"]}}, token=self.token)
+        self.assertEqual(s, 200)
+        blob = json.dumps(j)
+        self.assertNotIn("secret-x", blob); self.assertNotIn("secret-y", blob)
+        self.assertEqual(j["request"]["status"], agent.UNSUPPORTED_LABEL)
 
 if __name__ == "__main__":
     unittest.main()

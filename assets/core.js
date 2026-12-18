@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "2.2.0";
+  var VERSION = "2.3.0";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -107,7 +107,37 @@
     };
   }
 
-  var api = { VERSION: VERSION, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
+  var UNSUPPORTED_LABEL = "غير مدعوم حاليًا — سيتم إدراجه مستقبلًا";
+  // Only technical fields may leave the device, and only with consent.
+  var SUPPORT_FIELDS = ["brand", "model", "firmware", "provider", "connectionType", "capabilities"];
+  function sanitizeSupportRequest(input) {
+    var out = {};
+    SUPPORT_FIELDS.forEach(function (f) {
+      var v = input ? input[f] : null;
+      if (f === "capabilities") out[f] = Array.isArray(v) ? v.slice(0, 20).map(function (x) { return String(x).slice(0, 80); }) : [];
+      else out[f] = String(v == null ? "" : v).trim().slice(0, 120) || "--";
+    });
+    out.status = UNSUPPORTED_LABEL;
+    return out;
+  }
+  function aggregateSupportRequests(list) {
+    var map = {}, order = [];
+    (list || []).forEach(function (r) {
+      var clean = sanitizeSupportRequest(r);
+      var key = (clean.brand + "|" + clean.model + "|" + clean.firmware).toLowerCase();
+      if (!map[key]) { map[key] = { brand: clean.brand, model: clean.model, firmware: clean.firmware,
+        provider: clean.provider, connectionType: clean.connectionType, capabilities: clean.capabilities,
+        status: UNSUPPORTED_LABEL, count: 0, firstAt: r.at || null, lastAt: r.at || null }; order.push(key); }
+      map[key].count += (r.count || 1);
+      if (r.at && (!map[key].firstAt || r.at < map[key].firstAt)) map[key].firstAt = r.at;
+      if (r.at && (!map[key].lastAt || r.at > map[key].lastAt)) map[key].lastAt = r.at;
+    });
+    return order.map(function (k) { return map[k]; })
+      .sort(function (a, b) { return b.count - a.count || String(a.firstAt).localeCompare(String(b.firstAt)); });
+  }
+
+  var api = { VERSION: VERSION, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
+    sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
     validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

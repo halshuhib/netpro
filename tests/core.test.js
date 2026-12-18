@@ -1,6 +1,6 @@
 const assert = require("assert");
 const C = require("../assets/core.js");
-assert.strictEqual(C.VERSION, "2.2.0");
+assert.strictEqual(C.VERSION, "2.3.0");
 // support verdicts are honest: nothing proven yet
 assert.strictEqual(C.supportVerdict("huawei-lg8245x6").level, "partial");
 assert.strictEqual(C.supportVerdict("other").level, "unknown");

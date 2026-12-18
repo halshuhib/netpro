@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v2.2.0 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v2.3.0 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -11,11 +11,11 @@ Security model:
 - Write actions return 409 until a modem capability is proven live.
 - No device blocking exists in this product.
 """
-import argparse, json, os, re, secrets, socket, subprocess, sys, threading, time, webbrowser
+import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -132,6 +132,54 @@ def probe_modem(address):
     result["reachable"] = bool(result["ports"])
     return result, None
 
+SUPPORT_FIELDS = ("brand", "model", "firmware", "provider", "connectionType", "capabilities")
+UNSUPPORTED_LABEL = "غير مدعوم حاليًا — سيتم إدراجه مستقبلًا"
+SUPPORT_QUEUE = os.path.join(ROOT, "netpro-support-requests.jsonl")
+
+def sanitize_support(data):
+    out = {}
+    for f in SUPPORT_FIELDS:
+        v = (data or {}).get(f)
+        if f == "capabilities":
+            out[f] = [str(x)[:80] for x in v[:20]] if isinstance(v, list) else []
+        else:
+            out[f] = str(v or "").strip()[:120] or "--"
+    out["status"] = UNSUPPORTED_LABEL
+    return out
+
+def fingerprint_modem(address):
+    """Technical fingerprint only: ports, HTTP server/title hints.
+    Never sends or stores modem/wifi passwords or family device names."""
+    if not IP_RE.match(address or ""):
+        return None, "عنوان مودم غير صالح."
+    caps, title, server = [], "", ""
+    for port in (80, 443, 8080):
+        try:
+            with socket.create_connection((address, port), timeout=1.5):
+                caps.append("منفذ %d مفتوح" % port)
+        except OSError:
+            pass
+    if 80 in [int(c.split()[1]) for c in caps] or caps:
+        try:
+            conn = http.client.HTTPConnection(address, 80, timeout=2)
+            conn.request("GET", "/", headers={"User-Agent": "NetPro-SupportCheck"})
+            r = conn.getresponse(); server = r.getheader("Server") or ""
+            body = r.read(65536).decode("utf-8", "ignore"); conn.close()
+            m = re.search(r"<title[^>]*>([^<]{1,120})</title>", body, re.I)
+            title = m.group(1).strip() if m else ""
+            caps.append("واجهة ويب للمودم تستجيب")
+        except OSError:
+            pass
+    text = (title + " " + server)
+    brand = next((b for b in ("Huawei", "Nokia", "ZTE", "TP-Link", "D-Link", "Netgear",
+                              "Asus", "Linksys", "FiberHome", "Ericsson") if b.lower() in text.lower()), "--")
+    model_m = re.search(r"\b([A-Z]{1,4}[- ]?\d{3,4}[A-Z0-9\-]{0,8})\b", text)
+    fw_m = re.search(r"\b(V\d+R\d+[A-Z0-9]*)\b", text)
+    return {"brand": brand, "model": model_m.group(1) if model_m else "--",
+            "firmware": fw_m.group(1) if fw_m else "--", "provider": "--",
+            "connectionType": "--", "capabilities": caps,
+            "reachable": bool(caps), "status": UNSUPPORTED_LABEL}, None
+
 WRITE_ACTIONS = {"wifi.update", "wifi.schedule", "dns.update", "qos.update", "modem.reboot"}
 
 class Handler(BaseHTTPRequestHandler):
@@ -196,6 +244,16 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/assets/") and ".." not in path:
             ctype = "text/css" if path.endswith(".css") else "application/javascript"
             return self.serve_file(path.lstrip("/"), ctype + "; charset=utf-8")
+        if path == "/api/support-requests":
+            if not self.require_auth(): return
+            items = []
+            try:
+                for line in open(SUPPORT_QUEUE, encoding="utf-8"):
+                    try: items.append(sanitize_support(json.loads(line)) | {"at": json.loads(line).get("at")})
+                    except ValueError: pass
+            except OSError:
+                pass
+            return self.send_json(200, {"ok": True, "requests": items})
         if path == "/api/devices":
             if not self.require_auth(): return
             try:
@@ -249,6 +307,26 @@ class Handler(BaseHTTPRequestHandler):
                 return
             return self.send_json(403, {"ok": False, "error": "إيقاف غير مصرح."})
         if not self.require_auth(): return
+        if path == "/api/modem/fingerprint":
+            if not data.get("consent"):
+                return self.send_json(428, {"ok": False, "error": "يلزم موافقتك الصريحة قبل الاتصال بالمودم وجمع بياناته التقنية."})
+            fp, err = fingerprint_modem(str(data.get("address") or ""))
+            if err: return self.send_json(400, {"ok": False, "error": err})
+            log("modem fingerprint collected with consent; reachable=%s" % fp["reachable"])
+            return self.send_json(200, {"ok": True, "fingerprint": fp})
+        if path == "/api/support-request":
+            if not data.get("consent"):
+                return self.send_json(428, {"ok": False, "error": "لن يُرسل شيء دون موافقتك الصريحة."})
+            clean = sanitize_support(data.get("request") or {})
+            clean["at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            try:
+                with open(SUPPORT_QUEUE, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(clean, ensure_ascii=False) + "\n")
+            except OSError:
+                return self.send_json(502, {"ok": False, "error": "تعذر حفظ طلب الإدراج على الجهاز."})
+            log("support request queued model=%s" % clean["model"])
+            return self.send_json(200, {"ok": True, "request": clean,
+                "message": "أُدرج طرازك في قائمة الطرازات المطلوبة: " + UNSUPPORTED_LABEL})
         if path == "/api/ping":
             ms, err = run_ping(str(data.get("host") or "192.168.1.1"))
             if err: return self.send_json(502, {"ok": False, "error": err})

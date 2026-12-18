@@ -61,6 +61,75 @@
         : "<br>لا نشتركك في ما لا نثبته. بموافقتك نرسل طلب تطوير دعم هذا الطراز لمالك المنصة دون كلمة مرور مودمك.") + "</div>";
   };
 
+  // ---- unlisted modem: consent-based support request ----
+  function supportRequests() { return store.get("supportRequests", []); }
+  function renderRequestedModels() {
+    var box = $("#requestedModels"); if (!box) return;
+    var agg = C.aggregateSupportRequests(supportRequests());
+    box.innerHTML = agg.length ? agg.map(function (r) {
+      return '<div class="card"><strong>' + esc(r.brand) + " " + esc(r.model) + '</strong> ' +
+        '<span class="badge off">' + esc(r.status) + "</span><br>البرنامج: " + esc(r.firmware) +
+        " — المزود: " + esc(r.provider) + " — الاتصال: " + esc(r.connectionType) +
+        "<br>طلبات: " + r.count + " — أول طلب: " + esc(r.firstAt || "--") + " — آخر طلب: " + esc(r.lastAt || "--") + "</div>";
+    }).join("") : '<div class="notice">لا طرازات مطلوبة بعد.</div>';
+  }
+  function renderSupportForm(cap) {
+    var box = $("#supportRequestBox");
+    box.innerHTML = '<div class="card"><h3>طلب إدراج هذا الطراز</h3>' +
+      '<p><span class="badge off">' + esc(C.UNSUPPORTED_LABEL) + '</span> دون وعد بموعد أو اشتراك مدفوع له.</p>' +
+      '<p>بموافقتك يتصل النظام بمودمك عبر الوسيط المحلي ويجمع بيانات تقنية لازمة فقط: الطراز والشركة وإصدار البرنامج والمزود ونوع الاتصال والقدرات المكتشفة. لا كلمة مرور مودم ولا كلمة مرور واي فاي ولا أسماء أجهزة الأسرة ولا محتوى تصفح.</p>' +
+      '<div class="row"><div><label>عنوان المودم</label><input id="srAddr" value="192.168.1.1"></div>' +
+      '<div><label>المزود</label><input id="srProvider" placeholder="مثال: زين / STC / موبايلي"></div>' +
+      '<div><label>نوع الاتصال</label><select id="srConn"><option>ألياف</option><option>5G</option><option>4G</option><option>DSL</option><option>أخرى</option></select></div></div>' +
+      '<div class="row"><div><label>الشركة</label><input id="srBrand"></div>' +
+      '<div><label>الطراز</label><input id="srModel"></div>' +
+      '<div><label>إصدار البرنامج</label><input id="srFirmware"></div></div>' +
+      '<div class="row"><button class="btn" id="srCollect">أوافق: اتصل بالمودم واجمع البيانات التقنية</button>' +
+      '<button class="btn ghost" id="srManual">إدخال يدوي دون اتصال</button></div>' +
+      '<div id="srPreview"></div></div>';
+    var caps = [];
+    function preview() {
+      var req = C.sanitizeSupportRequest({ brand: $("#srBrand").value, model: $("#srModel").value,
+        firmware: $("#srFirmware").value, provider: $("#srProvider").value,
+        connectionType: $("#srConn").value, capabilities: caps });
+      $("#srPreview").innerHTML = '<div class="notice warn" style="text-align:start"><strong>هذا بالضبط ما سيُرسل لمدير النظام داخل المنصة:</strong>' +
+        "<pre>" + esc(JSON.stringify(req, null, 2)) + "</pre>" +
+        '<div class="row"><button class="btn" id="srApprove">موافق — أرسل طلب الإدراج</button>' +
+        '<button class="btn ghost" id="srCancel">إلغاء — لا ترسل شيئًا</button></div></div>';
+      $("#srCancel").onclick = function () { $("#srPreview").innerHTML = '<div class="notice">أُلغي؛ لم يُرسل شيء.</div>'; };
+      $("#srApprove").onclick = function () {
+        var list = supportRequests();
+        list.push(Object.assign({}, req, { at: new Date().toISOString() }));
+        store.set("supportRequests", list);
+        var done = function (msg) { toast(msg); renderRequestedModels();
+          $("#srPreview").innerHTML = '<div class="notice">✅ أُدرج في قائمة الطرازات المطلوبة: ' + esc(C.UNSUPPORTED_LABEL) + "</div>"; };
+        if (state.agent.paired) {
+          agentPost("/api/support-request", { consent: true, request: req })
+            .then(function (r) { done(r.ok ? r.message : "حُفظ الطلب في المنصة على هذا الجهاز."); })
+            .catch(function () { done("حُفظ الطلب في المنصة على هذا الجهاز."); });
+        } else done("حُفظ الطلب في المنصة على هذا الجهاز، وسيصل مدير النظام عند ربط الحسابات السحابية.");
+      };
+    }
+    $("#srManual").onclick = preview;
+    $("#srCollect").onclick = function () {
+      if (!state.agent.paired) return toast("شغّل الوسيط تلقائيًا من الرئيسية واقترن به أولًا، أو استخدم الإدخال اليدوي.");
+      var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاتصال بالمودم…';
+      agentPost("/api/modem/fingerprint", { consent: true, address: $("#srAddr").value })
+        .then(function (r) {
+          btn.disabled = false; btn.textContent = "أوافق: اتصل بالمودم واجمع البيانات التقنية";
+          if (!r.ok) return toast(r.error || "تعذر الاتصال بالمودم.");
+          var f = r.fingerprint; caps = f.capabilities || [];
+          if (f.brand !== "--") $("#srBrand").value = f.brand;
+          if (f.model !== "--") $("#srModel").value = f.model;
+          if (f.firmware !== "--") $("#srFirmware").value = f.firmware;
+          toast(f.reachable ? "اتصل النظام بالمودم وجمع بياناته التقنية؛ راجع المعاينة قبل الإرسال."
+                            : "لم يرد المودم؛ أكمل البيانات يدويًا ثم راجع المعاينة.");
+          preview();
+        }).catch(function () { btn.disabled = false; toast("تعذر الوصول للوسيط؛ تأكد أنه يعمل الآن."); });
+    };
+  }
+  renderRequestedModels();
+
   // ---- subscription account (stage 1) ----
   function renderAccount() {
     var box = $("#accountBox");
@@ -96,6 +165,12 @@
       '<button class="btn ghost" id="accLogout">خروج الاشتراك</button></div>' +
       "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p></div>";
     $("#goSystem").onclick = function () { show("system"); };
+    var agg = C.aggregateSupportRequests(supportRequests());
+    box.innerHTML += '<div class="card"><h3>لوحة مالك المنصة — طلبات إدراج الطرازات</h3>' +
+      (agg.length ? agg.map(function (r) {
+        return "<p><strong>" + esc(r.brand) + " " + esc(r.model) + "</strong> (" + esc(r.firmware) + ") — " +
+          r.count + " طلب — " + esc(r.status) + " — آخر طلب " + esc(r.lastAt || "--") + "</p>";
+      }).join("") : "<p>لا طلبات إدراج بعد. تُجمع هنا حسب الطراز والبرنامج لترتيب أولوية التطوير.</p>") + "</div>";
     $("#accLogout").onclick = function () {
       confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة.", function () {
         state.systemUser = null; show("home"); toast("خرجت من حساب الاشتراك.");
@@ -412,7 +487,7 @@
     });
   }
   function downloadReport() {
-    var report = { product: "NetPro", pageVersion: "2.2.0", at: new Date().toISOString(),
+    var report = { product: "NetPro", pageVersion: "2.3.0", at: new Date().toISOString(),
       origin: location.origin, userAgent: navigator.userAgent,
       loopbackPermission: diagState.permission,
       agentFound: diagState.agent ? { base: diagState.agent.base, status: diagState.agent.status } : null,

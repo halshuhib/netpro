@@ -3,3 +3,4 @@
 __pycache__/
 *.pyc
 netpro-device-id.txt
+netpro-support-requests.jsonl
