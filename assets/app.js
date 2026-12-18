@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3128#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3129#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -2122,7 +2122,7 @@
   function bindCoupon(box, holder) {
     var mode = box.querySelector("#couponMode"); if (!mode) return;
     function billingNow() {
-      var sel = box.querySelector("#accBilling") || box.querySelector("#upBilling");
+      var sel = box.querySelector("#upBilling");
       return sel ? sel.value : "monthly";
     }
     mode.onchange = function () {
@@ -2161,28 +2161,20 @@
       bindGo(box); return;
     }
     if (!state.account) {
-      var holder = { coupon: null };
       box.innerHTML = '<div class="card"><h3>اشتراك جديد — تجربة 14 يومًا بالخدمات الأساسية فقط</h3>' +
         '<form id="subscribeForm" method="post" autocomplete="on">' +
         '<label>اسم المستخدم *</label><input id="accName" name="name" autocomplete="name">' +
         '<label>رقم الجوال *</label><input id="accMobile" name="tel" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">' +
         '<label>البريد الإلكتروني *</label><input id="accEmail" name="username" type="email" autocomplete="username">' +
-        '<label>الباقة المطلوبة بعد التجربة</label><select id="accPlan">' +
-        platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
-          return '<option value="' + pl.id + '">' + esc(pl.name) + ' — ' + pl.price + ' ر.س/شهر' + (vatRegistered() ? ' شامل الضريبة' : '') + '</option>';
-        }).join("") + '</select>' +
-        '<label>مدة الاشتراك</label><select id="accBilling"><option value="monthly">شهري</option>' +
-        '<option value="annual">سنوي' + (annualDiscount() ? ' — خصم ' + annualDiscount() + '٪' : '') + '</option></select>' +
-        couponFieldHtml() +
         '<label>كود إحالة صديق (اختياري)</label><input id="accReferral" dir="ltr" placeholder="NP-XXXXXX">' +
         '<p>الإحالة: إن اعتمد مالك المنصة إحالتك تحصل أنت وصاحب الكود على 10 أيام إضافية (بحد 5 إحالات معتمدة لصاحب الكود).</p>' +
         '<p><label><input type="checkbox" id="accMarketing" style="width:auto"> أوافق على رسائل الترويج والعروض بالبريد أو واتساب (اختياري، ويمكن إلغاؤه)</label></p>' +
-        '<p>لا توجد باقة مجانية دائمة. عند إنشاء حسابك تُمنح تجربة 14 يومًا بكامل الخدمات الأساسية فقط دون بطاقة، وبعدها تُطالب بالترقية لاستمرار خدمات الاشتراك. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
+        '<p>لا توجد باقة مجانية دائمة. عند إنشاء حسابك تُمنح تجربة 14 يومًا بكامل الخدمات الأساسية فقط دون بطاقة، وبعدها تُطالب بالترقية لاستمرار خدمات الاشتراك. اختيار الباقة والمدة والكوبون يكون بعد انتهاء التجربة عند الترقية فقط، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" name="password" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
         rememberHtml("accRemember") +
         '<p><button class="btn" id="accCreate" type="submit">إنشاء الحساب وبدء تجربة 14 يومًا أساسية</button></p></form>' +
         '</div><div class="notice">مالك المنصة؟ حسابك منفصل تمامًا: اضغط «دخول مالك المنصة» في الشريط العلوي.</div>';
-      bindEyes(box); bindCoupon(box, holder); bindRemember(box, "accRemember");
+      bindEyes(box); bindRemember(box, "accRemember");
       box.querySelector("#subscribeForm").onsubmit = function (ev) { ev.preventDefault(); };
       $("#accCreate").onclick = function () {
         var mobile = C.normalizeSaudiMobile($("#accMobile").value);
@@ -2193,17 +2185,15 @@
         if (email === OWNER_EMAIL) { show("owner");
           return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. دخولك من «دخول مالك المنصة»."); }
         if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
-        var chosen = platformPlans().filter(function (pl) { return pl.id === $("#accPlan").value; })[0] || platformPlans()[0];
-        var billing = $("#accBilling").value;
         var now = Date.now();
         Cloud.signUp(email, $("#accPass").value, rememberValue(box, "accRemember")).then(function (u) {
           cloudUser = u;
           return Cloud.createSubscriber(u.uid, { name: $("#accName").value.trim(), mobile: mobile,
-            email: email, marketingConsent: $("#accMarketing").checked, planId: "basic", requestedPlanId: chosen.id, autoRenew: false, cancelRenewalAt: null,
+            email: email, marketingConsent: $("#accMarketing").checked, planId: "basic", requestedPlanId: null, autoRenew: false, cancelRenewalAt: null,
             referralCode: "NP-" + u.uid.slice(0, 6).toUpperCase(),
             referredByCode: ($("#accReferral").value || "").trim().toUpperCase() || null,
             archived: false,
-            planName: trialConfig().enabled ? "تجربة 14 يومًا — الخدمات الأساسية فقط" : chosen.name,
+            planName: trialConfig().enabled ? "تجربة 14 يومًا — الخدمات الأساسية فقط" : "حساب دون باقة — اختر باقتك عند الترقية",
             status: trialConfig().enabled ? "trial" : "expired", trialUsed: trialConfig().enabled,
             trialStart: trialConfig().enabled ? now : null,
             trialEndsAt: trialConfig().enabled ? now + 14 * 86400000 : null,
@@ -2211,16 +2201,14 @@
           .then(function () { return loadCloudProfile(u); });
         }).then(function () {
           var refCode = ($("#accReferral").value || "").trim().toUpperCase();
-          var jobs = [addSubRequest("طلب اشتراك", chosen, billing, holder.coupon),
-            Cloud.notify({ toUid: cloudUser.uid, title: "أهلًا بك في نت برو",
-              body: "بدأت تجربتك 14 يومًا بالخدمات الأساسية فقط. بعد انتهائها رقِّ باقتك لاستمرار الخدمات. طلب باقتك بانتظار اعتماد مالك المنصة دون أي قبض الآن." }).catch(function () {})];
+          var jobs = [Cloud.notify({ toUid: cloudUser.uid, title: "أهلًا بك في نت برو",
+              body: "بدأت تجربتك 14 يومًا بالخدمات الأساسية فقط. اختيار الباقة والمدة والكوبون يكون بعد انتهاء التجربة عند الترقية فقط." }).catch(function () {})];
           if (refCode) jobs.push(Cloud.createReferral({ newUid: cloudUser.uid, newEmail: email,
             referrerCode: refCode, status: "pending" }).catch(function () {}));
           return Promise.all(jobs);
         })
         .then(function () {
-          toast("أهلًا بك " + state.account.name + "، بدأت تجربتك 14 يومًا بالخدمات الأساسية فقط في حسابك السحابي، وطلب باقة " +
-            chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
+          toast("أهلًا بك " + state.account.name + "، بدأت تجربتك 14 يومًا بالخدمات الأساسية فقط في حسابك السحابي. اختيار الباقة والمدة والكوبون بعد انتهاء التجربة عند الترقية فقط.");
           closeAuthModal(); show("subscribe");
         }).catch(function (e) { toast(Cloud.errAr(e)); });
       };

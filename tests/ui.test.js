@@ -5,7 +5,7 @@ assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط يعمل — جارٍ الاقتران الفوري','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="wizStatus"') && html.includes('3.12.8'));
+assert(html.includes('id="wizStatus"') && html.includes('3.12.9'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','parallel batch discovery']) assert((js+html).includes(t), t);
@@ -40,14 +40,14 @@ for (const t of ['داش بورد ديناميكي','يتحدث تلقائيًا
  '9) خريطة تغطية المنزل ونقاط الضعف','10) دعم داخل النظام وطلب تطوير طراز','/api/speedtest','/api/alerts/check',
  '/api/dashboard','createTicket','qrMatrix','weeklyReport','coverageVerdict'])
   assert((js+html).includes(t), t);
-assert(html.includes('data-tab="services"')&&html.includes('3.12.8'));
+assert(html.includes('data-tab="services"')&&html.includes('3.12.9'));
 assert(css.includes('.live-dot')&&css.includes('@keyframes livePulse')&&css.includes('.qr-box'));
 assert(!js.includes('device.block'));
 console.log('NETPRO V2.7 SERVICES UI TESTS PASSED');
 
 for (const t of ['دون فتح أي صفحة أو تبويب جديد','ارجع لهذه الصفحة نفسها','تتحدث حالتها وتقترن تلقائيًا في مكانها'])
   assert((js+html).includes(t), t);
-assert(html.includes('3.12.8'));
+assert(html.includes('3.12.9'));
 console.log('NETPRO SAME-PAGE UI TESTS PASSED');
 
 for (const t of ['podcast-bar','podcast-inner','podcast-toggle','podcastTitle','podcastProgress','podcastTime','podcastAudio','text-overflow:ellipsis','height:46px','@media(max-width:640px)','hideActionStatus','actionClose','إغلاق ✕','setTimeout(hideActionStatus, 4500)','toastTimer','isErrorMsg'])
@@ -56,7 +56,7 @@ assert(!html.includes('podcastPlayer'), 'no expanding podcast card in header');
 assert(html.indexOf('podcast-bar') < html.indexOf('topbar'), 'podcast bar fixed at very top');
 console.log('NETPRO COMPACT PODCAST + AUTO-DISMISS TESTS PASSED');
 
-// v3.12.8 redesign: silent navigation, grouped sidebars, free/locked home,
+// v3.12.9 redesign: silent navigation, grouped sidebars, free/locked home,
 // agent-update success inline once per version (no popup, no repeat).
 for (const t of ['Silent navigation','isNav','data-home-jump','home-side','sideToggle','service-card','service-tag free','service-tag locked','agentUpdateDoneVersion','agent-update-done','min-height:44px','grid-template-columns:260px'])
   assert((js+html+css).includes(t), 'redesign missing: '+t);
@@ -69,7 +69,7 @@ console.log('NETPRO V3.5 REDESIGN + SILENT NAV + INLINE AGENT SUCCESS TESTS PASS
 assert(css.includes('dashboard sidebar fixed/sticky always visible')&&css.includes('max-height:calc(100vh - 174px)'),'fixed sidebar');
 console.log('NETPRO FIXED SIDEBAR TESTS PASSED');
 
-// v3.12.8 picture design on whole portal + dashboard exact layout/services
+// v3.12.9 picture design on whole portal + dashboard exact layout/services
 for (const t of ['بوابة إدارة الشبكة المنزلية الذكية','شبكتك .. بين يديك','مالك البوابة','حالة الأنظمة',
   'إدارة النظام','إدارة الباقات والاشتراكات','إدارة المستخدمين','إدارة الشبكة والأجهزة','الرقابة الأبوية',
   'الأمن والحماية','التقارير والإحصائيات','الإشعارات والتنبيهات','الدعم الفني','الإعدادات العامة',
@@ -82,32 +82,32 @@ for (const t of ['بوابة إدارة الشبكة المنزلية الذكي
 assert(!js.includes('243 GB') && !js.includes('300 Mbps"') && !html.includes('iPhone 15'),
   'picture fake values must not be copied');
 console.log('NETPRO V3.8 PICTURE DESIGN WHOLE PORTAL TESTS PASSED');
-// v3.12.8 compact picture home: KPI row, tab panels, folded agent/support
+// v3.12.9 compact picture home: KPI row, tab panels, folded agent/support
 for (const t of ['home-kpi','kpiAgent','homeOverview','data-home-panel="freeServices"','showHomePanel','support-card','hero-compact'])
   assert(html.includes(t) || js.includes(t) || css.includes(t), "compact home: " + t);
-// v3.12.8 SaaS identity + 10 subscriber sections + owner tab panels
+// v3.12.9 SaaS identity + 10 subscriber sections + owner tab panels
 for (const t of ['#0a2540','#38bdf8','owner-panel','data-owner-panel','أقسام لوحة المشترك العشرة','اشتراكي وفواتيري'])
   assert(html.includes(t) || js.includes(t) || css.includes(t), "saas identity: " + t);
 assert((html.match(/<button (data-tab|type="button" data-go)/g)||[]).length >= 10, "subscriber sections");
-// v3.12.8 instant modem support check: local matrix, spinner ends, no auto repeat
+// v3.12.9 instant modem support check: local matrix, spinner ends, no auto repeat
 for (const t of ['wizFlow','wizNext','supportVerdict','el.id === "wizNext"','hardDeadline'])
   assert(html.includes(t) || js.includes(t), "instant support check: " + t);
 assert(!/capSel\.onchange|setInterval\([^)]*supportVerdict/.test(js), "no automatic repeated support check");
-console.log('NETPRO V3.12.8 INSTANT SUPPORT CHECK TESTS PASSED');
-// v3.12.8 fast agent discovery/pairing + spinner ends on success
+console.log('NETPRO V3.12.9 INSTANT SUPPORT CHECK TESTS PASSED');
+// v3.12.9 fast agent discovery/pairing + spinner ends on success
 assert(js.includes('var TOTAL = 8') && js.includes('فحص سريع هل الوسيط يعمل أصلًا'), '8s max, existing-first');
 assert(js.includes('probe(ports[0], 180)') && js.includes('rest.slice(i, i + 10)'), 'parallel batch discovery');
 assert(js.includes('الوسيط يعمل الآن') && js.includes('إيقاف الوسيط الآن'), 'running state + stop button');
 assert(js.includes('منقضٍ ') && js.includes('كحد أقصى'), 'elapsed/remaining counter');
-console.log('NETPRO V3.12.8 FAST AGENT TESTS PASSED');
+console.log('NETPRO V3.12.9 FAST AGENT TESTS PASSED');
 
-// v3.12.8 approved seven screens + popup auth tabs + grouped sidebars + modem flow
+// v3.12.9 approved seven screens + popup auth tabs + grouped sidebars + modem flow
 for (const t of ['authModal','data-auth-tab="login"','data-auth-tab="reset"','data-auth-tab="signup"','تسجيل الدخول','نسيت كلمة المرور','اشتراك جديد','openAuthModal','closeAuthModal','switchAuthTab','approved-side','الشبكة','الأسرة','حسابي','التشغيل','المال','الحوكمة','modem-flow','افحص الدعم','اقتران تلقائي','تحقق واعرض'])
   assert((js+html+css).includes(t), 'approved screens missing: '+t);
 assert(html.indexOf('id="authModal"') > html.indexOf('id="view-dash"'), 'auth popup overlays portal');
 console.log('NETPRO V3.10 APPROVED SCREENS TESTS PASSED');
 
-// v3.12.8 modem wizard: step by step, verified before advancing, one next
+// v3.12.9 modem wizard: step by step, verified before advancing, one next
 for (const t of ['wizFlow','wizPanel','wizNext','wizRestart','WIZ_STEPS','wizDone','wizFail','wizRun',
   'التحقق والربط — شاشة واحدة','كل خطوة تُنفذ وتُتحقق فعليًا قبل الانتقال','وقت الإتمام',
   'لم ننتقل للتالية','إعادة المحاولة: ','ملخص نهائي — تمت جميع العمليات',
@@ -115,9 +115,9 @@ for (const t of ['wizFlow','wizPanel','wizNext','wizRestart','WIZ_STEPS','wizDon
   'العدد: -- دون قيمة وهمية','بدء المعالج من جديد'])
   assert((js+html+css).includes(t), 'wizard missing: '+t);
 assert(!html.includes('id="capCheck"'), 'old single check button replaced by wizard');
-console.log('NETPRO V3.12.8 MODEM WIZARD TESTS PASSED');
+console.log('NETPRO V3.12.9 MODEM WIZARD TESTS PASSED');
 
-// v3.12.8 single verification+linking screen; unsupported continues on free services
+// v3.12.9 single verification+linking screen; unsupported continues on free services
 for (const t of ['التحقق والربط — شاشة واحدة','التحقق والربط من هذه الشاشة فقط',
   'مودمك غير مدعوم للتحكم بعد، لكنه يدعم الخدمات المجانية التالية',
   'نتابع الربط الآن دون منعك','وخدماتك المجانية المذكورة في الخطوة الأولى تعمل'])
@@ -125,7 +125,7 @@ for (const t of ['التحقق والربط — شاشة واحدة','التحق
 assert(!html.includes('agent-fold'), 'duplicate home agent card deleted');
 assert(!html.includes('requestedModels'), 'extra requested-models card deleted');
 assert((html.match(/id="view-support"/g)||[]).length===1, 'one verification+linking screen');
-console.log('NETPRO V3.12.8 SINGLE SCREEN TESTS PASSED');
+console.log('NETPRO V3.12.9 SINGLE SCREEN TESTS PASSED');
 
 // login popup: tabs on top only, no duplicate reset/signup links below
 assert(!html.includes('id="authReset"') && !js.includes('id="authReset"'), 'no duplicate reset button in login popup');
@@ -133,7 +133,7 @@ assert(!js.includes('>مشترك جديد</button>') && !html.includes('>مشت�
 assert(html.includes('data-auth-tab="reset"') && html.includes('data-auth-tab="signup"'), 'top tabs kept');
 console.log('NETPRO LOGIN POPUP NO-DUPLICATES TESTS PASSED');
 
-// v3.12.8 stable screen + admin-only settings/restrictions/terms
+// v3.12.9 stable screen + admin-only settings/restrictions/terms
 for (const t of ['scrollbar-gutter:stable','prefers-reduced-motion','animation:none!important',
   'إعدادات النظام والقيود والشروط — تحكم الأدمن فقط','data-free-limit','termsText','privacyText',
   'subscriptionTermsText','supportTermsText','securityTermsText','billingTermsText',
@@ -141,28 +141,28 @@ for (const t of ['scrollbar-gutter:stable','prefers-reduced-motion','animation:n
   'لا ادعاء شهادة امتثال أو اعتماد حكومي','function freeLimit','renderTerms','الشروط والسياسات','للقراءة فقط'])
   assert((js+html+css).includes(t), 'stable/admin missing: '+t);
 assert(!js.includes('behavior: "smooth"'), 'no distracting smooth scrolling');
-console.log('NETPRO V3.12.8 STABLE + ADMIN CONTROL TESTS PASSED');
+console.log('NETPRO V3.12.9 STABLE + ADMIN CONTROL TESTS PASSED');
 
 
-// v3.12.8 old agent: update/link file inside step 2, auto recheck + continue
+// v3.12.9 old agent: update/link file inside step 2, auto recheck + continue
 for (const t of ['wizAgentUpdate','نزّل وشغّل ملف التحديث والربط الآن','wizWatchAgentUpdate',
   'بعدها نعيد التحقق تلقائيًا هنا ونتابع المعالج','agentFix: true',
   'اكتمل تحديث الوسيط والتحقق منه تلقائيًا، وتابعنا بك إلى خطوة الاقتران','متبقٍ '])
   assert(js.includes(t), 'in-step agent update missing: '+t);
 assert(!js.includes('بالمثبّت الجديد من الرئيسية ثم أعد المحاولة هنا'), 'no home referral for old agent');
-console.log('NETPRO V3.12.8 IN-STEP AGENT UPDATE TESTS PASSED');
+console.log('NETPRO V3.12.9 IN-STEP AGENT UPDATE TESTS PASSED');
 
 assert(!js.includes('من الرئيسية'),'no home referral anywhere');
 assert(js.includes('ملف التحديث والربط هنا لإتمام هذه الخطوة'),'update file button always in step2');
 
-// v3.12.8 fast linking: 1s recheck, 60s cap, parallel discovery, instant pair
+// v3.12.9 fast linking: 1s recheck, 60s cap, parallel discovery, instant pair
 assert(js.includes('limitMs = 60000') && js.includes('setInterval(tick, 1000)') && js.includes('كل ثانية'), '1s recheck + 60s cap');
 assert(js.includes('rest.slice(i, i + 10)') && js.includes('probe(port, 200)'), 'parallel port discovery');
 assert(js.includes('اقتران فوري تلقائي فور رد الوسيط الجديد'), 'instant pairing after update');
 assert(js.includes('function launchProtocol()') && js.indexOf('scanAgentOnce().then') < js.indexOf('launchProtocol();'), 'scan/pair before protocol');
-console.log('NETPRO V3.12.8 FAST LINKING TESTS PASSED');
+console.log('NETPRO V3.12.9 FAST LINKING TESTS PASSED');
 assert(js.includes('allowedSystemTabs') && js.includes('تجربتك 14 يومًا بالخدمات الأساسية فقط'));
-console.log('NETPRO V3.12.8 NO FREE PLAN TESTS PASSED');
+console.log('NETPRO V3.12.9 NO FREE PLAN TESTS PASSED');
 
 // Auth tabs: instant silent navigation, never a loading spinner on tabs.
 assert(js.includes('el.hasAttribute("data-auth-tab")'), 'auth tabs classified silent nav');
@@ -170,3 +170,11 @@ assert(js.includes('el.hasAttribute("data-open-auth")'), 'open-auth classified s
 assert(js.includes('function clearActionBusy'), 'superseded action busy state cleared');
 assert(css.includes('.auth-tabs button[aria-busy="true"]::after{content:none'), 'auth tab spinner suppressed');
 console.log('NETPRO AUTH TABS SILENT NAV TESTS PASSED');
+
+// Signup: account + basic trial only; plan/duration/coupon chosen at upgrade after trial.
+assert(!js.includes('id="accPlan"') && !js.includes('id="accBilling"'), 'no plan/duration in signup');
+assert(!js.includes('الباقة المطلوبة بعد التجربة'), 'no requested plan label in signup');
+assert(js.includes('requestedPlanId: null'), 'no requested plan stored at signup');
+assert(js.includes('اختيار الباقة والمدة والكوبون يكون بعد انتهاء التجربة عند الترقية فقط'), 'upgrade-only choice explained');
+assert(js.includes('id="upBilling"') && js.includes('couponFieldHtml()'), 'duration and coupon remain at upgrade');
+console.log('NETPRO SIGNUP TRIAL-ONLY TESTS PASSED');
