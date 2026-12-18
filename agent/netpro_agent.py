@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.10.0 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.10.1 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -17,12 +17,21 @@ import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, th
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "3.10.0"
+VERSION = "3.10.1"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.\-]{1,253}$")
 IP_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
+
+def hidden_subprocess_kwargs():
+    """No CMD/console flash on Windows for ping/arp/launcher children."""
+    if os.name != "nt":
+        return {}
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0  # SW_HIDE
+    return {"creationflags": 0x08000000, "startupinfo": si}  # CREATE_NO_WINDOW
 
 class State:
     def __init__(self):
@@ -119,7 +128,7 @@ def run_ping(host):
         return None, "عنوان غير صالح للبنق."
     flag = "-n" if os.name == "nt" else "-c"
     try:
-        out = subprocess.run(["ping", flag, "3", host], capture_output=True, text=True, timeout=15)
+        out = subprocess.run(["ping", flag, "3", host], capture_output=True, text=True, timeout=15, **hidden_subprocess_kwargs())
     except (OSError, subprocess.TimeoutExpired):
         return None, "تعذر تنفيذ البنق."
     times = [float(x) for x in re.findall(r"time[=<]([\d.]+)\s*ms", out.stdout)]
@@ -222,7 +231,7 @@ def internet_up(timeout=2):
 
 def arp_devices():
     try:
-        out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10, **hidden_subprocess_kwargs())
         return parse_arp(out.stdout)
     except (OSError, subprocess.TimeoutExpired):
         return []
@@ -315,7 +324,7 @@ def run_launcher(arg, extra=None):
     launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "netpro_launcher.py")
     try:
         r = subprocess.run([sys.executable, launcher, arg] + list(extra or []),
-                           capture_output=True, text=True, timeout=20)
+                           capture_output=True, text=True, timeout=20, **hidden_subprocess_kwargs())
         return r.returncode
     except (OSError, subprocess.TimeoutExpired):
         return 1
@@ -324,7 +333,7 @@ def autostart_status():
     launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "netpro_launcher.py")
     try:
         r = subprocess.run([sys.executable, launcher, "--autostart-status"],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, timeout=10, **hidden_subprocess_kwargs())
         return json.loads(r.stdout.strip().splitlines()[-1])
     except Exception:
         return {"enabled": False, "paused": False, "disabled": False, "agentPort": STATE.port}
@@ -417,7 +426,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/devices":
             if not self.require_auth(): return
             try:
-                out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10)
+                out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10, **hidden_subprocess_kwargs())
                 return self.send_json(200, {"ok": True, "devices": parse_arp(out.stdout)})
             except (OSError, subprocess.TimeoutExpired):
                 return self.send_json(502, {"ok": False, "error": "تعذر قراءة جدول الأجهزة."})

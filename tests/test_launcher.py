@@ -35,7 +35,7 @@ class LauncherTest(unittest.TestCase):
         port, st = launcher.ensure_agent(nonce)
         self.assertIsNotNone(port, st)
         self.assertEqual(st["service"], "netpro-agent")
-        self.assertEqual(st["version"], "3.10.0")
+        self.assertEqual(st["version"], "3.10.1")
         j = launcher._request(port, "/api/autopair", {"nonce": nonce},
                               headers={"Origin": "https://halshuhib.github.io"})
         self.assertTrue(j["ok"] and j["token"])
@@ -85,7 +85,7 @@ class AutostartTest(unittest.TestCase):
         port = launcher.find_running_agent()
         self.assertIsNotNone(port)
         st = launcher.agent_status(port)
-        self.assertEqual(st["version"], "3.10.0")
+        self.assertEqual(st["version"], "3.10.1")
         self.assertIn("startedAtEpoch", st)
         # Stop now: pause flag prevents supervisor restart.
         self.assertTrue(launcher.pause_agent())
@@ -104,7 +104,7 @@ class SamePageTest(unittest.TestCase):
         old_open, old_install, old_ensure = launcher.webbrowser.open, launcher.install, launcher.ensure_agent
         launcher.webbrowser.open = lambda url: opened.append(url)
         launcher.install = lambda: 0
-        launcher.ensure_agent = lambda nonce: (8765, {"version": "3.10.0"})
+        launcher.ensure_agent = lambda nonce: (8765, {"version": "3.10.1"})
         try:
             self.assertEqual(launcher.install_and_open(), 0)
             self.assertEqual(opened, [], "installer must not open a new page by default")
@@ -112,3 +112,48 @@ class SamePageTest(unittest.TestCase):
             self.assertEqual(len(opened), 1, "explicit opt-in opens local page once")
         finally:
             launcher.webbrowser.open, launcher.install, launcher.ensure_agent = old_open, old_install, old_ensure
+
+class NoConsoleFlashTest(unittest.TestCase):
+    def test_supervisor_and_agent_spawn_hidden_simulation(self):
+        # Simulate Windows spawn for start + restart: pythonw, CREATE_NO_WINDOW,
+        # SW_HIDE startupinfo, DEVNULL/log stdin — never a CMD flash.
+        src = open(os.path.join(launcher.ROOT, "agent", "netpro_launcher.py"), encoding="utf-8").read()
+        agent_src = open(os.path.join(launcher.ROOT, "agent", "netpro_agent.py"), encoding="utf-8").read()
+        for token in ["pythonw_executable()", "hidden_startupinfo", "SW_HIDE",
+                      "0x08000000", "STARTF_USESHOWWINDOW"]:
+            self.assertIn(token, src)
+        for token in ["hidden_subprocess_kwargs", "CREATE_NO_WINDOW", "SW_HIDE"]:
+            self.assertIn(token, agent_src)
+        # Every child process in agent (ping/arp/launcher) is hidden.
+        self.assertEqual(agent_src.count("hidden_subprocess_kwargs()"), 6)
+        calls = []
+        class FakeSI:
+            dwFlags = 0
+            wShowWindow = 1
+        old_name = launcher.os.name
+        old_popen = launcher.subprocess.Popen
+        old_si = getattr(launcher.subprocess, "STARTUPINFO", None)
+        old_flag = getattr(launcher.subprocess, "STARTF_USESHOWWINDOW", None)
+        try:
+            launcher.os.name = "nt"
+            launcher.subprocess.STARTUPINFO = FakeSI
+            launcher.subprocess.STARTF_USESHOWWINDOW = 1
+            launcher.subprocess.Popen = lambda cmd, **kw: calls.append((cmd, kw)) or object()
+            launcher.spawn_supervisor_process()   # start
+            launcher.spawn_agent("", 8765)        # restart path
+        finally:
+            launcher.os.name = old_name
+            launcher.subprocess.Popen = old_popen
+            if old_si is None:
+                del launcher.subprocess.STARTUPINFO
+            else:
+                launcher.subprocess.STARTUPINFO = old_si
+            if old_flag is None:
+                del launcher.subprocess.STARTF_USESHOWWINDOW
+            else:
+                launcher.subprocess.STARTF_USESHOWWINDOW = old_flag
+        self.assertEqual(len(calls), 2)
+        for cmd, kw in calls:
+            self.assertTrue(kw["creationflags"] & 0x08000000)
+            self.assertEqual(kw["startupinfo"].wShowWindow, 0)
+            self.assertEqual(kw["stdin"], launcher.subprocess.DEVNULL)

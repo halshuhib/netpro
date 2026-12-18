@@ -60,7 +60,8 @@ def verify():
  stage(4,"Registering autostart and verifying agent reply (max 20 seconds)...")
  try: os.remove(os.path.join(BASE,"netpro-paused.flag"))
  except OSError: pass
- p=subprocess.Popen([sys.executable,os.path.join(BASE,"agent","netpro_launcher.py"),"--install-verify"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ si=subprocess.STARTUPINFO(); si.dwFlags|=subprocess.STARTF_USESHOWWINDOW; si.wShowWindow=0
+ p=subprocess.Popen([sys.executable,os.path.join(BASE,"agent","netpro_launcher.py"),"--install-verify"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,creationflags=0x08000000,startupinfo=si)
  deadline=time.time()+20; last=0
  while p.poll() is None:
   if time.time()>deadline:

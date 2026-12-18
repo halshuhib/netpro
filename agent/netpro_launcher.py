@@ -89,12 +89,32 @@ def reg_delete(key, name=""):
     return reg_get(key, name) is None
 
 def pythonw_executable():
-    exe = sys.executable
+    """Prefer pythonw.exe so background work never flashes a CMD window."""
+    exe = sys.executable or ""
+    if exe.lower().endswith("pythonw.exe"):
+        return exe
+    candidates = []
     if exe.lower().endswith("python.exe"):
-        cand = exe[:-len("python.exe")] + "pythonw.exe"
-        if os.path.isfile(cand):
+        candidates.append(exe[:-len("python.exe")] + "pythonw.exe")
+    for base in (os.path.dirname(exe), getattr(sys, "base_prefix", ""), sys.prefix):
+        if base:
+            candidates.append(os.path.join(base, "pythonw.exe"))
+    import shutil
+    found = shutil.which("pythonw") or shutil.which("pyw")
+    if found:
+        candidates.append(found)
+    for cand in candidates:
+        if cand and os.path.isfile(cand):
             return cand
     return exe
+
+def hidden_startupinfo():
+    if os.name != "nt":
+        return None
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0  # SW_HIDE: no console flash, ever
+    return si
 
 def autostart_command():
     # pythonw = no console window at logon; supervisor keeps agent alive.
@@ -156,6 +176,7 @@ def spawn_supervisor_process():
     if os.name == "nt":
         # CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
         kwargs["creationflags"] = 0x08000000 | 0x00000008 | 0x00000200
+        kwargs["startupinfo"] = hidden_startupinfo()
     else:
         kwargs["start_new_session"] = True
     try:
@@ -316,6 +337,7 @@ def spawn_agent(nonce, port):
     if os.name == "nt":
         # CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
         kwargs["creationflags"] = 0x08000000 | 0x00000008 | 0x00000200
+        kwargs["startupinfo"] = hidden_startupinfo()
     else:
         kwargs["start_new_session"] = True
     cmd = [pythonw_executable(), AGENT, "--no-browser", "--port", str(port)]
