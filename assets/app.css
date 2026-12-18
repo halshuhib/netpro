@@ -58,3 +58,12 @@ footer{border-top:1px solid var(--line);background:var(--surface);padding:22px 0
 .spinner{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:middle}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media(max-width:640px){.hero h1{font-size:30px}body{font-size:17px}}
+
+.spinner.light{border-color:rgba(255,255,255,.45);border-top-color:#fff}
+.auto-status{max-width:640px;margin:18px auto;padding:18px 20px;background:var(--surface);border:2px solid var(--brand);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.12);text-align:center;animation:autoPulse 1.6s ease-in-out infinite}
+@keyframes autoPulse{0%,100%{box-shadow:0 8px 30px rgba(0,0,0,.10)}50%{box-shadow:0 8px 38px rgba(0,128,96,.35)}}
+.auto-head{display:flex;align-items:center;justify-content:center;gap:10px;font-size:19px}
+.auto-count{color:var(--muted,#5a6b63);font-size:15px;white-space:nowrap}
+.auto-bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:14px 0}
+.auto-bar>div{height:100%;width:0;background:var(--brand);border-radius:99px;transition:width .25s linear}
+#autoHint{color:var(--muted,#5a6b63)}

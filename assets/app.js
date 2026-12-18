@@ -174,7 +174,7 @@
           '<div class="row"><button class="btn ghost" id="agentDisconnect">فصل جلسة المودم ومسح كلمة مروره</button>' +
           '<button class="btn danger" id="agentStop">إيقاف الوسيط</button></div>'
         : '<p><button class="btn" id="autoStartBtn2" style="font-size:19px;padding:14px 30px">▶ تشغيل الوسيط تلقائيًا</button></p>' +
-          '<p id="autoStartStatus2" aria-live="polite">زر واحد: يشغّل الوسيط على جهازك ويقترن به تلقائيًا، دون نسخ رمز ودون تشغيل ملفات يدويًا. أول مرة فقط قد تحتاج مثبّتًا صغيرًا وتأكيد ويندوز/المتصفح مرة واحدة.</p>' +
+          '<div id="autoStartStatus2" aria-live="polite"><p>زر واحد: يشغّل الوسيط على جهازك ويقترن به تلقائيًا، دون نسخ رمز ودون تشغيل ملفات يدويًا. أول مرة فقط قد تحتاج مثبّتًا صغيرًا وتأكيد ويندوز/المتصفح مرة واحدة.</p></div>' +
           modemFields() +
           "<details><summary>الطريقة اليدوية الاحتياطية</summary>" +
           "<p>نزّل الوسيط وشغّل <b>start_netpro.bat</b> واترك نافذته مفتوحة، ثم أدخل رمز الاقتران الظاهر فيها.</p>" +
@@ -220,53 +220,131 @@
   // One-button auto start: mint a one-time nonce, hand it to the local
   // netpro:// protocol handler, discover the agent port, redeem the nonce.
   // The modem password is never in the protocol URL.
+  var autoStartRun = null;
   function autoStartAgent(statusEl) {
+    if (autoStartRun) return;
     var nonceBytes = new Uint8Array(18);
-    (window.crypto || {}).getRandomValues ? crypto.getRandomValues(nonceBytes)
-      : nonceBytes.forEach(function (_, i) { nonceBytes[i] = Math.floor(Math.random() * 256); });
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(nonceBytes);
+    else for (var i = 0; i < nonceBytes.length; i++) nonceBytes[i] = Math.floor(Math.random() * 256);
     var nonce = Array.prototype.map.call(nonceBytes, function (b) {
       return ("0" + b.toString(16)).slice(-2);
     }).join("");
-    function say(m) { if (statusEl) statusEl.innerHTML = '<span class="spinner"></span> ' + esc(m); }
-    say("جارٍ تشغيل الوسيط على جهازك… إن طلب ويندوز أو المتصفح تأكيد فتح نت برو فوافق عليه.");
-    var frame = document.createElement("iframe");
-    frame.style.display = "none";
-    frame.src = "netpro://start?nonce=" + nonce;
-    document.body.appendChild(frame);
-    setTimeout(function () { frame.remove(); }, 3000);
-    var deadline = Date.now() + 15000, ports = [];
-    for (var p = 8765; p < 8785; p++) ports.push(p);
-    function tryPort(i) {
-      if (Date.now() > deadline) return Promise.reject(new Error("timeout"));
-      var base = "http://127.0.0.1:" + ports[i % ports.length];
-      return fetch(base + "/api/status").then(function (r) { return r.json(); })
-        .then(function (j) {
-          if (j.service !== "netpro-agent") throw new Error("not-agent");
-          return fetch(base + "/api/autopair", { method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ nonce: nonce }) })
-            .then(function (r) { return r.json(); })
-            .then(function (j2) {
-              if (!j2.ok) throw new Error(j2.error || "autopair");
-              return { base: base, token: j2.token };
-            });
-        })
-        .catch(function () {
-          return new Promise(function (res) { setTimeout(res, 350); })
-            .then(function () { return tryPort(i + 1); });
-        });
+    var TOTAL = 25, started = Date.now(), cancelled = false, foundAgent = false, hinted = false;
+    var btns = Array.prototype.slice.call(document.querySelectorAll("#autoStartBtn,#autoStartBtn2"));
+    btns.forEach(function (b) { b.disabled = true; b.innerHTML = '<span class="spinner light"></span> جارٍ تشغيل الوسيط…'; });
+    if (statusEl) {
+      statusEl.innerHTML =
+        '<div class="auto-status" role="status">' +
+        '<div class="auto-head"><span class="spinner"></span><strong id="autoPhase">جارٍ تشغيل الوسيط على جهازك…</strong>' +
+        '<span class="auto-count" id="autoCount"></span></div>' +
+        '<div class="auto-bar"><div id="autoBarFill"></div></div>' +
+        '<p id="autoHint">إن ظهر تأكيد من ويندوز أو المتصفح لفتح «نت برو» فوافق عليه؛ هذا التأكيد الأمني لا يمكن تجاوزه.</p>' +
+        '<div class="row" style="justify-content:center"><button class="btn ghost" id="autoCancel" type="button">إلغاء</button>' +
+        '<button class="btn hidden" id="autoRetry" type="button">إعادة المحاولة</button></div></div>';
+      statusEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      var cancelBtn = statusEl.querySelector("#autoCancel");
+      if (cancelBtn) cancelBtn.onclick = function () { cancelled = true; finish(false, "أُلغي تشغيل الوسيط. يمكنك إعادة المحاولة متى شئت."); };
+      var retryBtn = statusEl.querySelector("#autoRetry");
+      if (retryBtn) retryBtn.onclick = function () { autoStartAgent(statusEl); };
     }
-    tryPort(0).then(function (r) {
+    function phase(msg, hint) {
+      if (!statusEl) return;
+      var ph = statusEl.querySelector("#autoPhase"); if (ph) ph.textContent = msg;
+      if (hint) { var h = statusEl.querySelector("#autoHint"); if (h) h.textContent = hint; }
+    }
+    function finish(ok, msg) {
+      if (!autoStartRun) return;
+      autoStartRun = null;
+      clearInterval(tick);
+      window.removeEventListener("blur", onBlur);
+      btns.forEach(function (b) { b.disabled = false; b.innerHTML = "▶ تشغيل الوسيط تلقائيًا"; });
+      if (statusEl) {
+        var head = statusEl.querySelector(".auto-head");
+        if (head) head.innerHTML = "<strong>" + (ok ? "✅ " : "⚠️ ") + esc(msg) + "</strong>";
+        var bar = statusEl.querySelector("#autoBarFill"); if (bar) bar.style.width = "100%";
+        var c = statusEl.querySelector("#autoCancel"); if (c) c.classList.add("hidden");
+        var r = statusEl.querySelector("#autoRetry"); if (r && !ok) r.classList.remove("hidden");
+        if (!ok) { var hint = statusEl.querySelector("#autoHint");
+          if (hint) hint.textContent = "الخطوة التالية: إن لم تثبّت الوسيط بعد فنزّل المثبّت من لوحة التثبيت أسفل وشغّله مرة واحدة، ثم اضغط «إعادة المحاولة». وإن رفضت تأكيد المتصفح فأعد المحاولة ووافق عليه."; }
+      }
+    }
+    function onBlur() { phase("بانتظار تأكيد المتصفح أو ويندوز…", "وافق على فتح «نت برو» في نافذة التأكيد، ثم عد لهذه الصفحة؛ الاقتران سيكمل تلقائيًا."); }
+    window.addEventListener("blur", onBlur);
+    var tick = setInterval(function () {
+      var left = Math.max(0, TOTAL - Math.floor((Date.now() - started) / 1000));
+      if (statusEl) {
+        var c = statusEl.querySelector("#autoCount"); if (c) c.textContent = "متبقٍ " + left + " ثانية";
+        var bar = statusEl.querySelector("#autoBarFill");
+        if (bar) bar.style.width = Math.min(100, (Date.now() - started) / (TOTAL * 10)) + "%";
+      }
+      if (!foundAgent && !hinted && Date.now() - started > 7000) {
+        hinted = true;
+        phase("لم يظهر الوسيط بعد — جارٍ البحث عنه على المنافذ…",
+          "إن لم تثبّت الوسيط على هذا الجهاز بعد، فلوحة التثبيت أسفل فيها المثبّت المجاني؛ نزّله وشغّله مرة واحدة ثم عد واضغط إعادة المحاولة. ما زلنا نبحث في الخلفية.");
+        var panel = $("#installPanel");
+        if (panel) panel.classList.remove("hidden");
+      }
+    }, 250);
+    autoStartRun = { cancel: function () { cancelled = true; } };
+    // Top-level anchor navigation: Chrome silently swallows custom-protocol
+    // loads inside hidden iframes, but an anchor click shows the OS prompt.
+    var a = document.createElement("a");
+    a.href = "netpro://start?nonce=" + nonce;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { a.remove(); }, 1000);
+    setTimeout(function () {
+      if (autoStartRun && !foundAgent)
+        phase("جارٍ البحث عن الوسيط على المنافذ المحلية…",
+          "إن ظهر تأكيد فتح «نت برو» فوافق عليه. نبحث الآن عن الوسيط على جهازك ونقترن به تلقائيًا دون أي رمز تنسخه.");
+    }, 2500);
+    function fetchTimeout(url, opts) {
+      opts = opts || {};
+      try { opts.targetAddressSpace = "loopback"; } catch (e) {}
+      if (window.AbortController) {
+        var ctl = new AbortController(); opts.signal = ctl.signal;
+        setTimeout(function () { ctl.abort(); }, 700);
+      }
+      return fetch(url, opts);
+    }
+    var ports = [];
+    for (var p = 8765; p < 8785; p++) ports.push(p);
+    function round() {
+      if (cancelled || !autoStartRun) return Promise.reject(new Error("cancelled"));
+      if (Date.now() - started > TOTAL * 1000) return Promise.reject(new Error("timeout"));
+      var checks = ports.map(function (port) {
+        var base = "http://127.0.0.1:" + port;
+        return fetchTimeout(base + "/api/status").then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (j.service !== "netpro-agent") throw new Error("not-agent");
+            foundAgent = true;
+            phase("وُجد الوسيط — جارٍ الاقتران التلقائي…", "لحظات ويكتمل الربط دون نسخ أي رمز.");
+            return fetchTimeout(base + "/api/autopair", { method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ nonce: nonce }) })
+              .then(function (r) { return r.json(); })
+              .then(function (j2) {
+                if (!j2.ok) throw new Error(j2.error || "autopair");
+                return { base: base, token: j2.token };
+              });
+          });
+      });
+      return Promise.any(checks).catch(function () {
+        return new Promise(function (res) { setTimeout(res, 600); }).then(round);
+      });
+    }
+    round().then(function (r) {
       state.agent.base = r.base; state.agent.token = r.token; state.agent.paired = true;
-      if (statusEl) statusEl.textContent = "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه.";
+      finish(true, "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه.");
       if (!state.net) { state.demo = false; state.net = C.demoNetwork(); state.systemUser = ROLES[0]; }
       openDash();
       toast("يعمل الوسيط الآن واقترن تلقائيًا. أدخل بيانات مودمك مرة واحدة للاتصال به.");
-    }).catch(function () {
-      if (statusEl) statusEl.textContent = "لم يرد الوسيط بعد. إن كانت هذه أول مرة فثبّته بالخطوة الواحدة أسفل، ثم اضغط الزر مجددًا.";
+    }).catch(function (e) {
+      if (cancelled) return;
+      finish(false, "لم يرد الوسيط خلال " + TOTAL + " ثانية.");
       var panel = $("#installPanel");
       if (panel) { panel.classList.remove("hidden"); panel.scrollIntoView({ behavior: "smooth" }); }
-      else toast("لم يرد الوسيط. أول مرة: نزّل مثبّت نت برو من الصفحة الرئيسية وشغّله مرة واحدة، ثم اضغط الزر مجددًا.");
     });
   }
   var heroAuto = $("#autoStartBtn");
