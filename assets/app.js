@@ -243,6 +243,16 @@
   renderRequestedModels();
 
   // ---- subscription account (stage 1) ----
+  function subRequests() { return store.get("subscriptionRequests", []); }
+  function internalMail() { return store.get("internalMail", []); }
+  function addSubRequest(kind, plan) {
+    var list = subRequests();
+    var req = { id: "r" + Date.now(), at: new Date().toISOString(), kind: kind,
+      username: state.account.name, email: state.account.email, mobile: state.account.mobile,
+      marketingConsent: !!state.account.marketingConsent, planId: plan.id, planName: plan.name,
+      price: plan.price, status: "بانتظار اعتماد مالك المنصة" };
+    list.push(req); store.set("subscriptionRequests", list); return req;
+  }
   function ownerCardHtml() {
     return '<div class="card"><h3>لوحة مالك المنصة</h3>' +
       '<p>مالك المنصة: <strong dir="ltr">' + OWNER_EMAIL + '</strong> — مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات.</p>' +
@@ -273,6 +283,21 @@
       '<h4>المشتركون (محليًا حتى ربط Firebase)</h4><p>العدد: ' + subs.length + ' — الإيرادات: -- (لا قبض ولا بوابة دفع بعد؛ التفعيل باعتماد المالك بعد الاستلام)</p>' +
       (subs.length ? subs.map(function (s) { return '<p>' + esc(s.name) + ' — ' + esc(s.email) + ' — ' + esc(s.mobile) + ' — ' + esc(s.plan) + '</p>'; }).join("")
                    : '<p>لا مشتركين على هذا الجهاز بعد.</p>') +
+      '<h4>طلبات الاشتراك والترقية والتجديد</h4>' +
+      (subRequests().length ? subRequests().slice().reverse().map(function (r) {
+        return '<p><strong>' + esc(r.kind) + ' — ' + esc(r.planName) + '</strong> (' + r.price + ' ر.س/شهر)<br>' +
+          esc(r.username) + ' — ' + esc(r.email) + ' — ' + esc(r.mobile) +
+          ' — موافقة ترويج: ' + (r.marketingConsent ? 'نعم' : 'لا') + '<br>الحالة: ' + esc(r.status) + ' — ' + esc(r.at) +
+          (r.status.indexOf('بانتظار') === 0
+            ? '<br><button class="btn" data-approve="' + r.id + '">اعتماد الطلب</button> <button class="btn ghost" data-reject="' + r.id + '">رفض بملاحظة</button>' : '') + '</p>';
+      }).join("") : '<p>لا طلبات اشتراك بعد. لا بيع أو قبض قبل الحسم النظامي؛ الاعتماد هنا لا يعني قبضًا.</p>') +
+      '<h4>البريد الداخلي</h4>' +
+      (internalMail().length ? internalMail().slice().reverse().map(function (m) {
+        return '<p>' + esc(m.at) + ' — من ' + esc(m.from) + ' إلى ' + esc(m.to) + '<br><strong>' + esc(m.subject) + '</strong><br>' + esc(m.body) + '</p>';
+      }).join("") : '<p>لا رسائل داخلية بعد.</p>') +
+      '<label>رد مالك المنصة على المشترك</label><input id="ownerMailSubject" placeholder="موضوع الرد">' +
+      '<textarea id="ownerMailBody" rows="3" placeholder="اكتب الرد دون كلمات مرور"></textarea>' +
+      '<p><button class="btn" id="ownerMailSend">إرسال الرد بالبريد الداخلي</button></p>' +
       '<h4>طلبات إدراج الطرازات</h4>' + (agg.length ? agg.map(function (r) {
         return '<p><strong>' + esc(r.brand) + ' ' + esc(r.model) + '</strong> (' + esc(r.firmware) + ') — ' + r.count + ' طلب — ' + esc(r.status) + '</p>';
       }).join("") : '<p>لا طلبات إدراج بعد.</p>') +
@@ -287,14 +312,47 @@
       store.set("platformPlans", next); renderPlans();
       toast("حُفظت أسعار الباقات وظهرت في صفحة الباقات فورًا.");
     };
+    panel.querySelectorAll("[data-approve],[data-reject]").forEach(function (b) {
+      b.onclick = function () {
+        var approve = b.hasAttribute("data-approve");
+        var id = b.dataset.approve || b.dataset.reject;
+        var list = subRequests().map(function (r) {
+          if (r.id === id) r.status = approve ? "معتمد من مالك المنصة — التفعيل بعد الاستلام والحسم النظامي" : "مرفوض من مالك المنصة — تواصل بالبريد الداخلي";
+          return r;
+        });
+        store.set("subscriptionRequests", list);
+        if (approve && state.account) {
+          var req = list.filter(function (r) { return r.id === id; })[0];
+          if (req && req.email === state.account.email) { state.account.plan = req.planName; store.set("account", state.account); }
+        }
+        renderOwnerPanel(panel);
+        toast(approve ? "اعتُمد الطلب. لا قبض ولا تفعيل مدفوع قبل الاستلام والحسم النظامي." : "رُفض الطلب وسُجلت حالته للمشترك.");
+      };
+    });
+    panel.querySelector("#ownerMailSend").onclick = function () {
+      var subject = panel.querySelector("#ownerMailSubject").value.trim();
+      var body = panel.querySelector("#ownerMailBody").value.trim();
+      if (!subject || body.length < 3) return toast("اكتب موضوعًا ونص رد قصيرًا.");
+      var mail = internalMail();
+      mail.push({ at: new Date().toISOString(), from: OWNER_EMAIL,
+        to: state.account ? state.account.email : "المشترك", subject: subject, body: body });
+      store.set("internalMail", mail); renderOwnerPanel(panel);
+      toast("أُرسل الرد بالبريد الداخلي داخل البوابة.");
+    };
   }
   function renderAccount() {
     var box = $("#accountBox");
     if (!state.account) {
       box.innerHTML = '<div class="card"><h3>إنشاء حساب اشتراك مالك الشبكة</h3>' +
-        '<label>الاسم</label><input id="accName" autocomplete="off">' +
-        '<label>رقم الجوال</label><input id="accMobile" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="off">' +
-        '<label>البريد الإلكتروني</label><input id="accEmail" type="email" autocomplete="off">' +
+        '<label>اسم المستخدم *</label><input id="accName" autocomplete="off">' +
+        '<label>رقم الجوال *</label><input id="accMobile" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="off">' +
+        '<label>البريد الإلكتروني *</label><input id="accEmail" type="email" autocomplete="off">' +
+        '<label>الباقة المطلوبة بعد التجربة</label><select id="accPlan">' +
+        platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
+          return '<option value="' + pl.id + '">' + esc(pl.name) + ' — ' + pl.price + ' ر.س/شهر</option>';
+        }).join("") + '</select>' +
+        '<p><label><input type="checkbox" id="accMarketing" style="width:auto"> أوافق على رسائل الترويج والعروض بالبريد أو واتساب (اختياري، ويمكن إلغاؤه)</label></p>' +
+        '<p>تجربة مجانية 14 يومًا كاملة أولًا. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
         '<p><button class="btn" id="accCreate">إنشاء الحساب وبدء التجربة المجانية</button></p>' +
         '</div>' + ownerCardHtml();
@@ -302,16 +360,19 @@
       bindOwnerCard(box);
       $("#accCreate").onclick = function () {
         var mobile = C.normalizeSaudiMobile($("#accMobile").value);
-        if (!$("#accName").value.trim()) return toast("أدخل الاسم من فضلك.");
+        if (!$("#accName").value.trim()) return toast("اسم المستخدم إلزامي؛ أدخله من فضلك.");
         if (!mobile) return toast("رقم الجوال غير صحيح؛ أدخل رقمًا سعوديًا يبدأ بـ05.");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("#accEmail").value)) return toast("البريد الإلكتروني غير صحيح.");
         if ($("#accEmail").value.trim().toLowerCase() === OWNER_EMAIL)
           return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. استخدم لوحة مالك المنصة أسفل.");
         if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
+        var chosen = platformPlans().filter(function (pl) { return pl.id === $("#accPlan").value; })[0] || platformPlans()[1];
         state.account = { name: $("#accName").value.trim(), mobile: mobile, email: $("#accEmail").value.trim(),
-          passHash: hash($("#accPass").value), trialStart: Date.now(), plan: "تجربة مجانية" };
+          marketingConsent: $("#accMarketing").checked,
+          passHash: hash($("#accPass").value), trialStart: Date.now(), plan: "تجربة مجانية 14 يومًا" };
         store.set("account", state.account);
-        toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا.");
+        addSubRequest("طلب اشتراك", chosen);
+        toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا، وطلب باقة " + chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
         renderAccount();
       };
       return;
@@ -322,8 +383,45 @@
       (t.active ? "متبقي من التجربة " + t.daysLeft + " يوم" : "انتهت التجربة؛ رقِّ باقتك أو تابع بالخدمات المجانية وبياناتك محفوظة") + "</p>" +
       '<div class="row"><button class="btn" id="goSystem">دخول نظام الشبكة</button>' +
       '<button class="btn ghost" id="accLogout">خروج الاشتراك</button></div>' +
-      "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p></div>";
+      "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p>" +
+      "<p>اسم المستخدم: " + esc(state.account.name) + " — الجوال: " + esc(state.account.mobile) +
+      " — البريد: " + esc(state.account.email) + " — موافقة الترويج: " + (state.account.marketingConsent ? "نعم" : "لا") + "</p></div>" +
+      '<div class="card"><h3>الترقية والتجديد</h3><p>الطلبات المدفوعة بانتظار اعتماد مالك المنصة؛ لا بيع أو قبض قبل الحسم النظامي، والتفعيل بعد الاستلام واعتماده.</p>' +
+      platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
+        return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر ' +
+          '<button class="btn ghost" data-upgrade="' + pl.id + '">طلب ترقية إلى ' + esc(pl.name) + '</button> ' +
+          '<button class="btn ghost" data-renew="' + pl.id + '">طلب تجديد ' + esc(pl.name) + '</button></p>';
+      }).join("") +
+      (subRequests().filter(function (r) { return r.email === state.account.email; }).length
+        ? '<h4>طلباتي</h4>' + subRequests().filter(function (r) { return r.email === state.account.email; }).slice().reverse().map(function (r) {
+            return '<p>' + esc(r.kind) + ' — ' + esc(r.planName) + ' — ' + esc(r.status) + ' — ' + esc(r.at) + '</p>';
+          }).join("") : '<p>لا طلبات ترقية أو تجديد بعد.</p>') + '</div>' +
+      '<div class="card"><h3>الدعم والبريد الداخلي</h3>' +
+      '<label>موضوع الرسالة لمالك المنصة</label><input id="mailSubject" placeholder="مثال: سؤال عن الترقية">' +
+      '<label>رسالتك</label><textarea id="mailBody" rows="4" placeholder="اشرح طلبك دون كلمات مرور"></textarea>' +
+      '<p><button class="btn" id="mailSend">إرسال لمالك المنصة بالبريد الداخلي</button></p>' +
+      (internalMail().length ? '<h4>صندوق البريد الداخلي</h4>' + internalMail().slice().reverse().map(function (m) {
+        return '<p>' + esc(m.at) + ' — من ' + esc(m.from) + '<br><strong>' + esc(m.subject) + '</strong><br>' + esc(m.body) + '</p>';
+      }).join("") : '<p>لا رسائل داخلية بعد.</p>') + '</div>';
     $("#goSystem").onclick = function () { show("system"); };
+    box.querySelectorAll("[data-upgrade],[data-renew]").forEach(function (b) {
+      b.onclick = function () {
+        var plan = platformPlans().filter(function (pl) { return pl.id === (b.dataset.upgrade || b.dataset.renew); })[0];
+        var kind = b.hasAttribute("data-upgrade") ? "طلب ترقية" : "طلب تجديد";
+        confirmAction(kind + " إلى " + plan.name,
+          "سيُرسل الطلب لمالك المنصة بانتظار اعتماده. لا بيع أو قبض الآن، والتفعيل بعد الاستلام والحسم النظامي.",
+          function () { addSubRequest(kind, plan); renderAccount();
+            toast("أُرسل " + kind + " إلى " + plan.name + " وهو بانتظار اعتماد مالك المنصة."); });
+      };
+    });
+    $("#mailSend").onclick = function () {
+      var subject = $("#mailSubject").value.trim(), body = $("#mailBody").value.trim();
+      if (!subject || body.length < 3) return toast("اكتب موضوعًا ورسالة قصيرة لمالك المنصة.");
+      var mail = internalMail();
+      mail.push({ at: new Date().toISOString(), from: state.account.email, to: OWNER_EMAIL, subject: subject, body: body });
+      store.set("internalMail", mail); renderAccount();
+      toast("أُرسلت رسالتك لمالك المنصة بالبريد الداخلي.");
+    };
     box.innerHTML += ownerCardHtml(); bindOwnerCard(box);
     $("#accLogout").onclick = function () {
       confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة.", function () {
