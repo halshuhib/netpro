@@ -24,7 +24,19 @@
     return "http://127.0.0.1:" + (q || 8765);
   }
   var diagState = { permission: "unknown", agent: null, scannedAt: null };
-  function toast(msg) { $("#toastText").textContent = msg; $("#toastModal").classList.add("open"); }
+  var toastTimer = null;
+  function isErrorMsg(msg) { return /تعذر|فشل|غير صحيح|أدخل|يلزم|انتهت|مرفوض|قيد الإثبات|لن ندّعي|لا مشترك|لا توجد|غير موثّق|انتظر|بلغت حد|كلمة المرور 8|يجب أن|اختر|اكتب|حجب/.test(String(msg || "")); }
+  function toast(msg) {
+    var modal = $("#toastModal"), ok = $("#toastOk");
+    $("#toastText").textContent = msg;
+    modal.classList.add("open");
+    clearTimeout(toastTimer);
+    if (isErrorMsg(msg)) { ok.textContent = "إغلاق"; }
+    else {
+      ok.textContent = "حسنًا، فهمت";
+      toastTimer = setTimeout(function () { modal.classList.remove("open"); }, 4000);
+    }
+  }
   function esc(s) { return String(s == null ? "--" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   var confirmCb = null;
   function confirmAction(title, text, cb) {
@@ -39,13 +51,24 @@
   // opened, a waiting-for-confirmation state, a navigation/tab/toggle
   // success, a download instruction, or an honest "no result appeared"
   // failure with the next step. Nothing succeeds silently or falsely.
-  var actionSeq = 0;
+  var actionSeq = 0, actionHideTimer = null;
+  function hideActionStatus() {
+    var box = $("#actionStatus"); if (!box) return;
+    clearTimeout(actionHideTimer); box.className = "action-status hidden"; box.innerHTML = "";
+  }
   function setActionStatus(kind, msg) {
     var box = $("#actionStatus"); if (!box) return;
+    clearTimeout(actionHideTimer);
     box.className = "action-status " + kind;
-    box.innerHTML = (kind === "working" ? '<span class="spinner"></span> ' :
-      kind === "ok" ? "✅ " : kind === "fail" ? "⚠️ " : "⏳ ") + esc(msg);
+    box.innerHTML = '<span class="action-msg">' + (kind === "working" ? '<span class="spinner"></span> ' :
+      kind === "ok" ? "✅ " : kind === "fail" ? "⚠️ " : "⏳ ") + esc(msg) + "</span>" +
+      (kind === "fail" || kind === "wait"
+        ? '<button class="action-close" id="actionClose" type="button" aria-label="إغلاق الرسالة">إغلاق ✕</button>' : "");
+    if (kind === "ok") actionHideTimer = setTimeout(hideActionStatus, 4500);
   }
+  document.addEventListener("click", function (ev) {
+    if (ev.target && ev.target.id === "actionClose") { actionSeq++; hideActionStatus(); }
+  });
   function btnLabel(el) {
     return (el.getAttribute("aria-label") || el.textContent || "زر").replace(/\s+/g, " ").trim().slice(0, 70) || "زر";
   }
@@ -58,11 +81,11 @@
   }
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest ? ev.target.closest("button, a.btn") : null;
-    if (!el || el.disabled) return;
+    if (!el || el.disabled || el.id === "actionClose") return;
     var label = btnLabel(el), seq = ++actionSeq;
     var isDownload = el.tagName === "A" && el.hasAttribute("download");
     var navTarget = el.dataset ? (el.dataset.view || el.dataset.go || null) : null;
-    var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye");
+    var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye") || el.id === "podcastBtn";
     setActionStatus("working", "جارٍ تنفيذ «" + label + "»…");
     el.setAttribute("aria-busy", "true");
     var before = { view: visibleView(),
@@ -89,12 +112,15 @@
       if (seq !== actionSeq) { clearInterval(timer); return; }
       var toastOpen = $("#toastModal").classList.contains("open");
       var toastText = $("#toastText").textContent;
-      if (el.id === "toastOk" && before.toast && !toastOpen)
-        return finish("ok", "أُغلقت رسالة النتيجة. تابع من القسم الظاهر.");
+      if (el.id === "toastOk" && before.toast && !toastOpen) {
+        clearInterval(timer);
+        if (el.isConnected) { el.removeAttribute("aria-busy"); el.disabled = false; }
+        hideActionStatus(); return;
+      }
       if ((el.id === "confirmNo" || el.id === "confirmYes") && before.confirm && !$("#confirmModal").classList.contains("open"))
         return finish("ok", el.id === "confirmNo" ? "أُلغي الإجراء ولم يُنفذ شيء." : "تم تأكيد الإجراء؛ تابع النتيجة الظاهرة.");
       if (toastOpen && toastText && toastText !== before.toast)
-        return finish(/تعذر|فشل|غير صحيح|أدخل|يلزم|لا |لم |انتهت|مرفوض|قيد الإثبات|لن ندّعي/.test(toastText) ? "fail" : "ok", toastText);
+        return finish(isErrorMsg(toastText) ? "fail" : "ok", toastText);
       if ($("#confirmModal").classList.contains("open") && !before.confirm)
         return finish("wait", "«" + label + "» بانتظار تأكيدك في النافذة الظاهرة؛ اختر «نعم، نفّذ» أو «إلغاء».");
       if (isDownload)
@@ -117,8 +143,9 @@
     }, 200);
   }, true);
   $("#toastOk").onclick = function () {
+    clearTimeout(toastTimer);
     $("#toastModal").classList.remove("open");
-    setActionStatus("ok", "أُغلقت رسالة النتيجة. تابع من القسم الظاهر.");
+    hideActionStatus();
   };
 
 
@@ -132,7 +159,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=331#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=332#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -429,44 +456,71 @@
   }
   var PODCAST_LATEST_URL = "https://halshuhib.github.io/netguard-pro/podcast/latest.json";
   var podcastEpisode = null;
+  function fmtClock(sec) {
+    if (!isFinite(sec) || sec < 0) return "--:--";
+    sec = Math.floor(sec);
+    return Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2);
+  }
+  function podcastUi() {
+    var audio = $("#podcastAudio"), btn = $("#podcastBtn");
+    if (!audio || !btn) return;
+    var playing = !audio.paused && !audio.ended;
+    btn.textContent = playing ? "⏸" : "▶";
+    btn.setAttribute("aria-pressed", playing ? "true" : "false");
+    btn.setAttribute("aria-label", (playing ? "إيقاف" : "تشغيل") + " أحدث حلقة تك الخليج");
+    var prog = $("#podcastProgress"), time = $("#podcastTime");
+    if (prog && isFinite(audio.duration) && audio.duration > 0) {
+      prog.disabled = false;
+      if (document.activeElement !== prog) prog.value = Math.round(audio.currentTime / audio.duration * 1000);
+    }
+    if (time) time.textContent = fmtClock(audio.currentTime) + " / " + fmtClock(audio.duration);
+  }
   function loadPodcastLatest() {
-    var btn = $("#podcastBtn"); if (!btn) return Promise.resolve(null);
+    var title = $("#podcastTitle"); if (!title) return Promise.resolve(null);
     return fetch(PODCAST_LATEST_URL + "?t=" + Date.now(), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (ep) {
+        var changed = !podcastEpisode || podcastEpisode.audioUrl !== ep.audioUrl;
         podcastEpisode = ep;
-        btn.textContent = "🎙️ تك الخليج — أحدث حلقة: " + (ep.title || "حلقة اليوم") +
-          (ep.date ? " (" + ep.date + ")" : "");
-        btn.title = "تشغيل أحدث حلقة داخليًا دون مغادرة الصفحة";
+        title.textContent = "أحدث حلقة: " + (ep.title || "حلقة اليوم") + (ep.date ? " (" + ep.date + ")" : "");
+        title.title = title.textContent;
+        var audio = $("#podcastAudio");
+        if (audio && changed && ep.audioUrl && audio.paused) { audio.src = ep.audioUrl; audio.load(); }
+        podcastUi();
         return ep;
       }).catch(function () {
-        btn.textContent = "🎙️ تك الخليج — أحدث حلقة (تعذر جلبها الآن، اضغط للمحاولة)";
+        if (!podcastEpisode) { title.textContent = "أحدث حلقة — تعذر جلبها الآن"; title.title = title.textContent; }
         return null;
       });
   }
   function bindPodcast() {
-    var btn = $("#podcastBtn"); if (!btn) return;
+    var btn = $("#podcastBtn"), audio = $("#podcastAudio"), prog = $("#podcastProgress");
+    if (!btn || !audio) return;
     loadPodcastLatest();
     setInterval(loadPodcastLatest, 15 * 60 * 1000);
+    ["play", "pause", "ended", "loadedmetadata", "durationchange"].forEach(function (ev) {
+      audio.addEventListener(ev, podcastUi);
+    });
+    audio.addEventListener("timeupdate", podcastUi);
+    if (prog) prog.addEventListener("input", function () {
+      if (isFinite(audio.duration) && audio.duration > 0)
+        audio.currentTime = Number(prog.value) / 1000 * audio.duration;
+      podcastUi();
+    });
     btn.onclick = function () {
-      var box = $("#podcastPlayer");
+      if (!audio.paused && !audio.ended) { audio.pause(); podcastUi(); return; }
       var play = function (ep) {
         if (!ep || !ep.audioUrl) return toast("تعذر جلب أحدث حلقة تك الخليج الآن؛ تحقق من الإنترنت ثم أعد المحاولة.");
-        box.classList.remove("hidden");
-        box.innerHTML = '<strong>🎙️ ' + esc(ep.title || "تك الخليج — أحدث حلقة") + '</strong>' +
-          (ep.date ? ' <span class="badge">' + esc(ep.date) + '</span>' : '') +
-          (ep.duration ? ' <span class="badge">' + esc(ep.duration) + '</span>' : '') +
-          '<audio id="podcastAudio" controls autoplay preload="metadata" style="width:100%;margin-top:8px" src="' +
-          esc(ep.audioUrl) + '"></audio><p>تُشغّل الحلقة داخليًا هنا دون فتح صفحة جديدة، ويتحدث الزر تلقائيًا عند صدور حلقة أحدث.</p>';
-        var audio = box.querySelector("#podcastAudio");
-        if (audio) audio.play().catch(function () {
-          toast("جهزت أحدث حلقة تك الخليج؛ اضغط زر التشغيل في المشغّل الظاهر.");
+        if (audio.getAttribute("src") !== ep.audioUrl) { audio.src = ep.audioUrl; }
+        audio.play().then(podcastUi).catch(function () {
+          podcastUi();
+          toast("تعذر تشغيل الحلقة الآن؛ اضغط زر التشغيل مرة أخرى.");
         });
-        toast("تُشغّل الآن أحدث حلقة: " + (ep.title || "تك الخليج") + ".");
       };
       if (podcastEpisode) play(podcastEpisode);
       else loadPodcastLatest().then(play);
     };
+    podcastUi();
   }
   startClock(); bindPodcast();
 

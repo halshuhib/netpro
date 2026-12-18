@@ -106,6 +106,32 @@ nav.main button.owner-nav{background:var(--accent);color:#fff;font-weight:800;bo
 nav.main button.owner-nav.active{outline:3px solid var(--brand);outline-offset:2px}
 details.card summary{cursor:pointer;font-size:18px}
 
+/* v3.3.2: compact fixed podcast bar + tidy clock + auto-dismiss status */
+.podcast-bar{background:var(--brand2);color:#fff;height:46px;overflow:hidden}
+.podcast-inner{height:46px;display:flex;align-items:center;gap:10px;padding-top:0;padding-bottom:0}
+.podcast-toggle{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:transparent;color:#fff;font-size:14px;line-height:1;cursor:pointer;padding:0}
+.podcast-toggle:hover{background:rgba(255,255,255,.16)}
+.podcast-label{flex:0 0 auto;font-weight:800;font-size:15px;white-space:nowrap}
+.podcast-title{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.podcast-progress{flex:0 1 220px;min-width:70px;width:auto;height:5px;padding:0;accent-color:var(--accent);cursor:pointer}
+.podcast-progress:disabled{opacity:.45;cursor:default}
+.podcast-time{flex:0 0 auto;font-size:13px;white-space:nowrap;opacity:.92}
+.clockbar{justify-content:center;padding:4px 16px 7px;font-size:14.5px;color:var(--muted);text-align:center}
+.topbar{padding:9px 0 4px}
+.action-status{display:flex;align-items:center;gap:10px;top:118px}
+.action-status .action-msg{flex:1}
+.action-close{flex:0 0 auto;font:inherit;font-size:15px;font-weight:800;padding:4px 14px;border-radius:99px;border:2px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+@media(max-width:640px){
+  .podcast-bar,.podcast-inner{height:44px}
+  .podcast-inner{gap:7px;padding-inline:10px}
+  .podcast-label{display:none}
+  .podcast-title{font-size:14px}
+  .podcast-progress{flex-basis:86px;min-width:54px}
+  .podcast-time{font-size:12px}
+  .clockbar{font-size:13.5px}
+  .action-status{top:104px}
+}
+
 /* v3.1.1: footer always at page bottom; portal sections never blank */
 main.wrap{flex:1 0 auto;width:100%}
 footer{margin-top:auto;flex-shrink:0}
@@ -116,7 +142,7 @@ main>div[id^="view-"]{scroll-margin-top:150px}
 .locked-card{border:2px dashed var(--warn,#d97706);background:linear-gradient(180deg,#fffaf0,#fff)}
 .locked-card h3{color:#92400e}
 
-.clockbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 16px;font-weight:700}
+.clockbar{display:flex;align-items:center;font-weight:700}
 #authUserChip{white-space:nowrap}
 
 .speed-chart{width:100%;height:auto;background:var(--surface,#fff);border-radius:12px}
