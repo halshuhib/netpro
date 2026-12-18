@@ -1023,6 +1023,37 @@
       billing: billing || "monthly", price: price, couponCode: discount ? coupon.id : null,
       discountPercent: discount, finalPrice: finalPrice, status: "pending" });
   }
+  function businessSectionHtml(mod, records, subs) {
+    var mine = records.filter(function (r) { return r.module === mod.id; });
+    var active = mine.filter(function (r) { return !r.archived; });
+    var total = active.reduce(function (a, r) { return a + (+r.amount || 0); }, 0);
+    var policyHint = mod.id === "governance"
+      ? '<p>السياسات الـ17 المطلوبة: ' + C.POLICY_TITLES.map(function (t) {
+          var found = active.some(function (r) { return r.title === t; });
+          return '<span class="badge' + (found ? '' : ' off') + '">' + esc(t) + (found ? ' ✅' : ' — لم تُنشأ') + '</span>';
+        }).join(' ') + '</p><p>لكل سياسة إصدار وتاريخ سريان ومراجعة وحالة اعتماد/نشر في الحقول أدناه؛ لا تُستبدل موافقة قديمة دون سجل، والأرشفة تحفظ النسخ السابقة.</p>' : '';
+    return '<section class="business-module" id="biz-' + mod.id + '"><h4>' + mod.icon + ' ' + esc(mod.label) + '</h4>' +
+      '<p>سجلات نشطة: <strong>' + active.length + '</strong> — مجموع المبالغ المسجلة: <strong>' + (active.length ? total + ' ر.س' : '--') + '</strong> — الصلاحية: <span dir="ltr">' + mod.permission + '</span>. الأرشفة والاستعادة بدل الحذف، وكل إجراء يُدقق.</p>' + policyHint +
+      '<div class="card biz-form"><h3>سجل جديد — ' + esc(mod.label) + '</h3><div class="row">' +
+      '<div><label>النوع</label><select data-biz-kind="' + mod.id + '">' + mod.kinds.map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>العنوان *</label><input data-biz-title="' + mod.id + '" placeholder="عنوان واضح"></div>' +
+      '<div><label>الحالة</label><select data-biz-status="' + mod.id + '"><option>مفتوحة</option><option>قيد المعالجة</option><option>معتمدة</option><option>منشورة</option><option>مكتملة</option><option>متأخرة</option><option>موقوفة</option></select></div></div>' +
+      '<div class="row"><div><label>المبلغ ر.س (إن وجد)</label><input data-biz-amount="' + mod.id + '" type="number" min="0"></div>' +
+      '<div><label>التاريخ / الاستحقاق / المراجعة</label><input data-biz-date="' + mod.id + '" type="date"></div>' +
+      '<div><label>المسؤول / الطرف</label><input data-biz-assignee="' + mod.id + '"></div></div>' +
+      '<div class="row"><div><label>مشترك مرتبط (اختياري)</label><select data-biz-subscriber="' + mod.id + '"><option value="">— لا ربط —</option>' +
+      subs.filter(function (x) { return !x.archived; }).map(function (x) { return '<option value="' + esc(x.email) + '">' + esc(x.name || x.email) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>الإصدار / المرجع</label><input data-biz-ref="' + mod.id + '" placeholder="v1 أو رقم عقد/فاتورة"></div></div>' +
+      '<label>التفاصيل والملاحظات</label><textarea data-biz-notes="' + mod.id + '" rows="2"></textarea>' +
+      '<p><button type="button" class="btn" data-biz-add="' + mod.id + '">حفظ السجل في ' + esc(mod.label) + '</button></p></div>' +
+      (mine.length ? mine.slice().reverse().map(function (r) {
+        return '<div class="card biz-record"><strong>' + esc(r.title) + '</strong> <span class="badge' + (r.archived ? ' off' : '') + '">' + esc(r.kind) + ' — ' + esc(r.status || '--') + (r.archived ? ' — مؤرشف' : '') + '</span>' +
+          '<br>' + (r.amount ? 'المبلغ: ' + (+r.amount) + ' ر.س — ' : '') + (r.date ? 'التاريخ: ' + esc(r.date) + ' — ' : '') +
+          (r.assignee ? 'المسؤول/الطرف: ' + esc(r.assignee) + ' — ' : '') + (r.subscriber ? 'المشترك: ' + esc(r.subscriber) + ' — ' : '') +
+          (r.ref ? 'المرجع/الإصدار: ' + esc(r.ref) : '') + (r.notes ? '<br>' + esc(r.notes) : '') +
+          '<br><button type="button" class="btn ghost" data-biz-archive="' + r.id + '">' + (r.archived ? 'استعادة السجل' : 'أرشفة السجل') + '</button></div>';
+      }).join('') : '<p>لا سجلات بعد في ' + esc(mod.label) + '؛ أنشئ أول سجل من النموذج أعلاه.</p>') + '</section>';
+  }
   function renderOwnerPanel(panel) {
     if (!panel) return;
     Promise.all([Cloud.listSubscribers(), Cloud.allRequests(), Cloud.listModelRequests(),
@@ -1032,14 +1063,15 @@
                  Cloud.listCollection("staffUsers").catch(function(){return [];}),
                  Cloud.listCollection("staffRoles").catch(function(){return [];}),
                  Cloud.listCollection("auditLogs").catch(function(){return [];}),
-                 Cloud.listCollection("loginLogs").catch(function(){return [];})])
+                 Cloud.listCollection("loginLogs").catch(function(){return [];}),
+                 Cloud.listCollection("businessRecords").catch(function(){return [];})])
     .then(function (res) {
       var subs = res[0].filter(function (x) { return x.email !== OWNER_EMAIL; });
       var reqs = res[1], models = C.aggregateSupportRequests(res[2].map(function (r) {
         return Object.assign({}, r, { at: fmtDate(r.createdAt) }); }));
       var tickets = res[3], mail = res[4], coupons = res[5], plans = allPlatformPlans(), referrals = res[7] || [], ledger = res[8] || [];
-      var staffUsers=res[9]||[], staffRoles=res[10]||[], auditLogs=res[11]||[], loginLogs=res[12]||[];
-      var stats=C.saasStats(subs,reqs,ledger), tc=trialConfig(), pset=platformSettings();
+      var staffUsers=res[9]||[], staffRoles=res[10]||[], auditLogs=res[11]||[], loginLogs=res[12]||[], businessRecords=res[13]||[];
+      var stats=C.executiveStats(subs,reqs,ledger,businessRecords,tickets), tc=trialConfig(), pset=platformSettings();
       var roles=C.DEFAULT_ROLES.map(function(r){var saved=staffRoles.filter(function(x){return x.id===r.id;})[0];return saved?Object.assign({},r,saved,{locked:r.locked}):r;})
         .concat(staffRoles.filter(function(x){return !C.DEFAULT_ROLES.some(function(r){return r.id===x.id;});}));
       var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
@@ -1062,6 +1094,7 @@
         '<button type="button" data-owner-jump="ownerNotifications">🔔 الإشعارات</button>' +
         '<button type="button" data-owner-jump="ownerReports">📊 التقارير</button>' +
         '<button type="button" data-owner-jump="ownerSettings">⚙️ إعدادات النظام</button>' +
+        C.BUSINESS_MODULES.map(function(m){return '<button type="button" data-owner-jump="biz-'+m.id+'">'+m.icon+' '+esc(m.label)+'</button>';}).join("")+
         '<button type="button" data-owner-jump="ownerAudit">🧾 سجل العمليات</button></aside>' +
         '<div class="portal-content">' +
         '<div class="notice"><strong>Firebase مربوط ✅</strong> مشروع netpro-a4814 (Spark مجاني). ' +
@@ -1071,9 +1104,10 @@
         '<div class="card stat-card"><h3>إجمالي المشتركين</h3><div class="price">'+stats.total+'</div><p>لا تشملك كمالك بوابة، والمؤرشفون مستبعدون.</p></div>' +
         '<div class="card stat-card"><h3>اشتراكات نشطة</h3><div class="price">'+stats.active+'</div><p>تجريبية: '+stats.trial+' — منتهية: '+stats.expired+'</p></div>' +
         '<div class="card stat-card"><h3>إيرادات مثبتة</h3><div class="price">'+stats.netRevenue+' ر.س</div><p>بعد الاستردادات الموثقة '+stats.refunds+' ر.س.</p></div>' +
-        '<div class="card stat-card"><h3>MRR تقريبي</h3><div class="price">--</div><p>لا يُحسب إلا من اشتراكات مدفوعة مثبتة؛ لا قيم وهمية.</p></div>' +
+        '<div class="card stat-card"><h3>MRR / ARR</h3><div class="price">'+(stats.mrr==null?'--':Math.round(stats.mrr)+' / '+Math.round(stats.arr)+' ر.س')+'</div><p>من اشتراكات مدفوعة مثبتة فقط؛ لا قيم وهمية.</p></div>' +
         '<div class="card stat-card"><h3>طلبات بانتظارك</h3><div class="price">'+stats.pendingRequests+'</div><p>الاعتماد لا يفعّل؛ التفعيل بعد تأكيد الدفع.</p></div>' +
         '<div class="card stat-card"><h3>الأكثر مبيعًا</h3><div class="price">'+esc(stats.bestPlan||"--")+'</div><p>إلغاء: '+stats.cancelled+' — معدل الإلغاء: '+(stats.cancellationRate==null?"--":stats.cancellationRate+"٪")+'</p></div></div>' +
+        '<div class="grid saas-stats">'+[['إيرادات اليوم',stats.revenueDay+' ر.س'],['إيرادات 30 يومًا',stats.revenueMonth+' ر.س'],['إيرادات السنة',stats.revenueYear+' ر.س'],['المصروفات',stats.expenses+' ر.س'],['صافي الربح التقديري',stats.netProfit+' ر.س'],['مشتركون جدد 30 يومًا',stats.newSubscribers],['ARPU',stats.arpu==null?'--':stats.arpu+' ر.س'],['Churn',stats.churnRate==null?'--':stats.churnRate+'٪'],['تذاكر مفتوحة',stats.openTickets],['مهام مفتوحة',stats.tasksOpen],['سياسات منشأة',stats.policies+' / 17'],['سجلات الإدارة المركزية',stats.businessRecords]].map(function(x){return '<div class="card stat-card"><h3>'+x[0]+'</h3><div class="price">'+x[1]+'</div></div>';}).join("")+'</div>'+
         '<div class="card"><h3>نمو الاشتراكات</h3><p>الرسم من طلبات حقيقية فقط؛ إن لم توجد بيانات يظهر --.</p><div class="saas-bars">' +
         (reqs.length?reqs.slice(-8).map(function(r){return '<span title="'+esc(r.planName)+'"></span>';}).join(""):'<strong>--</strong>')+'</div></div>' +
         '<h4 id="ownerPlans">إدارة الباقات التجارية — مرنة وغير محدودة دون تعديل كود</h4>' +
@@ -1230,10 +1264,11 @@
         '<div><label>الدور</label><select id="staffRole">'+roles.filter(function(r){return r.id!=="super_admin"&&r.id!=="subscriber";}).map(function(r){return '<option value="'+r.id+'">'+esc(r.label)+'</option>';}).join("")+'</select></div></div>' +
         '<p><button class="btn ghost" id="staffAdd">تعيين دور موظف</button></p>' +
         '<h4 id="ownerNotifications">الإشعارات</h4><p>إشعارات النظام والبريد الداخلي تعمل الآن. SMS وبوابات الدفع قابلة للتكامل لاحقًا دون ادعاء ربط أو تكلفة الآن.</p>' +
-        '<h4 id="ownerReports">التقارير</h4><p>الإيرادات الصافية '+stats.netRevenue+' ر.س — النمو والاستخدام من بيانات حقيقية أو -- — الاشتراكات النشطة '+stats.active+' — التجريبية '+stats.trial+' — الأكثر مبيعًا '+esc(stats.bestPlan||"--")+'.</p>' +
+        '<h4 id="ownerReports">مركز التقارير التنفيذية</h4><p>مالي ومشتركون واشتراكات وباقات وتحويل تجربة وإلغاء وتجديد وموظفون ومبيعات ودعم وتشغيل وموردون وجودة — من بيانات حقيقية أو --. الإيرادات الصافية '+stats.netRevenue+' ر.س، المصروفات '+stats.expenses+'، الربح '+stats.netProfit+'، الأكثر مبيعًا '+esc(stats.bestPlan||"--")+'.</p><p><button type="button" class="btn" id="businessCsvBtn">تصدير سجلات الإدارة Excel/CSV</button> <button type="button" class="btn ghost" id="businessPrintBtn">طباعة / PDF التقرير</button></p>' +
         '<h4 id="ownerSettings">إعدادات النظام</h4><p>الهوية: نت برو NetPro — الدفع الحالي تحويل باعتمادك بعد الاستلام، وبوابات الدفع قابلة للتكامل لاحقًا. الأمان: عزل Multi-Tenant وقواعد Firestore وتدقيق؛ MFA غير مدّعاة إن لم تتوفر فعليًا في Firebase. النسخ الاحتياطي من إعدادات المشترك وتصدير التقارير.</p>' +
         '<div class="row"><div><label>اسم المنصة</label><input id="platformName" value="'+esc(pset.name||"نت برو NetPro")+'"></div></div>' +
         '<p><button class="btn ghost" id="platformSettingsSave">حفظ إعدادات النظام</button></p>' +
+        C.BUSINESS_MODULES.map(function(m){return businessSectionHtml(m,businessRecords,subs);}).join("")+
         '<h4 id="ownerAudit">سجل العمليات والتدقيق</h4>' +
         (auditLogs.length?auditLogs.slice().reverse().slice(0,30).map(function(a){return '<p>'+fmtDate(a.createdAt)+' — '+esc(a.action)+' — '+esc(a.by||"--")+' — '+esc(a.detail||"")+'</p>';}).join(""):'<p>لا عمليات مدققة بعد أو قواعد التدقيق لم تُنشر بعد.</p>') +
         '<h4>سجل تسجيل الدخول</h4>' +
@@ -1254,6 +1289,43 @@
           if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
         };
       });
+
+      panel.querySelectorAll("[data-biz-add]").forEach(function (b) {
+        b.onclick = function () {
+          var mid = b.dataset.bizAdd, mod = C.BUSINESS_MODULES.filter(function(m){return m.id===mid;})[0];
+          var q = function (attr) { var el = panel.querySelector("[" + attr + '="' + mid + '"]'); return el ? el.value.trim() : ""; };
+          var title = q("data-biz-title");
+          if (!title) return toast("اكتب عنوان السجل أولًا؛ لم يُحفظ شيء.");
+          var rec = { module: mid, kind: q("data-biz-kind"), title: title, status: q("data-biz-status"),
+            amount: q("data-biz-amount") === "" ? null : Math.max(0, +q("data-biz-amount") || 0),
+            date: q("data-biz-date") || null, assignee: q("data-biz-assignee"), subscriber: q("data-biz-subscriber"),
+            ref: q("data-biz-ref"), notes: q("data-biz-notes"), archived: false, by: OWNER_EMAIL, at: new Date().toISOString() };
+          Cloud.addCollection("businessRecords", rec).then(function () {
+            return Cloud.audit({ action: "business.create", by: OWNER_EMAIL, detail: mod.label + " — " + rec.kind + " — " + title });
+          }).then(function () { toast("حُفظ سجل «" + title + "» في " + mod.label + " ✅"); renderOwnerPanel(panel); })
+            .catch(function (e) { toast("تعذر الحفظ: " + Cloud.errAr(e) + " — تحقق من نشر قواعد businessRecords."); });
+        };
+      });
+      panel.querySelectorAll("[data-biz-archive]").forEach(function (b) {
+        b.onclick = function () {
+          var r = businessRecords.filter(function (x) { return x.id === b.dataset.bizArchive; })[0]; if (!r) return;
+          confirmAction(r.archived ? "استعادة سجل" : "أرشفة سجل",
+            (r.archived ? "ستعود «" : "ستُؤرشف «") + r.title + "» دون حذف بياناتها.",
+            function () { Cloud.updateDoc("businessRecords/" + r.id, { archived: !r.archived }).then(function () {
+              return Cloud.audit({ action: r.archived ? "business.restore" : "business.archive", by: OWNER_EMAIL, detail: r.module + " — " + r.title });
+            }).then(function () { toast((r.archived ? "استُعيد" : "أُرشف") + " سجل «" + r.title + "» ✅"); renderOwnerPanel(panel); })
+              .catch(function (e) { toast(Cloud.errAr(e)); }); });
+        };
+      });
+      var csvBtn = panel.querySelector("#businessCsvBtn");
+      if (csvBtn) csvBtn.onclick = function () {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([C.businessCsv(businessRecords)], { type: "text/csv;charset=utf-8" }));
+        a.download = "netpro-business-report.csv"; a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+        toast("نُزّل تقرير سجلات الإدارة المركزية Excel/CSV ✅");
+      };
+      var printBtn = panel.querySelector("#businessPrintBtn");
+      if (printBtn) printBtn.onclick = function () { toast("افتح نافذة الطباعة واختر حفظ PDF للتقرير."); window.print(); };
       function collectPlans(){return plans.map(function(pl,i){var out=Object.assign({},pl);
         panel.querySelectorAll('[data-plan="'+i+'"]').forEach(function(el){var f=el.dataset.field;
           out[f]=el.type==="checkbox"?el.checked:(el.value===""?null:(el.type==="number"?+el.value:el.value));});

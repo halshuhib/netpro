@@ -167,6 +167,26 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Central business management records: module permission or owner.
+    function bizPerm(module) {
+      return isPlatformOwner()
+        || (module == 'finance' && hasPerm('finance.manage'))
+        || (module == 'admin' && hasPerm('admin.manage'))
+        || (module == 'crm' && hasPerm('crm.manage'))
+        || (module == 'sales' && (hasPerm('sales.manage') || hasPerm('marketing.manage')))
+        || (module == 'governance' && hasPerm('governance.manage'))
+        || (module == 'legal' && hasPerm('legal.manage'))
+        || (module == 'vendors' && hasPerm('vendors.manage'))
+        || (module == 'operations' && hasPerm('operations.manage'));
+    }
+    match /businessRecords/{id} {
+      allow read: if bizPerm(resource.data.module);
+      allow create: if bizPerm(request.resource.data.module)
+        && request.resource.data.by == email() && request.resource.data.archived == false;
+      allow update: if bizPerm(resource.data.module)
+        && request.resource.data.module == resource.data.module;
+      allow delete: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

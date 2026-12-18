@@ -214,3 +214,11 @@ nav.main button{min-height:44px}
 .check-grid label{background:#f7fbff;border:1px solid #dcebf5;border-radius:12px;padding:9px}.plan-editor{border-radius:18px;background:linear-gradient(135deg,#fff,#f4fbff)}
 .saas-bars{display:flex;align-items:flex-end;gap:8px;min-height:72px}.saas-bars span{flex:1;height:48px;border-radius:10px 10px 4px 4px;background:linear-gradient(180deg,#35b6a5,#2f80ed)}
 @media(max-width:820px){.saas-side{position:static;max-height:none}}
+
+/* v3.7.0 central business management: royal blue/green/purple/orange, light RTL */
+.business-module{margin:22px 0;padding:16px;border:2px solid #bfdbfe;border-radius:18px;background:linear-gradient(135deg,#eff6ff,#f0fdf4 55%,#faf5ff)}
+.business-module>h4{color:#1d4ed8;font-size:22px}
+.biz-form{border-top:6px solid #f97316}.biz-record{border-inline-start:6px solid #7c3aed}
+.saas-stats .stat-card:nth-child(4n+1){border-top:6px solid #2563eb}.saas-stats .stat-card:nth-child(4n+2){border-top:6px solid #16a34a}
+.saas-stats .stat-card:nth-child(4n+3){border-top:6px solid #9333ea}.saas-stats .stat-card:nth-child(4n){border-top:6px solid #f97316}
+@media print{.side-nav,.podcast-bar,.topbar,.clockbar{display:none!important}}

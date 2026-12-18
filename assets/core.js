@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.6.0";
+  var VERSION = "3.7.0";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -436,13 +436,18 @@
     {id:"alerts",label:"التنبيهات"},{id:"reports",label:"التقارير الأسبوعية"},
     {id:"diagnostics",label:"التشخيص والإصلاح"},{id:"backup",label:"نسخ إعدادات المودم"},
     {id:"support",label:"الدعم والبريد الداخلي"},{id:"prioritySupport",label:"دعم أولوية"}];
-  var PERMISSIONS=["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","payments.manage","networks.view","services.manage","discounts.manage","users.manage","support.manage","notifications.send","reports.view","settings.manage","audit.view"];
+  var PERMISSIONS=["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","payments.manage","networks.view","services.manage","discounts.manage","users.manage","support.manage","notifications.send","reports.view","settings.manage","audit.view","finance.manage","admin.manage","crm.manage","sales.manage","marketing.manage","governance.manage","legal.manage","vendors.manage","operations.manage"];
   var DEFAULT_ROLES=[
-    {id:"super_admin",label:"مالك البوابة Super Admin",permissions:PERMISSIONS.slice(),locked:true},
-    {id:"system_admin",label:"مدير النظام",permissions:PERMISSIONS.filter(function(x){return x!=="users.manage"&&x!=="settings.manage";})},
-    {id:"subscriptions_manager",label:"مدير الاشتراكات",permissions:["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","discounts.manage","notifications.send","reports.view"]},
-    {id:"finance",label:"موظف مالي",permissions:["dashboard.view","subscribers.view","subscriptions.manage","payments.manage","discounts.manage","reports.view"]},
-    {id:"support",label:"موظف دعم فني",permissions:["dashboard.view","subscribers.view","networks.view","support.manage","notifications.send"]},
+    {id:"super_admin",label:"مالك البوابة",permissions:PERMISSIONS.slice(),locked:true},
+    {id:"executive",label:"المدير التنفيذي",permissions:PERMISSIONS.filter(function(x){return x!=="users.manage";})},
+    {id:"finance_manager",label:"المدير المالي",permissions:["dashboard.view","subscribers.view","subscriptions.manage","payments.manage","finance.manage","discounts.manage","reports.view","vendors.manage"]},
+    {id:"subscriptions_manager",label:"مدير الاشتراكات",permissions:["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","discounts.manage","notifications.send","reports.view","crm.manage"]},
+    {id:"sales_manager",label:"مدير المبيعات",permissions:["dashboard.view","subscribers.view","plans.manage","discounts.manage","reports.view","crm.manage","sales.manage","marketing.manage"]},
+    {id:"support_manager",label:"مدير الدعم الفني",permissions:["dashboard.view","subscribers.view","networks.view","support.manage","notifications.send","operations.manage","reports.view"]},
+    {id:"support",label:"موظف الدعم الفني",permissions:["dashboard.view","subscribers.view","networks.view","support.manage","notifications.send","operations.manage"]},
+    {id:"accountant",label:"المحاسب",permissions:["dashboard.view","subscribers.view","payments.manage","finance.manage","reports.view"]},
+    {id:"sales",label:"موظف المبيعات",permissions:["dashboard.view","subscribers.view","subscribers.manage","crm.manage","sales.manage","notifications.send"]},
+    {id:"auditor",label:"مراقب النظام",permissions:["dashboard.view","subscribers.view","networks.view","reports.view","audit.view"]},
     {id:"subscriber",label:"مشترك",permissions:[]}];
   function hasPermission(role,permission,roles){
     if(role==="super_admin")return true;
@@ -506,6 +511,43 @@
       cancellationRate:subs.length?Math.round(by.cancelled/subs.length*1000)/10:null};
   }
 
+  var BUSINESS_MODULES=[
+    {id:"finance",label:"الإدارة المالية",icon:"💰",permission:"finance.manage",kinds:["إيراد","مصروف","حساب بنكي/خزينة","فاتورة","تسوية","موازنة","توقع مالي"]},
+    {id:"admin",label:"الإدارة الإدارية",icon:"🏢",permission:"admin.manage",kinds:["إدارة/قسم","وظيفة","موظف","مهمة","اجتماع","قرار","مستند"]},
+    {id:"crm",label:"إدارة المشتركين CRM",icon:"👥",permission:"crm.manage",kinds:["عميل محتمل","اتصال","شكوى","ملاحظة","طلب استعادة","قياس رضا"]},
+    {id:"sales",label:"المبيعات والتسويق",icon:"📈",permission:"sales.manage",kinds:["فرصة بيع","حملة","شريك تسويق","عمولة شريك","عرض تجديد","إحالة"]},
+    {id:"governance",label:"السياسات والحوكمة",icon:"📜",permission:"governance.manage",kinds:["سياسة"]},
+    {id:"legal",label:"القانونية والعقود",icon:"⚖️",permission:"legal.manage",kinds:["عقد","اتفاقية","التزام تعاقدي","مطالبة/نزاع"]},
+    {id:"vendors",label:"الموردون والتكاليف التقنية",icon:"🧾",permission:"vendors.manage",kinds:["مورد","ترخيص","عقد خدمة","تقييم مورد"]},
+    {id:"operations",label:"الدعم ومركز العمليات",icon:"🛟",permission:"operations.manage",kinds:["بلاغ","عطل عام","صيانة","قاعدة معرفة","تصعيد"]}];
+  var POLICY_TITLES=["سياسة الاستخدام المقبول","سياسة الخصوصية","سياسة حماية البيانات","سياسة الاشتراكات والتجديد","سياسة الفترة التجريبية","سياسة الإلغاء والاسترداد","سياسة الدفع والفوترة","سياسة الاستخدام العادل","سياسة الرقابة الأبوية","سياسة التعامل مع بيانات الأجهزة","سياسة الاحتفاظ بالبيانات","سياسة حذف الحساب","سياسة الدعم الفني","سياسة الأعطال والصيانة","سياسة أمن المعلومات","سياسة صلاحيات الموظفين","سياسة النسخ الاحتياطي والتعافي من الكوارث"];
+  function recordTime(r){var t=r&&(r.at||r.date||r.createdAt);if(t&&t.seconds)return t.seconds*1000;var n=Date.parse(t||"");return isNaN(n)?null:n;}
+  function executiveStats(subs,requests,ledger,records,tickets,now){
+    now=now||Date.now();var base=saasStats(subs,requests,ledger,now);
+    subs=(subs||[]).filter(function(x){return !x.archived&&x.email!=="halshuhiyb@gmail.com";});
+    records=(records||[]).filter(function(r){return !r.archived;});
+    var day=86400000,rev=(ledger||[]).filter(function(e){return e.kind==="revenue";});
+    function sumSince(ms){return rev.filter(function(e){var t=recordTime(e);return t&&t>now-ms;}).reduce(function(a,e){return a+(+e.amount||0);},0);}
+    var paidActive=subs.filter(function(x){return effectiveSubscriptionStatus(x,now)==="active"&&+x.paidAmount>0;});
+    var mrr=paidActive.length?paidActive.reduce(function(a,x){return a+(x.billing==="annual"?(+x.paidAmount||0)/12:(+x.paidAmount||0));},0):null;
+    var expenses=(ledger||[]).filter(function(e){return e.kind==="expense";}).reduce(function(a,e){return a+(+e.amount||0);},0)
+      +records.filter(function(r){return r.module==="finance"&&r.kind==="مصروف";}).reduce(function(a,r){return a+(+r.amount||0);},0);
+    var budgets=records.filter(function(r){return r.module==="finance"&&r.kind==="موازنة";}).reduce(function(a,r){return a+(+r.amount||0);},0);
+    var openTickets=(tickets||[]).filter(function(t){return !t.archived&&String(t.status||"").indexOf("مفتوح")===0;}).length;
+    var newSubs=subs.filter(function(x){var t=recordTime(x);return t&&t>now-30*day;}).length;
+    return Object.assign({},base,{revenueDay:sumSince(day),revenueMonth:sumSince(30*day),revenueYear:sumSince(365*day),
+      mrr:mrr,arr:mrr==null?null:mrr*12,expenses:expenses,netProfit:base.netRevenue-expenses,
+      arpu:base.active?Math.round(base.netRevenue/base.active*100)/100:null,newSubscribers:newSubs,
+      renewalRate:null,churnRate:base.cancellationRate,openTickets:openTickets,
+      businessRecords:records.length,budget:budgets||null,budgetVariance:budgets?expenses-budgets:null,
+      policies:records.filter(function(r){return r.module==="governance";}).length,
+      tasksOpen:records.filter(function(r){return r.module==="admin"&&r.kind==="مهمة"&&r.status!=="مكتملة";}).length});
+  }
+  function csvCell(v){return '"'+String(v==null?"":v).replace(/"/g,'""')+'"';}
+  function businessCsv(records){var head=["الوحدة","النوع","العنوان","الحالة","المبلغ","التاريخ","المسؤول","المشترك المرتبط","ملاحظات","مؤرشف"];
+    return "\ufeff"+[head].concat((records||[]).map(function(r){return [r.module,r.kind,r.title,r.status,r.amount||"",r.date||"",r.assignee||"",r.subscriber||"",r.notes||"",r.archived?"نعم":"لا"];}))
+      .map(function(row){return row.map(csvCell).join(",");}).join("\n");}
+
   var api = { VERSION: VERSION, compareVersion: compareVersion, agentHealth: agentHealth, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
     sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
@@ -516,7 +558,7 @@
     applyMode: applyMode, evaluateAlerts: evaluateAlerts, recordSpeed: recordSpeed, weeklyReport: weeklyReport,
     makeBackup: makeBackup, restoreBackup: restoreBackup, sanitizeBackup: sanitizeBackup,
     wifiQrPayload: wifiQrPayload, qrMatrix: qrMatrix, coverageVerdict: coverageVerdict,
-    nextSchedule: nextSchedule, dashboardSnapshot: dashboardSnapshot, SERVICE_CATALOG:SERVICE_CATALOG, PERMISSIONS:PERMISSIONS, DEFAULT_ROLES:DEFAULT_ROLES, hasPermission:hasPermission, normalizePlan:normalizePlan, effectiveSubscriptionStatus:effectiveSubscriptionStatus, trialNotice:trialNotice, canUseService:canUseService, paymentActivation:paymentActivation, saasStats:saasStats };
+    nextSchedule: nextSchedule, dashboardSnapshot: dashboardSnapshot, SERVICE_CATALOG:SERVICE_CATALOG, PERMISSIONS:PERMISSIONS, DEFAULT_ROLES:DEFAULT_ROLES, hasPermission:hasPermission, normalizePlan:normalizePlan, effectiveSubscriptionStatus:effectiveSubscriptionStatus, trialNotice:trialNotice, canUseService:canUseService, paymentActivation:paymentActivation, saasStats:saasStats, BUSINESS_MODULES:BUSINESS_MODULES, POLICY_TITLES:POLICY_TITLES, executiveStats:executiveStats, businessCsv:businessCsv };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.NetProCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
