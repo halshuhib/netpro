@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v2.4.0 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v2.5.0 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -17,7 +17,7 @@ import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, th
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -188,7 +188,8 @@ def fingerprint_modem(address):
             "connectionType": "--", "capabilities": caps,
             "reachable": bool(caps), "status": UNSUPPORTED_LABEL}, None
 
-WRITE_ACTIONS = {"wifi.update", "wifi.schedule", "dns.update", "qos.update", "modem.reboot"}
+WRITE_ACTIONS = {"wifi.update", "wifi.schedule", "dns.update", "qos.update", "modem.reboot",
+                 "device.update", "device.schedule", "device.sites", "device.reset"}  # never device.block
 
 def run_launcher(arg, extra=None):
     launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "netpro_launcher.py")

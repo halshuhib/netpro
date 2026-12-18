@@ -5,7 +5,7 @@ assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('2.4.0'));
+assert(html.includes('id="autoStartStatus"') && html.includes('2.5.0'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
@@ -24,3 +24,7 @@ assert(!js.includes('يلزم الاقتران بالوسيط أولًا'), 'UI 
 for (const t of ['agentLiveStatus','discoverAndPair','/api/pair-auto','X-NetPro-Page','الوسيط يعمل الآن','يعمل منذ','الوسيط متوقف','تشغيله الآن','إصلاح / إعادة تثبيت','تعطيل البدء التلقائي مع ويندوز','تفعيل البدء التلقائي مع ويندوز','إيقاف الوسيط الآن','البدء التلقائي مع ويندوز','مرة واحدة فقط','يعمل وحده في الخلفية مع كل تسجيل دخول']) assert((js+html).includes(t), t);
 assert(js.includes('discoverAndPair();'), 'page discovers running agent on load');
 console.log('NETPRO UI BACKGROUND AUTOSTART TESTS PASSED');
+
+for (const t of ['إدارة الأجهزة — لكل جهاز إعداداته المستقلة','تعمل الآن','ساكنة','إدارة هذا الجهاز مستقلًا','إدارة مستقلة:','آخر ظهور','التسمية والمجموعة والمالك','حد السرعة والأولوية','جدول أوقات الاتصال','قوائم مواقع خاصة بهذا الجهاز','استثناء مؤقت ساعة','عودة للإعدادات العامة','سجل تغييرات هذا الجهاز','تحديث الأجهزة من الوسيط','لا أجهزة حقيقية بعد','deviceApply','persistDeviceSettings','deviceFromAgent']) assert((js+html).includes(t), t);
+assert(!js.includes('device.block'), 'no device blocking anywhere in UI');
+console.log('NETPRO UI PER-DEVICE TESTS PASSED');

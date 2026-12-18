@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "2.4.0";
+  var VERSION = "2.5.0";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -97,10 +97,19 @@
         { id: "s3", name: "Kids", band: "2.4GHz", channel: "11", clients: 3, schedule: { enabled: true, days: [0,1,2,3,4], on: "15:00", off: "21:00", overrideUntil: null } }
       ],
       extenders: [{ id: "e1", name: "موسّع الصالة (تجريبي)", clients: 2 }],
+      general: { down: null, up: null, priority: "عادية",
+        schedule: { enabled: false, days: [0,1,2,3,4,5,6], on: "06:00", off: "23:00", overrideUntil: null },
+        sites: { block: [], allow: [] } },
       devices: [
-        { id: "d1", name: "آيفون الأب", mac: "AA:BB:CC:00:00:01", ip: "192.168.1.10", ssid: "Home-5G", group: "الكبار", down: null, up: null, priority: "عالية" },
-        { id: "d2", name: "تابلت الابن", mac: "AA:BB:CC:00:00:02", ip: "192.168.1.11", ssid: "Kids", group: "الأبناء", down: 10, up: 2, priority: "عادية" },
-        { id: "d3", name: "تلفاز الصالة", mac: "AA:BB:CC:00:00:03", ip: "192.168.1.12", ssid: "Home-5G", group: "المنزل", down: null, up: null, priority: "عادية" }
+        { id: "d1", name: "آيفون الأب", label: "آيفون الأب", mac: "AA:BB:CC:00:00:01", ip: "192.168.1.10", type: "جوال", ssid: "Home-5G", group: "الكبار", owner: "الأب", online: true, lastSeen: "الآن (تجريبي)", down: null, up: null, priority: "عالية",
+          schedule: { enabled: false, days: [0,1,2,3,4,5,6], on: "06:00", off: "23:30", overrideUntil: null },
+          sites: { block: [], allow: [] }, history: [{ at: "تجريبي", action: "أُنشئ الجهاز التجريبي" }] },
+        { id: "d2", name: "تابلت الابن", label: "تابلت الابن", mac: "AA:BB:CC:00:00:02", ip: "192.168.1.11", type: "تابلت", ssid: "Kids", group: "الأبناء", owner: "الابن", online: true, lastSeen: "الآن (تجريبي)", down: 10, up: 2, priority: "عادية",
+          schedule: { enabled: true, days: [0,1,2,3,4], on: "15:00", off: "21:00", overrideUntil: null },
+          sites: { block: ["example-bad.com"], allow: ["school.edu.sa"] }, history: [{ at: "تجريبي", action: "جدولة أوقات اتصال الأبناء" }] },
+        { id: "d3", name: "تلفاز الصالة", label: "تلفاز الصالة", mac: "AA:BB:CC:00:00:03", ip: "192.168.1.12", type: "تلفاز", ssid: "Home-5G", group: "المنزل", owner: "العائلة", online: false, lastSeen: "قبل ساعة (تجريبي)", down: null, up: null, priority: "عادية",
+          schedule: { enabled: false, days: [0,1,2,3,4,5,6], on: "06:00", off: "23:00", overrideUntil: null },
+          sites: { block: [], allow: [] }, history: [] }
       ],
       dns: { provider: "عائلي آمن", block: ["example-bad.com"], allow: ["school.edu.sa"] },
       diagnostics: { pingMs: null, gateway: "192.168.1.1" }
@@ -113,8 +122,44 @@
     return { demo: false,
       modem: { model: "--", address: "--", firmware: "--" },
       ssids: [], extenders: [], devices: [],
+      general: defaultDeviceSettings(),
       dns: { provider: "--", block: [], allow: [] },
       diagnostics: { pingMs: null, gateway: "--" } };
+  }
+
+  function defaultDeviceSettings() {
+    return { down: null, up: null, priority: "عادية",
+      schedule: { enabled: false, days: [0,1,2,3,4,5,6], on: "06:00", off: "23:00", overrideUntil: null },
+      sites: { block: [], allow: [] } };
+  }
+  function deviceStateAt(device, date) {
+    if (!device || !device.online) return { on: false, label: "ساكن", next: null };
+    var st = wifiStateAt(device.schedule, date || new Date());
+    return { on: st.on, label: st.on ? "يعمل الآن" : "ساكن (خارج أوقات الاتصال)", next: st.next, reason: st.reason };
+  }
+  function logDeviceChange(device, action, at) {
+    if (!device) return device;
+    device.history = device.history || [];
+    device.history.unshift({ at: at || new Date().toISOString(), action: String(action || "") });
+    device.history = device.history.slice(0, 50);
+    return device;
+  }
+  function resetDeviceToGeneral(device, general, at) {
+    var g = general || defaultDeviceSettings();
+    device.down = g.down; device.up = g.up; device.priority = g.priority;
+    device.schedule = JSON.parse(JSON.stringify(g.schedule));
+    device.sites = JSON.parse(JSON.stringify(g.sites));
+    return logDeviceChange(device, "عودة إلى الإعدادات العامة", at);
+  }
+  function deviceFromAgent(raw, at) {
+    var mac = String((raw && raw.mac) || "--").toUpperCase();
+    var d = { id: "mac-" + mac.replace(/[^A-Z0-9]/g, ""), name: (raw && raw.name && raw.name !== "--") ? raw.name : "جهاز " + mac.slice(-5),
+      label: "", mac: mac, ip: (raw && raw.ip) || "--", type: "--", ssid: "--",
+      group: "--", owner: "--", online: true, lastSeen: at || new Date().toISOString(),
+      history: [] };
+    var g = defaultDeviceSettings();
+    d.down = g.down; d.up = g.up; d.priority = g.priority; d.schedule = g.schedule; d.sites = g.sites;
+    return d;
   }
 
   var UNSUPPORTED_LABEL = "غير مدعوم حاليًا — سيتم إدراجه مستقبلًا";
@@ -149,7 +194,10 @@
   var api = { VERSION: VERSION, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
     sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
-    validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork };
+    validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork,
+    defaultDeviceSettings: defaultDeviceSettings, deviceStateAt: deviceStateAt,
+    logDeviceChange: logDeviceChange, resetDeviceToGeneral: resetDeviceToGeneral,
+    deviceFromAgent: deviceFromAgent };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.NetProCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

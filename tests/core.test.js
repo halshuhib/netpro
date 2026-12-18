@@ -1,6 +1,6 @@
 const assert = require("assert");
 const C = require("../assets/core.js");
-assert.strictEqual(C.VERSION, "2.4.0");
+assert.strictEqual(C.VERSION, "2.5.0");
 // support verdicts are honest: nothing proven yet
 assert.strictEqual(C.supportVerdict("huawei-lg8245x6").level, "partial");
 assert.strictEqual(C.supportVerdict("other").level, "unknown");
@@ -31,3 +31,26 @@ console.log("ALL NETPRO V2 CORE TESTS PASSED");
 const empty=C.emptyNetwork();
 assert.strictEqual(empty.demo,false); assert.deepStrictEqual(empty.ssids,[]);
 assert.deepStrictEqual(empty.devices,[]); assert.strictEqual(empty.modem.model,'--');
+
+// Per-device independent management
+const demoNet = C.demoNetwork();
+assert.strictEqual(demoNet.devices.length, 3);
+for (const d of demoNet.devices) {
+  for (const k of ['label','mac','ip','type','ssid','group','owner','online','lastSeen','schedule','sites','history'])
+    assert(k in d, 'device field ' + k);
+}
+assert.strictEqual(C.deviceStateAt(demoNet.devices[0], new Date()).label, 'يعمل الآن');
+assert.strictEqual(C.deviceStateAt(demoNet.devices[2], new Date()).label, 'ساكن');
+const kid = demoNet.devices[1];
+kid.down = 5; C.logDeviceChange(kid, 'اختبار', '2026-12-18T00:00:00');
+assert.strictEqual(kid.history[0].action, 'اختبار');
+C.resetDeviceToGeneral(kid, demoNet.general, '2026-12-18T01:00:00');
+assert.strictEqual(kid.down, null);
+assert.strictEqual(kid.schedule.enabled, false);
+assert.deepStrictEqual(kid.sites, {block:[], allow:[]});
+assert.strictEqual(kid.history[0].action, 'عودة إلى الإعدادات العامة');
+const real = C.deviceFromAgent({ip:'192.168.1.50', mac:'aa:bb:cc:00:00:09', name:'--'});
+assert.strictEqual(real.online, true);
+assert.strictEqual(real.ssid, '--');
+assert.strictEqual(C.emptyNetwork().devices.length, 0, 'real mode empty until modem data');
+console.log('NETPRO PER-DEVICE CORE TESTS PASSED');

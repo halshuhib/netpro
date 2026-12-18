@@ -231,6 +231,7 @@
 
   // ---- dashboard ----
   var currentTab = "overview";
+  var selectedDeviceId = null;
   function openDash() {
     if (!state.net) state.net = state.demo ? C.demoNetwork() : C.emptyNetwork();
     $("#demoBadge").classList.toggle("hidden", !state.demo);
@@ -672,7 +673,7 @@
     });
   }
   function downloadReport() {
-    var report = { product: "NetPro", pageVersion: "2.4.0", at: new Date().toISOString(),
+    var report = { product: "NetPro", pageVersion: "2.5.0", at: new Date().toISOString(),
       origin: location.origin, userAgent: navigator.userAgent,
       loopbackPermission: diagState.permission,
       agentFound: diagState.agent ? { base: diagState.agent.base, status: diagState.agent.status } : null,
@@ -737,6 +738,138 @@
         toast(r.ok ? "تم التنفيذ." : r.error);
       }).catch(function (e) { toast("تعذر إكمال التسلسل: " + e.message + " الخطوة التالية: " + modemFailureHint(e)); });
     });
+  }
+
+
+  function persistDeviceSettings(d) {
+    if (state.demo || !d.mac) return;
+    var all = store.get("deviceSettings", {});
+    all[d.mac] = { label: d.label, type: d.type, group: d.group, owner: d.owner,
+      down: d.down, up: d.up, priority: d.priority, schedule: d.schedule,
+      sites: d.sites, history: d.history };
+    store.set("deviceSettings", all);
+  }
+  // Per-device settings are real local data (saved on this device by MAC);
+  // enforcing them on the modem still goes through the agent honest gate.
+  function deviceApply(action, applyFn, label, d) {
+    if (!canWrite()) return toast("حساب المشاهدة فقط لا يغيّر شيئًا.");
+    confirmAction("تأكيد: " + label, state.demo
+      ? "سيطبق على الجهاز التجريبي فقط، ويمكنك التراجع أو إعادة الضبط."
+      : "تُحفظ إعدادات الجهاز على هذا الجهاز، ويُرسل التنفيذ للوسيط؛ إن لم يثبت دعم مودمك سيُرفض صراحة دون تنفيذ وهمي.", function () {
+      applyFn(); persistDeviceSettings(d); renderTab("devices");
+      if (state.demo) { toast("طُبق على الجهاز التجريبي فقط."); return; }
+      ensurePaired($("#modemFlowStatus")).then(function () {
+        return agentPost("/api/apply", { action: action, confirmed: true });
+      }).then(function (r) {
+        toast(r.ok ? "حُفظت الإعدادات ونُفذت على المودم."
+                   : "حُفظت إعدادات الجهاز على هذا الجهاز. تنفيذها على المودم: " + r.error);
+      }).catch(function (e) {
+        toast("حُفظت إعدادات الجهاز على هذا الجهاز. تعذر إرسال التنفيذ للوسيط: " + e.message);
+      });
+    });
+  }
+  function renderDeviceDetail(body, n, d) {
+    var st = C.deviceStateAt(d, new Date());
+    var ro = canWrite() ? "" : " disabled";
+    d.schedule = d.schedule || C.defaultDeviceSettings().schedule;
+    d.sites = d.sites || { block: [], allow: [] };
+    d.history = d.history || [];
+    body.innerHTML =
+      '<p><button class="btn ghost" id="backDevices">← عودة لقائمة الأجهزة</button></p>' +
+      '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'تجريبي — ' : '') +
+      'إدارة مستقلة: ' + esc(d.label || d.name) +
+      ' <span class="badge' + (st.on ? "" : " off") + '">' + esc(st.label) + "</span></h3>" +
+      "<p>MAC: <span dir='ltr'>" + esc(d.mac || "--") + "</span> — IP: " + esc(d.ip || "--") +
+      " — النوع: " + esc(d.type || "--") + " — الشبكة: " + esc(d.ssid || "--") +
+      "<br>آخر ظهور: " + esc(d.lastSeen || "--") +
+      (st.next ? "<br>الموعد التالي لأوقات الاتصال: " + st.next.toLocaleString("ar-SA") : "") + "</p>" +
+      (state.demo ? '<div class="notice warn">جهاز تجريبي موسوم؛ تعديلاته للتجربة فقط.</div>'
+                  : '<div class="notice warn">إعدادات هذا الجهاز الحقيقي تُحفظ على هذا الجهاز، وتنفيذها على المودم ينتظر إثبات دعم طرازه حيًا — لن ندّعي تنفيذًا وهميًا.</div>') +
+      "<h4>التسمية والمجموعة والمالك</h4>" +
+      '<div class="row"><div><label>تسمية الجهاز</label><input id="devLabel" value="' + esc(d.label || d.name || "") + '"' + ro + '></div>' +
+      '<div><label>النوع</label><input id="devType" value="' + esc(d.type || "") + '" placeholder="جوال / تابلت / تلفاز"' + ro + '></div>' +
+      '<div><label>المجموعة</label><input id="devGroup" value="' + esc(d.group || "") + '" placeholder="الأبناء / الكبار / المنزل"' + ro + '></div>' +
+      '<div><label>المالك</label><input id="devOwner" value="' + esc(d.owner || "") + '"' + ro + '></div></div>' +
+      "<h4>حد السرعة والأولوية</h4>" +
+      '<div class="row"><div><label>تنزيل Mbps (فارغ = كاملة)</label><input id="devDown" type="number" min="0" value="' + (d.down == null ? "" : d.down) + '"' + ro + '></div>' +
+      '<div><label>رفع Mbps (فارغ = كاملة)</label><input id="devUp" type="number" min="0" value="' + (d.up == null ? "" : d.up) + '"' + ro + '></div>' +
+      '<div><label>الأولوية</label><select id="devPriority"' + ro + '>' +
+      ["عالية", "عادية", "منخفضة"].map(function (x) {
+        return '<option' + (d.priority === x ? " selected" : "") + ">" + x + "</option>";
+      }).join("") + "</select></div></div>" +
+      "<h4>جدول أوقات الاتصال</h4>" +
+      "<div class='days'>" + C.DAYS.map(function (day, di) {
+        return '<button data-dev-day="' + di + '" class="' + (d.schedule.days.indexOf(di) !== -1 ? "on" : "") + '"' + ro + ">" + day + "</button>";
+      }).join("") + "</div>" +
+      '<div class="row"><div><label>يبدأ الاتصال</label><input type="time" id="devOn" value="' + d.schedule.on + '"' + ro + '></div>' +
+      '<div><label>يتوقف الاتصال</label><input type="time" id="devOff" value="' + d.schedule.off + '"' + ro + '></div></div>' +
+      '<p><label><input type="checkbox" id="devSched" ' + (d.schedule.enabled ? "checked" : "") + ' style="width:auto"' + ro + '> تفعيل جدول أوقات الاتصال لهذا الجهاز</label></p>' +
+      "<h4>قوائم مواقع خاصة بهذا الجهاز</h4>" +
+      "<p>محظورة لهذا الجهاز: " + (d.sites.block.length ? d.sites.block.map(esc).join("، ") : "--") +
+      "<br>مسموحة دائمًا لهذا الجهاز: " + (d.sites.allow.length ? d.sites.allow.map(esc).join("، ") : "--") + "</p>" +
+      '<div class="row"><div><label>أضف موقعًا لقائمة هذا الجهاز</label><input id="devDomain" placeholder="example.com" dir="ltr"' + ro + '></div></div>' +
+      '<div class="row"><button class="btn ghost" id="devBlockSite"' + ro + '>حظر الموقع لهذا الجهاز</button>' +
+      '<button class="btn ghost" id="devAllowSite"' + ro + '>سماح دائم لهذا الجهاز</button></div>' +
+      '<div class="row" style="margin-top:14px"><button class="btn" id="devSave"' + ro + '>حفظ إعدادات هذا الجهاز</button>' +
+      '<button class="btn ghost" id="devOverride"' + ro + '>استثناء مؤقت ساعة</button>' +
+      '<button class="btn warn" id="devReset"' + ro + '>عودة للإعدادات العامة</button></div>' +
+      "<p>لا حظر جهاز إطلاقًا؛ خارج أوقات الاتصال يبقى الجهاز معروفًا وساكنًا، والاستثناء المؤقت يعيد اتصاله ساعة.</p></div>" +
+      '<div class="card"><h3>سجل تغييرات هذا الجهاز</h3>' +
+      (d.history.length ? "<ul>" + d.history.map(function (h) {
+          return "<li>" + esc(h.at) + " — " + esc(h.action) + "</li>";
+        }).join("") + "</ul>" : "<p>لا تغييرات مسجلة بعد.</p>") + "</div>";
+    $("#backDevices").onclick = function () { selectedDeviceId = null; renderTab("devices"); };
+    body.querySelectorAll("[data-dev-day]").forEach(function (b) {
+      b.onclick = function () { b.classList.toggle("on"); };
+    });
+    function collect() {
+      var days = Array.prototype.slice.call(body.querySelectorAll("[data-dev-day]"))
+        .filter(function (x) { return x.classList.contains("on"); })
+        .map(function (x) { return +x.dataset.devDay; });
+      return { label: $("#devLabel").value.trim(), type: $("#devType").value.trim(),
+        group: $("#devGroup").value.trim(), owner: $("#devOwner").value.trim(),
+        down: $("#devDown").value === "" ? null : +$("#devDown").value,
+        up: $("#devUp").value === "" ? null : +$("#devUp").value,
+        priority: $("#devPriority").value,
+        schedule: { enabled: $("#devSched").checked, days: days,
+          on: $("#devOn").value, off: $("#devOff").value,
+          overrideUntil: d.schedule.overrideUntil || null } };
+    }
+    var save = $("#devSave");
+    if (save) save.onclick = function () {
+      var v = collect();
+      if ((v.down != null && !(v.down >= 0)) || (v.up != null && !(v.up >= 0)))
+        return toast("حد السرعة يجب أن يكون صفرًا أو أكثر، أو فارغًا للسرعة الكاملة.");
+      deviceApply("device.update", function () {
+        d.label = v.label || d.name; d.type = v.type || "--"; d.group = v.group || "--";
+        d.owner = v.owner || "--"; d.down = v.down; d.up = v.up; d.priority = v.priority;
+        d.schedule = v.schedule;
+        C.logDeviceChange(d, "حفظ إعدادات الجهاز المستقلة");
+      }, "حفظ إعدادات " + (d.label || d.name), d);
+    };
+    function siteAction(listName, label) {
+      var dom = $("#devDomain").value.trim().toLowerCase();
+      if (!C.validDomain(dom)) return toast("أدخل نطاقًا صحيحًا مثل example.com");
+      deviceApply("device.sites", function () {
+        if (d.sites[listName].indexOf(dom) === -1) d.sites[listName].push(dom);
+        C.logDeviceChange(d, label + ": " + dom);
+      }, label + " " + dom + " لـ" + (d.label || d.name), d);
+    }
+    var bs = $("#devBlockSite"); if (bs) bs.onclick = function () { siteAction("block", "حظر موقع لهذا الجهاز"); };
+    var as = $("#devAllowSite"); if (as) as.onclick = function () { siteAction("allow", "سماح دائم لهذا الجهاز"); };
+    var ov = $("#devOverride");
+    if (ov) ov.onclick = function () {
+      deviceApply("device.schedule", function () {
+        d.schedule.overrideUntil = Date.now() + 3600000;
+        C.logDeviceChange(d, "استثناء مؤقت ساعة");
+      }, "استثناء مؤقت ساعة لـ" + (d.label || d.name), d);
+    };
+    var rs = $("#devReset");
+    if (rs) rs.onclick = function () {
+      deviceApply("device.reset", function () {
+        C.resetDeviceToGeneral(d, n.general);
+      }, "عودة " + (d.label || d.name) + " للإعدادات العامة", d);
+    };
   }
 
   function renderTab(tab) {
@@ -814,7 +947,7 @@
         n.devices.map(function (d, i) {
           return "<tr><td>" + esc(d.name) + "</td><td>" + esc(d.group) + '</td><td><input id="down' + i + '" type="number" min="0" value="' + (d.down == null ? "" : d.down) + '"></td>' +
             '<td><input id="up' + i + '" type="number" min="0" value="' + (d.up == null ? "" : d.up) + '"></td><td>' + esc(d.priority) + "</td>" +
-            '<td><button class="btn ghost" data-speed="' + i + '">حفظ</button> <button class="btn ghost" data-full="' + i + '">سرعة كاملة</button></td></tr>';
+            '<td><button class="btn ghost" data-speed="' + i + '">حفظ</button> <button class="btn ghost" data-full="' + i + '">سرعة كاملة</button> <button class="btn" data-manage="' + esc(d.id) + '">إدارة مستقلة</button></td></tr>';
         }).join("") + "</table></div>";
       body.querySelectorAll("[data-speed]").forEach(function (b) {
         b.onclick = function () { var i = +b.dataset.speed, d = n.devices[i];
@@ -823,16 +956,70 @@
             d.up = $("#up" + i).value === "" ? null : +$("#up" + i).value;
           }, "سرعة " + d.name); };
       });
+      body.querySelectorAll("[data-manage]").forEach(function (b) {
+        b.onclick = function () { selectedDeviceId = b.dataset.manage; renderTab("devices"); };
+      });
       body.querySelectorAll("[data-full]").forEach(function (b) {
         b.onclick = function () { var d = n.devices[+b.dataset.full];
           applyAction("qos.update", function () { d.down = null; d.up = null; }, "سرعة كاملة لـ" + d.name); };
       });
     }
     if (tab === "devices") {
-      body.innerHTML = '<div class="card"><h3>الأجهزة المتصلة — للعرض وضبط السرعة فقط</h3>' +
-        "<table><tr><th>الجهاز</th><th>IP</th><th>MAC</th><th>الشبكة</th><th>المجموعة</th></tr>" +
-        n.devices.map(function (d) { return "<tr><td>" + esc(d.name) + "</td><td>" + esc(d.ip) + "</td><td dir='ltr'>" + esc(d.mac) + "</td><td>" + esc(d.ssid) + "</td><td>" + esc(d.group) + "</td></tr>"; }).join("") +
-        "</table><p>لا يوجد حظر أجهزة في نت برو بقرار تصميم؛ البدائل: جدولة الواي فاي، إدارة المواقع، وتقليل السرعة.</p></div>";
+      var sel = n.devices.filter(function (d) { return d.id === selectedDeviceId; })[0];
+      if (sel) { renderDeviceDetail(body, n, sel); return; }
+      var nowD = new Date();
+      function deviceCard(d) {
+        var st = C.deviceStateAt(d, nowD);
+        return '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'تجريبي — ' : '') +
+          esc(d.label || d.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' + esc(st.label) + "</span></h3>" +
+          "<p>النوع: " + esc(d.type || "--") + " — الشبكة: " + esc(d.ssid || "--") +
+          "<br>IP: " + esc(d.ip || "--") + " — MAC: <span dir='ltr'>" + esc(d.mac || "--") + "</span>" +
+          "<br>المجموعة: " + esc(d.group || "--") + " — المالك: " + esc(d.owner || "--") +
+          "<br>آخر ظهور: " + esc(d.lastSeen || "--") +
+          "<br>السرعة: تنزيل " + (d.down == null ? "كاملة" : d.down + " Mbps") + " / رفع " +
+          (d.up == null ? "كاملة" : d.up + " Mbps") + " — الأولوية " + esc(d.priority || "--") + "</p>" +
+          '<button class="btn" data-manage="' + esc(d.id) + '">إدارة هذا الجهاز مستقلًا</button></div>';
+      }
+      var active = n.devices.filter(function (d) { return C.deviceStateAt(d, nowD).on; });
+      var idle = n.devices.filter(function (d) { return !C.deviceStateAt(d, nowD).on; });
+      body.innerHTML = '<div class="card"><h3>إدارة الأجهزة — لكل جهاز إعداداته المستقلة</h3>' +
+        "<p>تسمية ومجموعة ومالك وحد سرعة وأولوية وجدول أوقات اتصال وقوائم مواقع خاصة واستثناء مؤقت وعودة للإعدادات العامة وسجل تغييرات — دون حظر أي جهاز إطلاقًا.</p>" +
+        (state.demo ? '<div class="notice warn"><strong>أجهزة تجريبية موسومة</strong> للتجربة فقط وليست أجهزة منزلك.</div>'
+          : (n.devices.length ? "" : '<div class="notice">لا أجهزة حقيقية بعد — اتصل بالمودم ثم حدّث الأجهزة من الوسيط، ولن نعرض أجهزة تجريبية مكان أجهزتك.</div>') +
+            '<p><button class="btn" id="refreshDevices">تحديث الأجهزة من الوسيط</button></p><div id="refreshDevicesStatus" aria-live="polite"></div>') +
+        "</div>" +
+        "<h3>تعمل الآن (" + active.length + ")</h3>" +
+        (active.length ? '<div class="grid">' + active.map(deviceCard).join("") + "</div>" : '<div class="notice">لا أجهزة تعمل الآن.</div>') +
+        "<h3>ساكنة (" + idle.length + ")</h3>" +
+        (idle.length ? '<div class="grid">' + idle.map(deviceCard).join("") + "</div>" : '<div class="notice">لا أجهزة ساكنة.</div>');
+      body.querySelectorAll("[data-manage]").forEach(function (b) {
+        b.onclick = function () { selectedDeviceId = b.dataset.manage; renderTab("devices"); };
+      });
+      var rd = $("#refreshDevices");
+      if (rd) rd.onclick = function () {
+        rd.disabled = true; rd.innerHTML = '<span class="spinner light"></span> جارٍ تشغيل الوسيط والاقتران ثم قراءة الأجهزة…';
+        ensurePaired($("#refreshDevicesStatus")).then(function () {
+          return agentGet("/api/devices");
+        }).then(function (r) {
+          if (!r.ok) throw new Error(r.error || "تعذر قراءة الأجهزة.");
+          var known = {};
+          n.devices.forEach(function (d) { known[d.mac] = d; });
+          n.devices = (r.devices || []).map(function (raw) {
+            var fresh = C.deviceFromAgent(raw);
+            var old = known[fresh.mac] || store.get("deviceSettings", {})[fresh.mac];
+            if (old) { fresh.label = old.label; fresh.group = old.group; fresh.owner = old.owner;
+              fresh.type = old.type; fresh.down = old.down; fresh.up = old.up; fresh.priority = old.priority;
+              fresh.schedule = old.schedule; fresh.sites = old.sites; fresh.history = old.history; }
+            return fresh;
+          });
+          renderTab("devices");
+          toast(n.devices.length ? "حُدّثت الأجهزة الحقيقية من الوسيط: " + n.devices.length + " جهازًا."
+                                 : "لم يجد الوسيط أجهزة في جدول الشبكة بعد؛ تأكد أن جهازك على شبكة المنزل ثم أعد التحديث.");
+        }).catch(function (e) {
+          rd.disabled = false; rd.textContent = "تحديث الأجهزة من الوسيط — إعادة المحاولة";
+          toast("تعذر تحديث الأجهزة: " + e.message + " الخطوة التالية: " + modemFailureHint(e));
+        });
+      };
     }
     if (tab === "diag") {
       body.innerHTML = '<div class="card"><h3>التشخيص</h3>' +
