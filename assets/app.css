@@ -363,3 +363,63 @@ th{background:#e8f2ff;color:#084a9e}
 @media(max-width:900px){.saas-overview{grid-template-columns:1fr}.portal-brand .logo{font-size:21px}.portal-house{width:50px;height:50px;font-size:34px}.portal-system-status{display:none}.dash-hero .portal-system-status{display:inline-flex}}
 @media(max-width:680px){.kpi-row{grid-template-columns:repeat(2,1fr)}.picture-row3{grid-template-columns:1fr}.quick-grid{grid-template-columns:repeat(2,1fr)}.features-row{grid-template-columns:repeat(2,1fr)}.saas-mini-row{grid-template-columns:repeat(2,1fr)}.saas-mrr-value{font-size:44px}.network-status{flex-direction:column}.dash-hero h2{font-size:23px}.portal-footer-inner{justify-content:center;text-align:center}}
 @media print{.dash-hero,.portal-footer{display:none!important}}
+
+/* v3.8.1 compact picture layout: sidebar + KPI row in first screen,
+   home sections are tab panels instead of one long scroll */
+header.top .topbar{padding:8px 0 2px}
+.portal-house{width:48px;height:48px;font-size:32px;border-radius:14px}
+.portal-house i{font-size:19px;top:-10px}
+.logo{font-size:22px}.logo small{font-size:12.5px}
+.clockbar{padding:0 16px 6px;font-size:13.5px}
+main.wrap{padding-top:12px;padding-bottom:20px}
+.home-layout{grid-template-columns:230px minmax(0,1fr);gap:14px}
+.home-side{width:230px;padding:10px}
+.home-side button{min-height:40px;padding:7px 10px}
+.hero-compact{padding:14px 18px 12px;margin:0 0 12px;text-align:start;border-radius:20px}
+.hero-compact h1{font-size:27px;margin:2px 0 4px}
+.hero-compact p{margin:0 0 10px;max-width:none}
+.hero-compact .hero-badges{justify-content:flex-start;margin-bottom:6px}
+.hero-compact .row{justify-content:flex-start!important}
+.hero-compact .btn{padding:10px 20px}
+.hero-compact .notice{margin:10px 0 6px;padding:10px 14px}
+.hero-compact details.card{padding:10px 14px;margin-top:8px}
+.home-kpi{margin:0 0 12px;gap:10px}
+.home-kpi .kpi-card{min-height:128px;padding:12px 12px 10px}
+.home-kpi .kpi-value{font-size:25px;margin-top:16px}
+.home-kpi .kpi-icon{font-size:26px;top:10px}
+.home-kpi .kpi-label{font-size:15px}
+.home-kpi .kpi-card p{font-size:13px;margin:2px 0 8px}
+.home-kpi .kpi-btn{min-height:38px;padding:5px 8px}
+.home-row3{margin:0 0 12px;gap:12px}
+.home-row3 .picture-panel{padding:14px}
+.home-row3 .subscription-gift{font-size:40px}
+.home-row3 .subscription-name{font-size:26px}
+.home-row3 .network-check{width:76px;height:76px;font-size:38px;border-width:5px}
+.home-row3 .quick-card{min-height:78px;padding:12px 6px}
+.home-row3 .quick-card span{font-size:24px}
+.features-row{gap:10px;margin:8px 0 4px}
+.feature-card{padding:12px 8px}.feature-card span{font-size:27px}
+.home-content h2{margin-top:4px;font-size:24px}
+.home-panel .grid{gap:12px;margin:12px 0}
+.home-panel .card{padding:14px}
+.support-card{max-width:860px;margin:0 auto 12px;padding:16px 18px}
+.support-row{display:flex;gap:12px;align-items:flex-end}
+.support-row>div{flex:1}
+.support-row .btn{flex:0 0 auto;padding:12px 30px}
+details.support-card summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.kpi-row .kpi-card{min-height:132px}
+.picture-panel{padding:15px}
+.usage-bars{height:130px}
+.saas-growth{height:160px}
+@media(min-width:901px){.home-layout .side-nav{top:132px;max-height:calc(100vh - 146px)}}
+@media(max-width:900px){.home-layout{grid-template-columns:1fr}.home-side{width:100%}.home-kpi{grid-template-columns:repeat(2,1fr)}}
+.hero-compact .agent-fold{padding:8px 14px;margin-top:10px}
+.hero-compact .agent-fold summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:800;color:#084a9e}
+@media(max-width:900px){
+  .home-side{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:8px;position:sticky;top:8px;z-index:30}
+  .home-side h3,.home-side .side-group{display:none}
+  .home-side button{flex:0 0 auto;width:auto;white-space:nowrap;min-height:40px}
+  .hero-compact h1{font-size:23px}
+  .support-row{flex-direction:column;align-items:stretch}
+}
+@media(max-width:900px){.home-side{position:static}}

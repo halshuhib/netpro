@@ -161,7 +161,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=380#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=381#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -197,9 +197,19 @@
   }
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+  // v3.8.1 compact home: sidebar switches panels (tabs), no long scroll.
+  function showHomePanel(name) {
+    document.querySelectorAll("[data-home-panel]").forEach(function (p) {
+      p.classList.toggle("hidden", p.dataset.homePanel !== name);
+    });
+    document.querySelectorAll(".home-side [data-home-jump]").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.homeJump === name);
+    });
+  }
   document.querySelectorAll("[data-home-jump]").forEach(function (b) { b.onclick = function () {
-    var t = document.getElementById(b.dataset.homeJump);
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+    showHomePanel(b.dataset.homeJump);
+    var lay = document.querySelector(".home-layout");
+    if (lay) lay.scrollIntoView({ behavior: "smooth", block: "start" });
   }; });
   var sideToggle = $("#sideToggle");
   if (sideToggle) sideToggle.onclick = function () {
@@ -385,6 +395,10 @@
     if (d) d.textContent = last ? last.down : "--";
     if (u) u.textContent = last ? last.up : "--";
     if (pg) pg.textContent = last && last.ping != null ? last.ping : "--";
+    var ks = $("#kpiSpeed"); if (ks) ks.textContent = last ? last.down : "--";
+    var nd = $("#homeNetDown"); if (nd) nd.textContent = last ? last.down + " Mbps" : "--";
+    var nu = $("#homeNetUp"); if (nu) nu.textContent = last ? last.up + " Mbps" : "--";
+    var np = $("#homeNetPing"); if (np) np.textContent = last && last.ping != null ? last.ping + " ms" : "--";
     var chart = $("#homeSpeedChart");
     if (chart) {
       if (!hist.length) chart.innerHTML = "<p>لا سجل سرعة بعد — اضغط «افحص السرعة الآن» لقياس حقيقي أول.</p>";
@@ -1078,7 +1092,7 @@
       var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
       var activeSubs = subs.filter(function (x) { return !x.archived; });
       var archivedSubs = subs.filter(function (x) { return x.archived; });
-      // v3.8.0 SaaS overview (second reference image): MRR, growth, active
+      // v3.8.1 SaaS overview (second reference image): MRR, growth, active
       // subscriptions — real ledger/subscriber data only, or --.
       var saasNow = new Date(), monthNames = [];
       var monthlyRev = [];
@@ -2091,6 +2105,12 @@
   }
   function renderAgentHealth() {
     var h = state.agent.health, box = $("#agentLiveStatus");
+    var ka = $("#kpiAgent"), na = $("#homeNetAgent"), nc = $("#homeNetCheck"), nv = $("#homeNetVerdict");
+    var running = h.kind === "current" || h.kind === "old";
+    if (ka) ka.textContent = h.kind === "checking" ? "…" : running ? "يعمل الآن" : "متوقف";
+    if (na) na.textContent = h.kind === "checking" ? "جارٍ الفحص…" : running ? "يعمل الآن" : "متوقف";
+    if (nc) nc.textContent = running ? "✓" : "--";
+    if (nv) nv.textContent = running ? "متصل بالوسيط المحلي" : "الوسيط متوقف — شغّله من بطاقة الحالة";
     if (box) {
       var actions = '<button class="btn ghost" id="refreshAgentBtn" type="button">تحديث الحالة</button>';
       if (h.kind === "old")
@@ -2771,7 +2791,7 @@
     var max=Math.max.apply(null,usage.map(function(x){return x.gb;}))||1;
     return usage.map(function(x){return '<div class="bar-row"><span>'+esc(x.name)+'</span><div class="bar"><div style="width:'+Math.round(x.gb/max*100)+'%"></div></div><strong>'+x.gb+' GB</strong></div>';}).join("");
   }
-  // ---- v3.8.0 picture dashboard: exact layout/services of the reference
+  // ---- v3.8.1 picture dashboard: exact layout/services of the reference
   // image, real values only (or --), every card/button works or explains ----
   function bindDashPicture(scope) {
     if (!scope) return;
