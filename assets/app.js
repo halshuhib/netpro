@@ -128,12 +128,32 @@
   document.body.dataset.theme = theme; $("#themeSel").value = theme;
   $("#themeSel").onchange = function () { document.body.dataset.theme = this.value; store.set("theme", this.value);
     setActionStatus("ok", "تم تغيير الثيم إلى «" + this.options[this.selectedIndex].text + "» وحُفظ اختيارك."); };
-  function ctaDemo(tab) { return function () { enterDemo(); if (tab) renderTab(tab); }; }
+  function ctaDemo(tab) { return function () {
+    if (state.account) { if (!state.systemUser) state.systemUser = ROLES[0]; openDash(); if (tab) renderTab(tab); }
+    else { show("account"); toast("أنشئ حساب اشتراكك أولًا، ثم ادخل نظام شبكتك الحقيقية. لا شبكة تجريبية."); }
+  }; }
   [["ctaDash", "overview"], ["ctaAlerts", "services"], ["ctaModes", "services"],
    ["ctaRepair", "services"], ["ctaSchedule", "wifi"], ["ctaDns", "sites"]].forEach(function (pair) {
     var b = document.getElementById(pair[0]); if (b) b.onclick = ctaDemo(pair[1]);
   });
 
+  // ---- platform owner (never a subscriber) ----
+  var OWNER_EMAIL = "halshuhiyb@gmail.com";
+  function platformPlans() { return store.get("platformPlans", [
+    { id: "free", name: "المجانية", price: 0, desc: "فحص دعم، حاسبة جدولة، دليل DNS." },
+    { id: "basic", name: "الأساسية", price: 19, desc: "شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص." },
+    { id: "family", name: "العائلية", price: 39, desc: "كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية." }]); }
+  function renderPlans() {
+    var g = $("#plansGrid"); if (!g) return;
+    g.innerHTML = platformPlans().map(function (pl) {
+      return '<div class="card"><h3>' + esc(pl.name) + '</h3><div class="price">' + pl.price +
+        ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div><p>' + esc(pl.desc) + '</p>' +
+        '<p><button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'account' : 'support') + '">' +
+        (pl.price ? 'ابدأ التجربة المجانية 14 يومًا' : 'ابدأ مجانًا بفحص الدعم') + '</button></p></div>';
+    }).join("");
+    g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+  }
+  renderPlans();
   // ---- support check ----
   var capSel = $("#capSel");
   C.CAPABILITIES.forEach(function (c) {
@@ -223,6 +243,51 @@
   renderRequestedModels();
 
   // ---- subscription account (stage 1) ----
+  function ownerCardHtml() {
+    return '<div class="card"><h3>لوحة مالك المنصة</h3>' +
+      '<p>مالك المنصة: <strong dir="ltr">' + OWNER_EMAIL + '</strong> — مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات.</p>' +
+      '<p>الدخول الحقيقي الآمن عبر Firebase عند ربطه؛ لا كلمة مرور مالك في الكود ولا حساب وهمي. حتى الربط، هذه اللوحة محلية على هذا الجهاز فقط لعرض طلبات الطرازات والدعم وإدارة أسعار الباقات، ولا تصل لبيانات مشتركين سحابية.</p>' +
+      '<label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" placeholder="' + OWNER_EMAIL + '" autocomplete="off">' +
+      '<p><button class="btn" id="ownerOpen">فتح لوحة مالك المنصة</button></p><div id="ownerPanel"></div></div>';
+  }
+  function bindOwnerCard(box) {
+    var b = box.querySelector("#ownerOpen"); if (!b) return;
+    b.onclick = function () {
+      var email = box.querySelector("#ownerEmail").value.trim().toLowerCase();
+      if (email !== OWNER_EMAIL) return toast("هذا البريد ليس بريد مالك المنصة؛ اللوحة للمالك فقط.");
+      renderOwnerPanel(box.querySelector("#ownerPanel"));
+      toast("فُتحت لوحة مالك المنصة محليًا. الدخول السحابي الآمن ينتظر ربط Firebase.");
+    };
+  }
+  function renderOwnerPanel(panel) {
+    var plans = platformPlans();
+    var subs = (state.account && state.account.email.toLowerCase() !== OWNER_EMAIL) ? [state.account] : [];
+    var agg = C.aggregateSupportRequests(supportRequests());
+    var tickets = (store.get("servicesReal", C.emptyServices()).tickets || []);
+    panel.innerHTML =
+      '<div class="notice"><strong>حالة الربط:</strong> Firebase غير مربوط بعد؛ لا دخول سحابي ولا بيانات مشتركين حقيقية هنا. الأعداد أسفل محلية على هذا الجهاز فقط، ومالك المنصة مستبعد منها دائمًا.</div>' +
+      '<h4>إدارة الباقات</h4>' + plans.map(function (pl, i) {
+        return '<div class="row"><div><label>' + esc(pl.name) + ' — السعر الشهري ر.س</label>' +
+          '<input id="planPrice' + i + '" type="number" min="0" value="' + pl.price + '"></div></div>';
+      }).join("") + '<p><button class="btn" id="plansSave">حفظ أسعار الباقات</button></p>' +
+      '<h4>المشتركون (محليًا حتى ربط Firebase)</h4><p>العدد: ' + subs.length + ' — الإيرادات: -- (لا قبض ولا بوابة دفع بعد؛ التفعيل باعتماد المالك بعد الاستلام)</p>' +
+      (subs.length ? subs.map(function (s) { return '<p>' + esc(s.name) + ' — ' + esc(s.email) + ' — ' + esc(s.mobile) + ' — ' + esc(s.plan) + '</p>'; }).join("")
+                   : '<p>لا مشتركين على هذا الجهاز بعد.</p>') +
+      '<h4>طلبات إدراج الطرازات</h4>' + (agg.length ? agg.map(function (r) {
+        return '<p><strong>' + esc(r.brand) + ' ' + esc(r.model) + '</strong> (' + esc(r.firmware) + ') — ' + r.count + ' طلب — ' + esc(r.status) + '</p>';
+      }).join("") : '<p>لا طلبات إدراج بعد.</p>') +
+      '<h4>طلبات الدعم</h4>' + (tickets.length ? tickets.slice().reverse().map(function (tk) {
+        return '<p>' + esc(tk.at) + ' — ' + esc(tk.category) + ' — ' + esc(tk.status) + '<br>' + esc(tk.message) + '</p>';
+      }).join("") : '<p>لا طلبات دعم بعد.</p>');
+    panel.querySelector("#plansSave").onclick = function () {
+      var next = plans.map(function (pl, i) {
+        var v = +panel.querySelector("#planPrice" + i).value;
+        return { id: pl.id, name: pl.name, price: isFinite(v) && v >= 0 ? v : pl.price, desc: pl.desc };
+      });
+      store.set("platformPlans", next); renderPlans();
+      toast("حُفظت أسعار الباقات وظهرت في صفحة الباقات فورًا.");
+    };
+  }
   function renderAccount() {
     var box = $("#accountBox");
     if (!state.account) {
@@ -232,14 +297,16 @@
         '<label>البريد الإلكتروني</label><input id="accEmail" type="email" autocomplete="off">' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
         '<p><button class="btn" id="accCreate">إنشاء الحساب وبدء التجربة المجانية</button></p>' +
-        '<p>أو ادخل الشبكة التجريبية مباشرة: <button class="btn ghost" id="accDemo">دخول تجريبي</button></p></div>';
+        '</div>' + ownerCardHtml();
       bindEyes(box);
-      $("#accDemo").onclick = enterDemo;
+      bindOwnerCard(box);
       $("#accCreate").onclick = function () {
         var mobile = C.normalizeSaudiMobile($("#accMobile").value);
         if (!$("#accName").value.trim()) return toast("أدخل الاسم من فضلك.");
         if (!mobile) return toast("رقم الجوال غير صحيح؛ أدخل رقمًا سعوديًا يبدأ بـ05.");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("#accEmail").value)) return toast("البريد الإلكتروني غير صحيح.");
+        if ($("#accEmail").value.trim().toLowerCase() === OWNER_EMAIL)
+          return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. استخدم لوحة مالك المنصة أسفل.");
         if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
         state.account = { name: $("#accName").value.trim(), mobile: mobile, email: $("#accEmail").value.trim(),
           passHash: hash($("#accPass").value), trialStart: Date.now(), plan: "تجربة مجانية" };
@@ -257,12 +324,7 @@
       '<button class="btn ghost" id="accLogout">خروج الاشتراك</button></div>' +
       "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p></div>";
     $("#goSystem").onclick = function () { show("system"); };
-    var agg = C.aggregateSupportRequests(supportRequests());
-    box.innerHTML += '<div class="card"><h3>لوحة مالك المنصة — طلبات إدراج الطرازات</h3>' +
-      (agg.length ? agg.map(function (r) {
-        return "<p><strong>" + esc(r.brand) + " " + esc(r.model) + "</strong> (" + esc(r.firmware) + ") — " +
-          r.count + " طلب — " + esc(r.status) + " — آخر طلب " + esc(r.lastAt || "--") + "</p>";
-      }).join("") : "<p>لا طلبات إدراج بعد. تُجمع هنا حسب الطراز والبرنامج لترتيب أولوية التطوير.</p>") + "</div>";
+    box.innerHTML += ownerCardHtml(); bindOwnerCard(box);
     $("#accLogout").onclick = function () {
       confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة.", function () {
         state.systemUser = null; show("home"); toast("خرجت من حساب الاشتراك.");
@@ -289,7 +351,7 @@
   function renderSystem() {
     var box = $("#systemBox");
     if (!state.account && !state.demo) {
-      box.innerHTML = '<div class="notice warn">ادخل حساب الاشتراك أولًا، ثم عد هنا لدخول النظام. أو جرّب الشبكة التجريبية من الرئيسية.</div>';
+      box.innerHTML = '<div class="notice warn">ادخل حساب الاشتراك أولًا، ثم عد هنا لدخول النظام. لا دخول تجريبي؛ اللوحة لشبكتك الحقيقية فقط.</div>';
       return;
     }
     box.innerHTML = '<div class="card"><h3>من يدخل الآن؟</h3>' + ROLES.map(function (r) {
@@ -303,40 +365,17 @@
       };
     });
   }
-  function enterDemo() {
-    state.demo = true; state.net = C.demoNetwork();
-    state.systemUser = ROLES[0];
-    openDash();
-    toast("أنت في شبكة تجريبية موسومة؛ عدّل بحرية، ولا يمس ذلك شبكتك الحقيقية.");
-  }
-  $("#demoBtn").onclick = enterDemo;
-  $("#exitDemo").onclick = function () {
-    state.demo = false; state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices());
-    if (!state.systemUser) state.systemUser = ROLES[0];
-    openDash();
-    toast("خرجت من الشبكة التجريبية. هذه لوحة شبكتك الحقيقية، ولن تظهر بيانات إلا من مودمك عبر الوسيط.");
-  };
-  $("#resetDemo").onclick = function () {
-    confirmAction("إعادة ضبط الشبكة التجريبية", "ترجع البيانات التجريبية نظيفة. لا يمس هذا أي بيانات حقيقية.", function () {
-      state.net = C.demoNetwork(); renderTab(currentTab); toast("أُعيد ضبط الشبكة التجريبية.");
-    });
-  };
   $("#switchUser").onclick = function () { state.systemUser = null; show("system"); };
 
   // ---- dashboard ----
   var currentTab = "overview";
   var selectedDeviceId = null;
   function openDash() {
-    if (!state.net) state.net = state.demo ? C.demoNetwork() : C.emptyNetwork();
-    $("#demoBadge").classList.toggle("hidden", !state.demo);
-    $("#resetDemo").classList.toggle("hidden", !state.demo);
-    $("#exitDemo").classList.toggle("hidden", !state.demo);
-    $("#dashTitle").textContent = state.demo ? "لوحة الشبكة التجريبية" : "لوحة شبكتي الحقيقية";
+    if (!state.net) { state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices()); }
+    $("#dashTitle").textContent = "لوحة شبكتي الحقيقية";
     var banner = $("#modeBanner");
-    banner.className = "notice " + (state.demo ? "demo-mode" : "real-mode");
-    banner.innerHTML = state.demo
-      ? "⚠️ <strong>وضع تجريبي:</strong> كل البطاقات والأجهزة والشبكات أسفل بيانات للتجربة فقط وليست مودمك. للاتصال الحقيقي اضغط «خروج من التجريبية إلى شبكتي الحقيقية»."
-      : "✅ <strong>وضع حقيقي:</strong> لا بطاقات تجريبية هنا. ما لم يأتِ من مودمك عبر الوسيط يظهر فارغًا أو «--».";
+    banner.className = "notice real-mode";
+    banner.innerHTML = "✅ <strong>شبكتك الحقيقية فقط:</strong> لا بطاقات تجريبية. ما لم يأتِ من مودمك عبر الوسيط يظهر فارغًا أو «--».";
     document.querySelectorAll("#dashTabs button").forEach(function (b) {
       b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
       b.onclick = function () { renderTab(b.dataset.tab); };

@@ -5,18 +5,18 @@ assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('2.8.0'));
+assert(html.includes('id="autoStartStatus"') && html.includes('2.9.0'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
 assert(!js.includes('Promise.any(checks)'), 'no parallel port storm');
 
-for (const t of ['طلب إدراج هذا الطراز','هذا بالضبط ما سيُرسل','موافق — أرسل طلب الإدراج','إلغاء — لا ترسل شيئًا','الطرازات المطلوبة','لوحة مالك المنصة — طلبات إدراج الطرازات','/api/modem/fingerprint','/api/support-request']) assert((js+html).includes(t), t);
+for (const t of ['طلب إدراج هذا الطراز','هذا بالضبط ما سيُرسل','موافق — أرسل طلب الإدراج','إلغاء — لا ترسل شيئًا','الطرازات المطلوبة','لوحة مالك المنصة','halshuhiyb@gmail.com','لا يُسجل مشتركًا','Firebase غير مربوط بعد','/api/modem/fingerprint','/api/support-request']) assert((js+html).includes(t), t);
 console.log('NETPRO UI AUTO-START TESTS PASSED');
 
 for (const t of ['function ensurePaired','المرحلة 1 من 3','المرحلة 2 من 3','المرحلة 3 من 3: الاتصال بالمودم',
   'انتهت جلسة الاقتران — إعادة الاقتران تلقائيًا','تسلسل واحد عند الضغط','modemFailureHint',
-  'خروج من التجريبية إلى شبكتي الحقيقية','بطاقات تجريبية','لا بيانات شبكات حقيقية بعد','emptyNetwork'])
+  'شبكتك الحقيقية فقط','لا بطاقات تجريبية','لا بيانات شبكات حقيقية بعد','emptyNetwork'])
   assert((js+html).includes(t), t);
 assert(!js.includes('state.demo = false; state.net = C.demoNetwork()'), 'real mode never uses demo data');
 assert(!js.includes('يلزم الاقتران بالوسيط أولًا'), 'UI never demands separate pairing step');
@@ -40,12 +40,12 @@ for (const t of ['داش بورد ديناميكي','يتحدث تلقائيًا
  '9) خريطة تغطية المنزل ونقاط الضعف','10) دعم داخل النظام وطلب تطوير طراز','/api/speedtest','/api/alerts/check',
  '/api/dashboard','/api/support-ticket','qrMatrix','weeklyReport','coverageVerdict'])
   assert((js+html).includes(t), t);
-assert(html.includes('data-tab="services"')&&html.includes('2.8.0'));
+assert(html.includes('data-tab="services"')&&html.includes('2.9.0'));
 assert(css.includes('.live-dot')&&css.includes('@keyframes livePulse')&&css.includes('.qr-box'));
 assert(!js.includes('device.block'));
 console.log('NETPRO V2.7 SERVICES UI TESTS PASSED');
 
 for (const t of ['دون فتح أي صفحة أو تبويب جديد','ارجع لهذه الصفحة نفسها','تتحدث حالتها وتقترن تلقائيًا في مكانها'])
   assert((js+html).includes(t), t);
-assert(html.includes('2.8.0'));
+assert(html.includes('2.9.0'));
 console.log('NETPRO SAME-PAGE UI TESTS PASSED');

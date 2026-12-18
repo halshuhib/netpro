@@ -1,9 +1,9 @@
 @echo off
 setlocal
-title NetPro v2.8.0 - Local Agent
+title NetPro v2.9.0 - Local Agent
 cd /d "%~dp0"
 echo ============================================================
-echo  NetPro v2.8.0 - Local Agent launcher
+echo  NetPro v2.9.0 - Local Agent launcher
 echo  This window will NOT disappear on error.
 echo  Arabic help is in the NetPro page and README.
 echo ============================================================

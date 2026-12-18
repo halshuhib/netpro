@@ -9,7 +9,7 @@
 </head>
 <body data-theme="mint">
 <header class="top"><div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 2.8.0</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 2.9.0</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
@@ -32,7 +32,6 @@
     <div class="row" style="justify-content:center">
       <button class="btn" id="autoStartBtn" style="font-size:20px;padding:16px 34px">▶ تشغيل الوسيط تلقائيًا</button>
       <button class="btn ghost" data-go="support">افحص دعم مودمك قبل الاشتراك</button>
-      <button class="btn ghost" id="demoBtn">جرّب شبكة تجريبية جاهزة</button>
     </div>
     <div id="agentLiveStatus" aria-live="polite"><div class="notice"><span class="spinner"></span> جارٍ اكتشاف الوسيط العامل في الخلفية…</div></div>
     <div id="autoStartStatus" aria-live="polite"></div>
@@ -61,7 +60,7 @@
   </div>
   <h2>خدمات نت برو</h2>
   <div class="grid">
-    <div class="card"><h3>داش بورد ديناميكي</h3><p>حالة حية للوسيط والمودم والإنترنت والسرعة والأجهزة والتنبيهات والاستهلاك والجدولة القادمة والوضع الحالي، تتحدث تلقائيًا دون تحديث الصفحة.</p><p><button class="btn ghost" id="ctaDash">افتح الداش بورد التجريبي</button></p></div>
+    <div class="card"><h3>داش بورد ديناميكي</h3><p>حالة حية للوسيط والمودم والإنترنت والسرعة والأجهزة والتنبيهات والاستهلاك والجدولة القادمة والوضع الحالي، تتحدث تلقائيًا دون تحديث الصفحة.</p><p><button class="btn ghost" id="ctaDash">افتح الداش بورد</button></p></div>
     <div class="card"><h3>تنبيهات وقياس سرعة</h3><p>انقطاع الإنترنت وضعف الإشارة وجهاز جديد، وقياس سرعة حقيقي بسجل يومي وتقرير أسبوعي.</p><p><button class="btn ghost" id="ctaAlerts">جرّب التنبيهات والسرعة</button></p></div>
     <div class="card"><h3>أوضاع جاهزة وضيوف</h3><p>نوم أطفال ودراسة وضيوف وعمل وألعاب، وQR ضيوف مؤقت وجدولة شبكة الضيوف.</p><p><button class="btn ghost" id="ctaModes">جرّب الأوضاع والضيوف</button></p></div>
     <div class="card"><h3>نسخ احتياطي وإصلاح</h3><p>حفظ إعداداتك واستعادتها دون كلمات مرور، ومساعد إصلاح خطوة بخطوة وخريطة تغطية المنزل.</p><p><button class="btn ghost" id="ctaRepair">جرّب النسخ والإصلاح</button></p></div>
@@ -93,8 +92,8 @@
 <div id="view-plans" class="hidden">
   <h2>الباقات</h2>
   <p>أول تسجيل: تجربة مجانية 14 يومًا كاملة. بعدها رقِّ باقتك أو أغلق الخدمات المدفوعة مع بقاء بياناتك والاطلاع والتصدير الأساسي.</p>
-  <div class="grid">
-    <div class="card"><h3>المجانية</h3><div class="price">0 ر.س</div><p>فحص دعم، شبكة تجريبية، حاسبة جدولة، دليل DNS.</p><p><button class="btn ghost" data-go="support">ابدأ مجانًا بفحص الدعم</button></p></div>
+  <div class="grid" id="plansGrid">
+    <div class="card"><h3>المجانية</h3><div class="price">0 ر.س</div><p>فحص دعم، حاسبة جدولة، دليل DNS.</p><p><button class="btn ghost" data-go="support">ابدأ مجانًا بفحص الدعم</button></p></div>
     <div class="card"><h3>الأساسية</h3><div class="price">19 ر.س<small>/شهر</small></div><p>شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص.</p><p><button class="btn" data-go="account">ابدأ التجربة المجانية 14 يومًا</button></p></div>
     <div class="card"><h3>العائلية</h3><div class="price">39 ر.س<small>/شهر</small></div><p>كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية.</p><p><button class="btn" data-go="account">ابدأ التجربة المجانية 14 يومًا</button></p></div>
   </div>
@@ -116,10 +115,8 @@
 <!-- DASHBOARD -->
 <div id="view-dash" class="hidden">
   <div class="row" style="align-items:center">
-    <h2 style="flex:2"><span id="dashTitle">لوحة شبكتي الحقيقية</span> <span id="demoBadge" class="badge demo hidden">شبكة تجريبية — بيانات للتجربة فقط</span></h2>
+    <h2 style="flex:2"><span id="dashTitle">لوحة شبكتي الحقيقية</span></h2>
     <button class="btn ghost" id="switchUser">تبديل المختص</button>
-    <button class="btn ghost hidden" id="resetDemo">إعادة ضبط التجريبية</button>
-    <button class="btn warn hidden" id="exitDemo">خروج من التجريبية إلى شبكتي الحقيقية</button>
   </div>
   <div id="modeBanner" class="notice" role="status"></div>
   <div id="agentBox" class="card"></div>
