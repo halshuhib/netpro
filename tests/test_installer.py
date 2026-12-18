@@ -19,7 +19,7 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual(self.embedded(dest),
                              open(os.path.join(ROOT, src), "rb").read(), dest)
     def test_installer_verifies_starts_and_opens(self):
-        for t in ["certutil -f -decode", "--install-open", "NetPro-SelfTest.bat",
+        for t in ["certutil -f -decode", "--install-verify", "NetPro-SelfTest.bat",
                   "netpro-diagnostic.log", "pause >nul", "Python 3.",
                   "NetPro-Disable-Autostart.bat", "NetPro-Enable-Autostart.bat",
                   "logon autostart", "restart the PC or sign in"]:

@@ -748,7 +748,7 @@
   var stBtn = $("#selfTestBtn"); if (stBtn) stBtn.onclick = runSelfTest;
   var repBtn = $("#reportBtn"); if (repBtn) repBtn.onclick = downloadReport;
   var drBtn = $("#diagRefreshBtn"); if (drBtn) drBtn.onclick = function () { refreshAgentHealth({ pair: true, manual: true }); };
-  // Installer opens the local page with #autopair=<nonce>: redeem same-origin,
+  // Optional explicit local page (#autopair=<nonce>, --open-local only): redeem same-origin,
   // clear the fragment, enter the dashboard paired. Nonce is one-time/2min.
   (function fragmentAutopair() {
     var m = /#autopair=([A-Za-z0-9_\-]{16,64})/.exec(location.hash || "");

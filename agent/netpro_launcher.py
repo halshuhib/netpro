@@ -411,8 +411,11 @@ def install():
     print("     itself at every Windows logon, hidden, and restart on crash.")
     return 0
 
-def install_and_open():
-    """Installer finish: register, verify, start agent, open paired local UI."""
+def install_and_open(open_page=False):
+    """Installer finish: register, verify, start agent. By default it does
+    NOT open any new page/tab: the user returns to the original NetPro page,
+    whose live status polling discovers and pairs with the agent in place.
+    Opening the local page is explicit opt-in only (--open-local)."""
     print("Step 1/3: registering netpro:// protocol + logon autostart ...")
     rc = install()
     if rc:
@@ -426,14 +429,20 @@ def install_and_open():
         return 1
     print("[OK] Agent is answering on http://127.0.0.1:%d (version %s)."
           % (port, result.get("version")))
-    print("Step 3/3: opening the local NetPro page, already paired ...")
-    url = "http://127.0.0.1:%d/#autopair=%s" % (port, nonce)
-    try:
-        webbrowser.open(url)
-    except Exception:
-        print("Open this address in your browser: http://127.0.0.1:%d/" % port)
-    diag("installer opened local paired UI port=%d" % port)
-    print("[OK] Setup finished. The NetPro page should now show the agent working.")
+    if open_page:
+        print("Step 3/3: opening the local NetPro page (explicit opt-in) ...")
+        url = "http://127.0.0.1:%d/#autopair=%s" % (port, nonce)
+        try:
+            webbrowser.open(url)
+        except Exception:
+            print("Open this address in your browser: http://127.0.0.1:%d/" % port)
+        diag("installer opened local paired UI by explicit opt-in port=%d" % port)
+    else:
+        print("Step 3/3: no new page will be opened.")
+        print("Return to your original NetPro page; its live status will")
+        print("update in place and pair automatically. Stay on that page.")
+        diag("installer verified agent without opening a page port=%d" % port)
+    print("[OK] Setup finished. Your original NetPro page will show the agent working.")
     print("From now on the agent starts by itself in the background at every")
     print("Windows logon - no button, no BAT, no code to copy. Just open the")
     print("NetPro page; it discovers the running agent and pairs automatically.")
@@ -494,8 +503,10 @@ if __name__ == "__main__":
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
     if arg == "--install":
         sys.exit(install())
-    if arg == "--install-open":
-        sys.exit(install_and_open())
+    if arg in ("--install-open", "--install-verify"):
+        sys.exit(install_and_open(open_page=False))
+    if arg == "--open-local":
+        sys.exit(install_and_open(open_page=True))
     if arg == "--background":
         sys.exit(background_supervisor())
     if arg == "--enable-autostart":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v2.7.0 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v2.7.1 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -17,7 +17,7 @@ import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, th
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "2.7.0"
+VERSION = "2.7.1"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -587,7 +587,8 @@ def pick_port(preferred):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-browser", action="store_true", help="default: never open a page")
+    ap.add_argument("--open-page", action="store_true", help="explicit opt-in: open local page")
     ap.add_argument("--autopair-nonce", default="")
     args = ap.parse_args()
     srv, port = pick_port(args.port)
@@ -609,7 +610,7 @@ def main():
     print("=" * 60)
     log("agent started port=%d" % port)
     threading.Thread(target=monitor_loop, daemon=True).start()
-    if not args.no_browser:
+    if args.open_page and not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open("http://127.0.0.1:%d/" % port)).start()
     try:
         srv.serve_forever()
