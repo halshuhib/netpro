@@ -35,7 +35,7 @@ class LauncherTest(unittest.TestCase):
         port, st = launcher.ensure_agent(nonce)
         self.assertIsNotNone(port, st)
         self.assertEqual(st["service"], "netpro-agent")
-        self.assertEqual(st["version"], "3.8.1")
+        self.assertEqual(st["version"], "3.9.0")
         j = launcher._request(port, "/api/autopair", {"nonce": nonce},
                               headers={"Origin": "https://halshuhib.github.io"})
         self.assertTrue(j["ok"] and j["token"])
@@ -85,7 +85,7 @@ class AutostartTest(unittest.TestCase):
         port = launcher.find_running_agent()
         self.assertIsNotNone(port)
         st = launcher.agent_status(port)
-        self.assertEqual(st["version"], "3.8.1")
+        self.assertEqual(st["version"], "3.9.0")
         self.assertIn("startedAtEpoch", st)
         # Stop now: pause flag prevents supervisor restart.
         self.assertTrue(launcher.pause_agent())
@@ -104,7 +104,7 @@ class SamePageTest(unittest.TestCase):
         old_open, old_install, old_ensure = launcher.webbrowser.open, launcher.install, launcher.ensure_agent
         launcher.webbrowser.open = lambda url: opened.append(url)
         launcher.install = lambda: 0
-        launcher.ensure_agent = lambda nonce: (8765, {"version": "3.8.1"})
+        launcher.ensure_agent = lambda nonce: (8765, {"version": "3.9.0"})
         try:
             self.assertEqual(launcher.install_and_open(), 0)
             self.assertEqual(opened, [], "installer must not open a new page by default")

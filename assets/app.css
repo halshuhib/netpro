@@ -423,3 +423,40 @@ details.support-card summary{cursor:pointer;min-height:44px;display:flex;align-i
   .support-row{flex-direction:column;align-items:stretch}
 }
 @media(max-width:900px){.home-side{position:static}}
+
+/* v3.9.0 SaaS identity: navy / blue / sky / white only, no color clutter.
+   Marketing home, subscriber dashboard (10 sections), owner Super Admin
+   (tab panels). Compact, responsive, real values or --. */
+:root{--bg:#f2f7fd;--surface:#ffffff;--ink:#0a2540;--muted:#52708c;--brand:#0b63ce;--brand2:#0a2540;--accent:#38bdf8;--line:#d7e6f5}
+body{background:linear-gradient(180deg,#eaf3fd,#f7fbff 320px,#f2f7fd)}
+header.top{background:linear-gradient(90deg,#061a33,#0a2540 55%,#0b3a6e)}
+.podcast-bar{background:#04122a}
+.portal-footer{background:linear-gradient(90deg,#061a33,#0a2540)}
+.dash-hero{background:linear-gradient(90deg,#061a33,#0a2540 58%,#0b3a6e)}
+.kpi-blue{background:linear-gradient(145deg,#0b63ce,#0a4a9e)}
+.kpi-green{background:linear-gradient(145deg,#0284c7,#0b63ce)}
+.kpi-sky{background:linear-gradient(145deg,#38bdf8,#0284c7)}
+.kpi-orange{background:linear-gradient(145deg,#0a4a9e,#0a2540)}
+.kpi-lime{background:linear-gradient(145deg,#0ea5e9,#0369a1)}
+.kpi-purple{background:linear-gradient(145deg,#1e40af,#0a2540)}
+.quick-purple,.quick-blue,.quick-green,.quick-teal,.quick-orange{background:linear-gradient(145deg,#0b63ce,#0a4a9e)}
+.quick-card:nth-child(2){background:linear-gradient(145deg,#0284c7,#0369a1)}
+.quick-card:nth-child(3){background:linear-gradient(145deg,#38bdf8,#0284c7)}
+.quick-card:nth-child(4){background:linear-gradient(145deg,#1e40af,#0a2540)}
+.quick-card:nth-child(5){background:linear-gradient(145deg,#0ea5e9,#0b63ce)}
+.quick-card:nth-child(6){background:linear-gradient(145deg,#0a4a9e,#061a33)}
+.grid>.card:nth-child(n){border-top:5px solid #0b63ce}
+.grid>.card:nth-child(3n+2){border-top-color:#38bdf8}
+.grid>.card:nth-child(3n){border-top-color:#0a2540}
+.saas-stats .stat-card:nth-child(n){border-top:5px solid #0b63ce}
+.saas-stats .stat-card:nth-child(3n+2){border-top-color:#38bdf8}
+.saas-stats .stat-card:nth-child(3n){border-top-color:#0a2540}
+.business-module{border-color:#bfdcff;background:linear-gradient(135deg,#eff6ff,#f7fbff)}
+.business-module>h4{color:#0a2540}
+.biz-form{border-top-color:#0b63ce}.biz-record{border-inline-start-color:#38bdf8}
+.btn.warn{background:linear-gradient(135deg,#0284c7,#0b63ce)}
+nav.main button.owner-nav{background:linear-gradient(135deg,#38bdf8,#0b63ce)}
+.subscription-name{color:#0b63ce}
+.picture-upgrade{background:linear-gradient(135deg,#0b63ce,#0a2540)}
+.owner-panel>h4{color:#0a2540;font-size:21px;margin:4px 0 12px}
+.saas-side button.active{background:linear-gradient(135deg,#0b63ce,#0a4a9e);color:#fff}

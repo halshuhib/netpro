@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=381">
+<link rel="stylesheet" href="assets/app.css?v=390">
 </head>
 <body data-theme="mint">
 <header class="top">
@@ -18,7 +18,7 @@
   <audio id="podcastAudio" preload="metadata"></audio>
 </div></div>
 <div class="wrap topbar">
-  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">بوابة إدارة الشبكة المنزلية الذكية<small>شبكتك .. بين يديك — نت برو NetPro — الإصدار 3.8.1</small></div></div>
+  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">بوابة إدارة الشبكة المنزلية الذكية<small>شبكتك .. بين يديك — نت برو NetPro — الإصدار 3.9.0</small></div></div>
   <span class="portal-system-status" id="portalSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
@@ -244,13 +244,13 @@
 <!-- SUBSCRIBE -->
 <div id="view-subscribe" class="hidden">
   <h2>طلب اشتراك</h2>
-  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=381#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=390#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=381#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=390#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -266,13 +266,13 @@
   <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
   <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=381#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=390#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=381#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=390#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -291,18 +291,17 @@
   <div id="modeBanner" class="notice" role="status"></div>
   <button class="btn ghost side-toggle" id="sideToggle" type="button" aria-expanded="false" aria-controls="dashTabs">☰ قائمة الخدمات</button>
   <div class="portal-layout">
-  <aside class="side-nav picture-side" id="dashTabs" aria-label="قائمة بوابة إدارة الشبكة المنزلية الذكية">
+  <aside class="side-nav picture-side" id="dashTabs" aria-label="قائمة بوابة إدارة الشبكة المنزلية الذكية — أقسام لوحة المشترك العشرة">
     <button data-tab="overview" class="active">🏠 الرئيسية</button>
-    <button data-tab="diag">⚙️ إدارة النظام</button>
+    <button data-tab="devices">📡 الشبكة والأجهزة</button>
+    <button data-tab="wifi">📶 الواي فاي وأوقاته</button>
+    <button data-tab="sites">👨‍👩‍👧 الرقابة الأبوية والمواقع</button>
+    <button data-tab="speed">🚀 سرعة الأجهزة</button>
+    <button data-tab="services">🧩 الخدمات والتقارير والإحصائيات والإشعارات والتنبيهات والدعم الفني</button>
+    <button data-tab="diag">🛡️ إدارة النظام — الأمن والحماية والتشخيص</button>
     <button type="button" data-go="plans">👑 إدارة الباقات والاشتراكات</button>
-    <button type="button" data-go="system">👥 إدارة المستخدمين</button>
-    <button data-tab="devices">📡 إدارة الشبكة والأجهزة</button>
-    <button data-tab="sites">👨‍👩‍👧 الرقابة الأبوية</button>
-    <button data-tab="services">🛡️ الأمن والحماية</button>
-    <button data-tab="services">📊 التقارير والإحصائيات</button>
-    <button data-tab="services">🔔 الإشعارات والتنبيهات</button>
-    <button data-tab="services">🎧 الدعم الفني</button>
-    <button data-tab="diag">⚙️ الإعدادات العامة</button>
+    <button type="button" data-go="subscribe">💳 اشتراكي وفواتيري</button>
+    <button type="button" data-go="system">👥 إدارة المستخدمين والإعدادات العامة</button>
     <div class="side-promo"><strong>إدارة احترافية لشبكتك المنزلية</strong><span class="side-promo-house" aria-hidden="true">🏡📶</span><small>واي فاي ومواقع وسرعة أجهزة من مكان واحد</small></div>
   </aside>
   <div class="portal-content">
@@ -313,7 +312,7 @@
 </main>
 
 <footer class="portal-footer"><div class="wrap portal-footer-inner">
-  <span>الإصدار v3.8.1</span>
+  <span>الإصدار v3.9.0</span>
   <span>جميع الحقوق محفوظة - بوابة إدارة الشبكة المنزلية الذكية ©2026 — لا حظر أجهزة، وكلمة مرور مودمك تبقى على جهازك فقط</span>
   <span>آخر تحديث: <span id="footerUpdated">--</span></span>
 </div></footer>
@@ -328,8 +327,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=381"></script>
-<script src="assets/cloud.js?v=381"></script>
-<script src="assets/app.js?v=381"></script>
+<script src="assets/core.js?v=390"></script>
+<script src="assets/cloud.js?v=390"></script>
+<script src="assets/app.js?v=390"></script>
 </body>
 </html>

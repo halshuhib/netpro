@@ -161,7 +161,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=381#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=390#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -197,7 +197,7 @@
   }
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
-  // v3.8.1 compact home: sidebar switches panels (tabs), no long scroll.
+  // v3.9.0 compact home: sidebar switches panels (tabs), no long scroll.
   function showHomePanel(name) {
     document.querySelectorAll("[data-home-panel]").forEach(function (p) {
       p.classList.toggle("hidden", p.dataset.homePanel !== name);
@@ -1092,7 +1092,7 @@
       var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
       var activeSubs = subs.filter(function (x) { return !x.archived; });
       var archivedSubs = subs.filter(function (x) { return x.archived; });
-      // v3.8.1 SaaS overview (second reference image): MRR, growth, active
+      // v3.9.0 SaaS overview (second reference image): MRR, growth, active
       // subscriptions — real ledger/subscriber data only, or --.
       var saasNow = new Date(), monthNames = [];
       var monthlyRev = [];
@@ -1351,10 +1351,32 @@
             (tk.status.indexOf('مفتوح') === 0 ? '<br><button class="btn ghost" data-ticket-close="' + tk.id + '">إغلاق وأرشفة الطلب</button>' : '') +
             (tk.archived ? ' <span class="badge">مؤرشف</span>' : '') + '</p>';
         }).join("") : '<p>لا طلبات دعم بعد.</p>') + '</div></div>';
+      // v3.9.0: owner sections are tab panels (18+ sections), no long scroll.
+      (function () {
+        var content = panel.querySelector(".portal-content"); if (!content) return;
+        var heads = Array.prototype.slice.call(content.querySelectorAll(":scope > h4[id], :scope > section.business-module[id]"));
+        heads.forEach(function (head, i) {
+          var wrap = document.createElement("div");
+          wrap.className = "owner-panel" + (head.id === "ownerHome" ? "" : " hidden");
+          wrap.dataset.ownerPanel = head.id;
+          content.insertBefore(wrap, head);
+          var node = head;
+          while (node && !(node !== head && ((node.tagName === "H4" && node.id) || (node.classList && node.classList.contains("business-module"))))) {
+            var next = node.nextSibling; wrap.appendChild(node); node = next;
+          }
+        });
+      })();
       panel.querySelectorAll("[data-owner-jump]").forEach(function (b) {
         b.onclick = function () {
-          var el = panel.querySelector("#" + b.dataset.ownerJump);
-          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+          var name = b.dataset.ownerJump, found = false;
+          panel.querySelectorAll("[data-owner-panel]").forEach(function (p) {
+            var on = p.dataset.ownerPanel === name; if (on) found = true;
+            p.classList.toggle("hidden", !on);
+          });
+          panel.querySelectorAll(".saas-side [data-owner-jump]").forEach(function (x) {
+            x.classList.toggle("active", x.dataset.ownerJump === name);
+          });
+          if (!found) { var el = panel.querySelector("#" + name); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
         };
       });
 
@@ -2791,7 +2813,7 @@
     var max=Math.max.apply(null,usage.map(function(x){return x.gb;}))||1;
     return usage.map(function(x){return '<div class="bar-row"><span>'+esc(x.name)+'</span><div class="bar"><div style="width:'+Math.round(x.gb/max*100)+'%"></div></div><strong>'+x.gb+' GB</strong></div>';}).join("");
   }
-  // ---- v3.8.1 picture dashboard: exact layout/services of the reference
+  // ---- v3.9.0 picture dashboard: exact layout/services of the reference
   // image, real values only (or --), every card/button works or explains ----
   function bindDashPicture(scope) {
     if (!scope) return;
