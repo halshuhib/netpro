@@ -122,6 +122,17 @@
     addLedger: function (e) { return need() || db().collection("financeLedger")
       .add(Object.assign({}, e, { createdAt: ts() })).then(function (x) { return x.id; }); },
     listLedger: function () { return need() || db().collection("financeLedger").get().then(docs); },
+
+    // SaaS admin collections (owner/RBAC enforced by Firestore rules).
+    listCollection: function (name) { return need() || db().collection(name).get().then(docs); },
+    addCollection: function (name, data) { return need() || db().collection(name)
+      .add(Object.assign({}, data, { createdAt: ts() })).then(function (r) { return r.id; }); },
+    setDoc: function (path, data) { return need() || db().doc(path)
+      .set(Object.assign({}, data, { updatedAt: ts() }), { merge: true }); },
+    updateDoc: function (path, patch) { return need() || db().doc(path)
+      .update(Object.assign({}, patch, { updatedAt: ts() })); },
+    audit: function (entry) { return api.addCollection("auditLogs", entry).catch(function () { return null; }); },
+    loginLog: function (entry) { return api.addCollection("loginLogs", entry).catch(function () { return null; }); },
     saveTenantSettings: function (uid, settings) { return need() || db()
       .doc("tenants/" + uid + "/settings/main").set({ data: settings, updatedAt: ts() }); },
     loadTenantSettings: function (uid) { return need() || db().doc("tenants/" + uid + "/settings/main")

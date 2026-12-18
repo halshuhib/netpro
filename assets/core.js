@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.5.1";
+  var VERSION = "3.6.0";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -428,6 +428,84 @@
       updatedAt:now.toISOString()};
   }
 
+  // ---- SaaS engine: subscriptions/permissions independent of router engine ----
+  var SERVICE_CATALOG=[
+    {id:"overview",label:"نظرة عامة ومراقبة الشبكة"},{id:"devices",label:"إدارة الأجهزة"},
+    {id:"wifi",label:"الواي فاي وأوقاته"},{id:"sites",label:"إدارة المواقع وDNS"},
+    {id:"speed",label:"سرعة الأجهزة والمجموعات"},{id:"guests",label:"شبكة الضيوف وQR"},
+    {id:"alerts",label:"التنبيهات"},{id:"reports",label:"التقارير الأسبوعية"},
+    {id:"diagnostics",label:"التشخيص والإصلاح"},{id:"backup",label:"نسخ إعدادات المودم"},
+    {id:"support",label:"الدعم والبريد الداخلي"},{id:"prioritySupport",label:"دعم أولوية"}];
+  var PERMISSIONS=["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","payments.manage","networks.view","services.manage","discounts.manage","users.manage","support.manage","notifications.send","reports.view","settings.manage","audit.view"];
+  var DEFAULT_ROLES=[
+    {id:"super_admin",label:"مالك البوابة Super Admin",permissions:PERMISSIONS.slice(),locked:true},
+    {id:"system_admin",label:"مدير النظام",permissions:PERMISSIONS.filter(function(x){return x!=="users.manage"&&x!=="settings.manage";})},
+    {id:"subscriptions_manager",label:"مدير الاشتراكات",permissions:["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","discounts.manage","notifications.send","reports.view"]},
+    {id:"finance",label:"موظف مالي",permissions:["dashboard.view","subscribers.view","subscriptions.manage","payments.manage","discounts.manage","reports.view"]},
+    {id:"support",label:"موظف دعم فني",permissions:["dashboard.view","subscribers.view","networks.view","support.manage","notifications.send"]},
+    {id:"subscriber",label:"مشترك",permissions:[]}];
+  function hasPermission(role,permission,roles){
+    if(role==="super_admin")return true;
+    var r=(roles||DEFAULT_ROLES).filter(function(x){return x.id===role;})[0];
+    return !!(r&&(r.permissions||[]).indexOf(permission)!==-1);
+  }
+  function normalizePlan(pl,i){
+    pl=pl||{}; var price=Math.max(0,+pl.price||0);
+    return {id:String(pl.id||("plan-"+(i+1))).replace(/[^a-zA-Z0-9_-]/g,"-"),name:String(pl.name||"باقة").slice(0,60),
+      desc:String(pl.desc||"").slice(0,300),price:price,
+      annualPrice:pl.annualPrice==null?null:Math.max(0,+pl.annualPrice||0),
+      services:Array.isArray(pl.services)?pl.services.filter(function(x){return SERVICE_CATALOG.some(function(s){return s.id===x;});}):[],
+      maxDevices:pl.maxDevices==null?null:Math.max(0,+pl.maxDevices||0),
+      maxRouters:pl.maxRouters==null?1:Math.max(0,+pl.maxRouters||0),
+      usageLimitGb:pl.usageLimitGb==null?null:Math.max(0,+pl.usageLimitGb||0),
+      parental:!!pl.parental,security:String(pl.security||"").slice(0,120),
+      diagnostics:String(pl.diagnostics||"").slice(0,120),supportLevel:String(pl.supportLevel||"أساسي").slice(0,60),
+      active:pl.active!==false,archived:!!pl.archived,sortOrder:pl.sortOrder==null?i:+pl.sortOrder||0};
+  }
+  function effectiveSubscriptionStatus(sub,now){
+    if(!sub)return "none"; if(sub.archived)return "archived";
+    if(sub.status==="suspended")return "suspended"; if(sub.status==="cancelled")return "cancelled";
+    now=now||Date.now();
+    if(sub.status==="trial")return (sub.trialEndsAt&&sub.trialEndsAt>now)?"trial":"expired";
+    if(sub.status==="active")return (!sub.expiresAt||sub.expiresAt>now)?"active":"expired";
+    return sub.status||"none";
+  }
+  function trialNotice(sub,now){
+    now=now||Date.now(); if(!sub||sub.status!=="trial"||!sub.trialEndsAt)return null;
+    var days=Math.ceil((sub.trialEndsAt-now)/86400000);
+    if(days<=0)return {kind:"expired",daysLeft:0,label:"انتهت تجربتك المجانية؛ بياناتك محفوظة ويمكنك الدخول وعرض فواتيرك وتجديد اشتراكك."};
+    if(days<=3)return {kind:"ending",daysLeft:days,label:"تجربتك المجانية تنتهي خلال "+days+" يوم؛ جدّد قبل إيقاف الخدمات المدفوعة."};
+    return {kind:"active",daysLeft:days,label:"تجربتك المجانية تعمل الآن، متبقي "+days+" يوم."};
+  }
+  function canUseService(opts){
+    opts=opts||{}; if(opts.isOwner)return {allowed:true,reason:"owner-top-plan"};
+    var st=effectiveSubscriptionStatus(opts.subscription,opts.now);
+    if(st!=="trial"&&st!=="active")return {allowed:false,reason:"subscription-"+st};
+    if(opts.maintenance)return {allowed:false,reason:"platform-maintenance"};
+    var overrides=opts.subscription&&opts.subscription.serviceOverrides||{};
+    if(overrides[opts.serviceId]===false)return {allowed:false,reason:"disabled-for-subscriber"};
+    if(overrides[opts.serviceId]===true)return {allowed:true,reason:"exception-grant"};
+    var services=st==="trial"?(opts.trialServices||[]):(opts.plan&&opts.plan.services||[]);
+    return services.indexOf(opts.serviceId)!==-1?{allowed:true,reason:st}:{allowed:false,reason:"not-in-plan"};
+  }
+  function paymentActivation(request,paymentConfirmed){
+    if(!paymentConfirmed)return {activate:false,status:"awaiting_payment_confirmation"};
+    return {activate:true,status:"active",planId:request&&request.planId};
+  }
+  function saasStats(subs,requests,ledger,now){
+    subs=(subs||[]).filter(function(x){return !x.archived&&x.email!=="halshuhiyb@gmail.com";});
+    var by={trial:0,active:0,expired:0,cancelled:0,suspended:0},plans={};
+    subs.forEach(function(x){var st=effectiveSubscriptionStatus(x,now);if(by[st]!=null)by[st]++;
+      if(x.planName)plans[x.planName]=(plans[x.planName]||0)+1;});
+    var rev=(ledger||[]).filter(function(e){return e.kind==="revenue";}).reduce(function(a,e){return a+(+e.amount||0);},0);
+    var refunds=(ledger||[]).filter(function(e){return e.kind==="reversal";}).reduce(function(a,e){return a+(+e.amount||0);},0);
+    var best=Object.keys(plans).sort(function(a,b){return plans[b]-plans[a];})[0]||null;
+    return {total:subs.length,active:by.active,trial:by.trial,expired:by.expired,cancelled:by.cancelled,
+      suspended:by.suspended,pendingRequests:(requests||[]).filter(function(r){return r.status==="pending"&&!r.archived;}).length,
+      revenue:rev,refunds:refunds,netRevenue:rev-refunds,bestPlan:best,
+      cancellationRate:subs.length?Math.round(by.cancelled/subs.length*1000)/10:null};
+  }
+
   var api = { VERSION: VERSION, compareVersion: compareVersion, agentHealth: agentHealth, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
     sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
@@ -438,7 +516,7 @@
     applyMode: applyMode, evaluateAlerts: evaluateAlerts, recordSpeed: recordSpeed, weeklyReport: weeklyReport,
     makeBackup: makeBackup, restoreBackup: restoreBackup, sanitizeBackup: sanitizeBackup,
     wifiQrPayload: wifiQrPayload, qrMatrix: qrMatrix, coverageVerdict: coverageVerdict,
-    nextSchedule: nextSchedule, dashboardSnapshot: dashboardSnapshot };
+    nextSchedule: nextSchedule, dashboardSnapshot: dashboardSnapshot, SERVICE_CATALOG:SERVICE_CATALOG, PERMISSIONS:PERMISSIONS, DEFAULT_ROLES:DEFAULT_ROLES, hasPermission:hasPermission, normalizePlan:normalizePlan, effectiveSubscriptionStatus:effectiveSubscriptionStatus, trialNotice:trialNotice, canUseService:canUseService, paymentActivation:paymentActivation, saasStats:saasStats };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.NetProCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

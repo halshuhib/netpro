@@ -161,7 +161,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=351#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=360#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -217,7 +217,7 @@
   var FREE_LIMITS = { support: 2, speed: 2, coverage: 5, qr: 3, schedule: 5, dns: 2, diag: 2 };
   function freeUnlimited() {
     return !!(ownerSession || (subscriberSession && state.account &&
-      (state.account.status === "active" || state.account.status === "trial")));
+      ["active","trial"].indexOf(C.effectiveSubscriptionStatus(state.account))!==-1));
   }
   function freeUsage(key) {
     var today = new Date().toISOString().slice(0, 10);
@@ -578,7 +578,7 @@
         return Cloud.sendVerify(u).then(function () { return Cloud.signOut(); })
           .then(function () { throw new Error("بريد مالك المنصة غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق إلى بريدك. وثّقه ثم سجّل دخولك."); });
       }
-      ownerSession = true; cloudUser = u;
+      ownerSession = true; cloudUser = u; Cloud.loginLog({email:u.email,role:"super_admin"});
       return Cloud.ensureOwnerRecord().catch(function () {})
         .then(function () { return loadPricing(); })
         .then(function (pricing) {
@@ -799,8 +799,10 @@
         marketingConsent: !!prof.marketingConsent, plan: prof.planName || "تجربة مجانية 14 يومًا",
         planId: prof.planId, status: prof.status, trialStart: prof.trialStart,
         referralCode: prof.referralCode || null, archived: !!prof.archived,
-        expiresAt: prof.expiresAt || null };
-      subscriberSession = true;
+        expiresAt: prof.expiresAt || null, trialEndsAt: prof.trialEndsAt || null,
+        trialUsed: !!prof.trialUsed, serviceOverrides: prof.serviceOverrides || {},
+        history: prof.history || [] };
+      subscriberSession = true; Cloud.loginLog({email:u.email,role:"subscriber"});
       return Cloud.loadTenantSettings(u.uid).then(function (settings) {
         if (settings) store.set("servicesReal", settings);
       }).catch(function () {});
@@ -809,10 +811,18 @@
   // Single source of pricing: Firestore platform/pricing; defaults only
   // until the owner saves prices there.
   function defaultPlans() { return [
-    { id: "free", name: "المجانية", price: 0, desc: "فحص دعم، حاسبة جدولة، فاحص تغطية، دليل DNS، QR ضيوف أساسي." },
-    { id: "basic", name: "الأساسية", price: 19, desc: "شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص وتنبيهات." },
-    { id: "family", name: "العائلية", price: 39, desc: "كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية." }]; }
-  function platformPlans() { return (pricingCache && pricingCache.plans) || defaultPlans(); }
+    { id:"free",name:"المجانية",price:0,desc:"فحص دعم، حاسبة جدولة، فاحص تغطية، دليل DNS، QR ضيوف أساسي.",services:["diagnostics","support"],maxDevices:10,maxRouters:1,supportLevel:"أساسي",sortOrder:0 },
+    { id:"basic",name:"الأساسية",price:19,desc:"شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص وتنبيهات.",services:["overview","devices","wifi","sites","alerts","diagnostics","support"],maxDevices:30,maxRouters:1,supportLevel:"أساسي",sortOrder:1 },
+    { id:"advanced",name:"المتقدمة",price:29,desc:"التحكم بالسرعة والضيوف والتقارير.",services:["overview","devices","wifi","sites","speed","guests","alerts","reports","diagnostics","support"],maxDevices:60,maxRouters:2,supportLevel:"متقدم",sortOrder:2 },
+    { id:"family",name:"العائلية",price:39,desc:"كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية.",services:C.SERVICE_CATALOG.map(function(x){return x.id;}),maxDevices:100,maxRouters:3,parental:true,supportLevel:"أولوية",sortOrder:3 },
+    { id:"pro",name:"الاحترافية",price:59,desc:"جميع الخدمات المتقدمة وحدود أوسع ودعم أولوية.",services:C.SERVICE_CATALOG.map(function(x){return x.id;}),maxDevices:250,maxRouters:5,parental:true,supportLevel:"أولوية قصوى",sortOrder:4 }]; }
+  function allPlatformPlans() { return ((pricingCache && pricingCache.plans) || defaultPlans())
+    .map(function(pl,i){return C.normalizePlan(pl,i);}).sort(function(a,b){return a.sortOrder-b.sortOrder;}); }
+  function platformPlans() { return allPlatformPlans().filter(function(pl){return pl.active&&!pl.archived;}); }
+  function trialConfig() { var t=(pricingCache&&pricingCache.trial)||{};
+    return { enabled:t.enabled!==false, days:Math.max(0,+(t.days==null?14:t.days)||0),
+      services:Array.isArray(t.services)?t.services:C.SERVICE_CATALOG.map(function(x){return x.id;}) }; }
+  function platformSettings() { return (pricingCache&&pricingCache.settings)||{}; }
   function annualDiscount() { return pricingCache ? (+pricingCache.annualDiscountPercent || 0) : 0; }
   function vatRegistered() { return /^3\d{13}3$/.test(String((pricingCache && pricingCache.vatNumber) || "")); }
   function priceVatNote(price) {
@@ -823,7 +833,7 @@
       "تُستخرج منه في الفاتورة: خاضع " + (Math.round((price - tax) * 100) / 100) +
       " ر.س + ضريبة " + tax + " ر.س، دون أي إضافة فوق السعر المعلن عند الدفع.</p>";
   }
-  function annualPrice(plan) { return Math.round(plan.price * 12 * (1 - annualDiscount() / 100)); }
+  function annualPrice(plan) { return plan.annualPrice!=null ? plan.annualPrice : Math.round(plan.price * 12 * (1 - annualDiscount() / 100)); }
   function loadPricing() {
     if (!Cloud || !Cloud.ready) return Promise.resolve(null);
     return Cloud.getPricing().then(function (pricing) {
@@ -834,9 +844,7 @@
 
   function subscriptionExpired() {
     if (!state.account) return false;
-    if (state.account.status === "expired" || state.account.status === "cancelled") return true;
-    if (state.account.status === "trial") return !C.trialState(state.account.trialStart, Date.now()).active;
-    return !!(state.account.expiresAt && state.account.expiresAt <= Date.now());
+    return ["expired","cancelled","suspended","archived"].indexOf(C.effectiveSubscriptionStatus(state.account))!==-1;
   }
   function currentPlanObj() {
     if (!state.account) return null;
@@ -1020,49 +1028,79 @@
     Promise.all([Cloud.listSubscribers(), Cloud.allRequests(), Cloud.listModelRequests(),
                  Cloud.allTickets(), Cloud.allMail(), Cloud.listCoupons(), loadPricing(),
                  Cloud.allReferrals().catch(function () { return []; }),
-                 Cloud.listLedger().catch(function () { return []; })])
+                 Cloud.listLedger().catch(function () { return []; }),
+                 Cloud.listCollection("staffUsers").catch(function(){return [];}),
+                 Cloud.listCollection("staffRoles").catch(function(){return [];}),
+                 Cloud.listCollection("auditLogs").catch(function(){return [];}),
+                 Cloud.listCollection("loginLogs").catch(function(){return [];})])
     .then(function (res) {
       var subs = res[0].filter(function (x) { return x.email !== OWNER_EMAIL; });
       var reqs = res[1], models = C.aggregateSupportRequests(res[2].map(function (r) {
         return Object.assign({}, r, { at: fmtDate(r.createdAt) }); }));
-      var tickets = res[3], mail = res[4], coupons = res[5], plans = platformPlans(), referrals = res[7] || [], ledger = res[8] || [];
+      var tickets = res[3], mail = res[4], coupons = res[5], plans = allPlatformPlans(), referrals = res[7] || [], ledger = res[8] || [];
+      var staffUsers=res[9]||[], staffRoles=res[10]||[], auditLogs=res[11]||[], loginLogs=res[12]||[];
+      var stats=C.saasStats(subs,reqs,ledger), tc=trialConfig(), pset=platformSettings();
+      var roles=C.DEFAULT_ROLES.map(function(r){var saved=staffRoles.filter(function(x){return x.id===r.id;})[0];return saved?Object.assign({},r,saved,{locked:r.locked}):r;})
+        .concat(staffRoles.filter(function(x){return !C.DEFAULT_ROLES.some(function(r){return r.id===x.id;});}));
       var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
       var activeSubs = subs.filter(function (x) { return !x.archived; });
       var archivedSubs = subs.filter(function (x) { return x.archived; });
       panel.innerHTML =
-        '<div class="portal-layout"><aside class="side-nav" aria-label="قائمة إدارة مالك المنصة">' +
-        '<h3>إدارة المنصة</h3><div class="side-group">باقتي</div>' +
-        '<span class="badge">👑 باقتي الحالية: مالك المنصة</span>' +
-        '<div class="side-group">المشتركون والاشتراكات</div>' +
-        '<button type="button" data-owner-jump="ownerRequests">طلبات الاشتراك والترقية والتمديد</button>' +
-        '<button type="button" data-owner-jump="ownerContact">المشتركون ومركز التواصل</button>' +
-        '<button type="button" data-owner-jump="ownerBroadcast">تواصل جماعي</button>' +
-        '<button type="button" data-owner-jump="ownerReferrals">الإحالات</button>' +
-        '<div class="side-group">الباقات والمالية</div>' +
-        '<button type="button" data-owner-jump="ownerPlans">إدارة الباقات</button>' +
-        '<button type="button" data-owner-jump="ownerCoupons">أكواد الخصم</button>' +
-        '<button type="button" data-owner-jump="ownerFinance">الإدارة المالية والفوترة</button>' +
-        '<div class="side-group">التواصل والدعم</div>' +
-        '<button type="button" data-owner-jump="ownerMail">البريد الداخلي</button>' +
-        '<button type="button" data-owner-jump="ownerSupport">طلبات الدعم</button>' +
-        '<button type="button" data-owner-jump="ownerModels">طلبات إدراج الطرازات</button>' +
-        '<div class="side-group">الإعدادات</div>' +
-        '<button type="button" data-owner-jump="ownerFinance">بيانات السجل الضريبي والفوترة</button></aside>' +
+        '<div class="portal-layout saas-layout"><aside class="side-nav saas-side" aria-label="قائمة مالك البوابة Super Admin">' +
+        '<h3>👑 مالك البوابة</h3><span class="badge">Super Admin — كامل الصلاحيات</span>' +
+        '<div class="side-group">باقتي</div><span class="badge">باقتي الحالية: مالك المنصة — أعلى باقة كاملة</span>' +
+        '<button type="button" data-owner-jump="ownerHome">🏠 الرئيسية والإحصائيات</button>' +
+        '<button type="button" data-owner-jump="ownerContact">👥 إدارة المشتركين</button>' +
+        '<button type="button" data-owner-jump="ownerPlans">📦 إدارة الباقات</button>' +
+        '<button type="button" data-owner-jump="ownerSubscriptions">🔁 الاشتراكات</button>' +
+        '<button type="button" data-owner-jump="ownerFinance">💳 المدفوعات والفواتير</button>' +
+        '<button type="button" data-owner-jump="ownerNetworks">🌐 الشبكات والراوترات</button>' +
+        '<button type="button" data-owner-jump="ownerServices">🧩 إدارة الخدمات</button>' +
+        '<button type="button" data-owner-jump="ownerCoupons">🏷️ إدارة الخصومات</button>' +
+        '<button type="button" data-owner-jump="ownerUsers">🔐 المستخدمون والصلاحيات RBAC</button>' +
+        '<button type="button" data-owner-jump="ownerSupport">🛟 الدعم الفني</button>' +
+        '<button type="button" data-owner-jump="ownerNotifications">🔔 الإشعارات</button>' +
+        '<button type="button" data-owner-jump="ownerReports">📊 التقارير</button>' +
+        '<button type="button" data-owner-jump="ownerSettings">⚙️ إعدادات النظام</button>' +
+        '<button type="button" data-owner-jump="ownerAudit">🧾 سجل العمليات</button></aside>' +
         '<div class="portal-content">' +
         '<div class="notice"><strong>Firebase مربوط ✅</strong> مشروع netpro-a4814 (Spark مجاني). ' +
         'أنت مالك المنصة الأساسي الوحيد، وبيانات شبكات المشتركين معزولة عنك بقواعد Firestore.</div>' +
-        '<div class="grid"><div class="card"><h3>المشتركون النشطون</h3><div class="price">' + activeSubs.length + '</div><p>لا تشملك كمالك منصة، والمؤرشفون مستبعدون من العدّ.</p></div>' +
-        '<div class="card"><h3>طلبات بانتظار اعتمادك</h3><div class="price">' + pending.length + '</div><p>اعتمادك لا يعني قبضًا؛ لا بيع أو قبض قبل الحسم النظامي.</p></div>' +
-        '<div class="card"><h3>طلبات الطرازات</h3><div class="price">' + res[2].length + '</div><p>بيانات تقنية فقط بموافقة العملاء.</p></div>' +
-        '<div class="card"><h3>طلبات الدعم</h3><div class="price">' + tickets.length + '</div><p>من داخل البوابة.</p></div></div>' +
-        '<h4 id="ownerPlans">إدارة الباقات (مصدر واحد: Firestore platform/pricing)</h4>' + plans.map(function (pl, i) {
-          return '<div class="row"><div><label>' + esc(pl.name) + ' — السعر الشهري ر.س</label>' +
-            '<input id="planPrice' + i + '" type="number" min="0" value="' + pl.price + '"></div></div>';
-        }).join("") +
-        '<div class="row"><div><label>خصم الاشتراك السنوي ٪ (يُحسب السنوي تلقائيًا)</label>' +
-        '<input id="annualDiscount" type="number" min="0" max="90" value="' + annualDiscount() + '"></div></div>' +
-        '<p><button class="btn" id="plansSave">حفظ الباقات في Firestore</button></p>' +
-        '<h4>أكواد الخصم</h4><p>الافتراضي عند العميل «بلا خصم» حتى يختار الكود ويضغط تطبيق. كودك 100٪ لاشتراكك ببريد منفصل إن أردت استخدام النظام.</p>' +
+        '<h4 id="ownerHome">رئيسية مالك البوابة — إحصائيات المنصة SaaS</h4>' +
+        '<div class="grid saas-stats">' +
+        '<div class="card stat-card"><h3>إجمالي المشتركين</h3><div class="price">'+stats.total+'</div><p>لا تشملك كمالك بوابة، والمؤرشفون مستبعدون.</p></div>' +
+        '<div class="card stat-card"><h3>اشتراكات نشطة</h3><div class="price">'+stats.active+'</div><p>تجريبية: '+stats.trial+' — منتهية: '+stats.expired+'</p></div>' +
+        '<div class="card stat-card"><h3>إيرادات مثبتة</h3><div class="price">'+stats.netRevenue+' ر.س</div><p>بعد الاستردادات الموثقة '+stats.refunds+' ر.س.</p></div>' +
+        '<div class="card stat-card"><h3>MRR تقريبي</h3><div class="price">--</div><p>لا يُحسب إلا من اشتراكات مدفوعة مثبتة؛ لا قيم وهمية.</p></div>' +
+        '<div class="card stat-card"><h3>طلبات بانتظارك</h3><div class="price">'+stats.pendingRequests+'</div><p>الاعتماد لا يفعّل؛ التفعيل بعد تأكيد الدفع.</p></div>' +
+        '<div class="card stat-card"><h3>الأكثر مبيعًا</h3><div class="price">'+esc(stats.bestPlan||"--")+'</div><p>إلغاء: '+stats.cancelled+' — معدل الإلغاء: '+(stats.cancellationRate==null?"--":stats.cancellationRate+"٪")+'</p></div></div>' +
+        '<div class="card"><h3>نمو الاشتراكات</h3><p>الرسم من طلبات حقيقية فقط؛ إن لم توجد بيانات يظهر --.</p><div class="saas-bars">' +
+        (reqs.length?reqs.slice(-8).map(function(r){return '<span title="'+esc(r.planName)+'"></span>';}).join(""):'<strong>--</strong>')+'</div></div>' +
+        '<h4 id="ownerPlans">إدارة الباقات التجارية — مرنة وغير محدودة دون تعديل كود</h4>' +
+        '<p>لكل باقة: اسم ووصف وسعر شهري وسنوي وخدمات وحد أجهزة وراوترات واستهلاك ورقابة أبوية وأمان وتشخيص ودعم وحالة وترتيب. الأرشفة بدل الحذف.</p>' +
+        plans.map(function(pl,i){return '<div class="card plan-editor"><h3>'+esc(pl.name)+' '+(pl.archived?'<span class="badge off">مؤرشفة</span>':pl.active?'<span class="badge">تعمل الآن</span>':'<span class="badge off">موقوفة</span>')+'</h3>' +
+          '<div class="row"><div><label>اسم الباقة</label><input data-plan="'+i+'" data-field="name" value="'+esc(pl.name)+'"></div>' +
+          '<div><label>الوصف</label><input data-plan="'+i+'" data-field="desc" value="'+esc(pl.desc)+'"></div></div>' +
+          '<div class="row"><div><label>السعر الشهري ر.س</label><input data-plan="'+i+'" data-field="price" type="number" min="0" value="'+pl.price+'"></div>' +
+          '<div><label>السعر السنوي ر.س (فارغ=تلقائي)</label><input data-plan="'+i+'" data-field="annualPrice" type="number" min="0" value="'+(pl.annualPrice==null?"":pl.annualPrice)+'"></div>' +
+          '<div><label>ترتيب العرض</label><input data-plan="'+i+'" data-field="sortOrder" type="number" value="'+pl.sortOrder+'"></div></div>' +
+          '<div class="row"><div><label>عدد الأجهزة</label><input data-plan="'+i+'" data-field="maxDevices" type="number" min="0" value="'+(pl.maxDevices==null?"":pl.maxDevices)+'"></div>' +
+          '<div><label>عدد الراوترات</label><input data-plan="'+i+'" data-field="maxRouters" type="number" min="0" value="'+pl.maxRouters+'"></div>' +
+          '<div><label>حد الاستهلاك GB</label><input data-plan="'+i+'" data-field="usageLimitGb" type="number" min="0" value="'+(pl.usageLimitGb==null?"":pl.usageLimitGb)+'"></div></div>' +
+          '<div class="row"><div><label>الأمان</label><input data-plan="'+i+'" data-field="security" value="'+esc(pl.security)+'"></div>' +
+          '<div><label>التشخيص</label><input data-plan="'+i+'" data-field="diagnostics" value="'+esc(pl.diagnostics)+'"></div>' +
+          '<div><label>مستوى الدعم</label><input data-plan="'+i+'" data-field="supportLevel" value="'+esc(pl.supportLevel)+'"></div></div>' +
+          '<label>الخدمات المتاحة</label><div class="check-grid">'+C.SERVICE_CATALOG.map(function(sv){return '<label><input type="checkbox" style="width:auto" data-plan-service="'+i+'" value="'+sv.id+'"'+(pl.services.indexOf(sv.id)!==-1?' checked':'')+'> '+esc(sv.label)+'</label>';}).join("")+'</div>' +
+          '<p><label><input type="checkbox" style="width:auto" data-plan="'+i+'" data-field="parental"'+(pl.parental?' checked':'')+'> رقابة أبوية</label> ' +
+          '<label><input type="checkbox" style="width:auto" data-plan="'+i+'" data-field="active"'+(pl.active?' checked':'')+'> باقة مفعلة</label> ' +
+          '<button class="btn ghost" data-plan-archive="'+i+'">'+(pl.archived?'استعادة الباقة من الأرشفة':'أرشفة الباقة')+'</button></p></div>';}).join("") +
+        '<div class="row"><div><label>خصم الاشتراك السنوي ٪</label><input id="annualDiscount" type="number" min="0" max="90" value="'+annualDiscount()+'"></div></div>' +
+        '<p><button class="btn" id="plansSave">حفظ الباقات في Firestore</button> <button class="btn ghost" id="planAdd">إنشاء باقة جديدة</button></p>' +
+        '<h4>إعدادات الفترة التجريبية</h4><p>منع تكرار التجربة للحساب نفسه، واستثناء أو تمديد أو منح بقرارك من بطاقة المشترك.</p>' +
+        '<div class="row"><div><label>مدة التجربة بالأيام</label><input id="trialDays" type="number" min="0" value="'+tc.days+'"></div>' +
+        '<div><label><input type="checkbox" id="trialEnabled" style="width:auto"'+(tc.enabled?' checked':'')+'> التجربة مفعلة</label></div></div>' +
+        '<label>خدمات التجربة</label><div class="check-grid">'+C.SERVICE_CATALOG.map(function(sv){return '<label><input type="checkbox" style="width:auto" data-trial-service value="'+sv.id+'"'+(tc.services.indexOf(sv.id)!==-1?' checked':'')+'> '+esc(sv.label)+'</label>';}).join("")+'</div>' +
+        '<h4 id="ownerCoupons">إدارة الخصومات — أكواد الخصم</h4><p>الافتراضي عند العميل «بلا خصم» حتى يختار الكود ويضغط تطبيق. كودك 100٪ لاشتراكك ببريد منفصل إن أردت استخدام النظام.</p>' +
         (coupons.length ? coupons.map(function (c) {
           return '<p><strong dir="ltr">' + esc(c.id) + '</strong> — خصم ' + c.discountPercent + '٪ — ' +
             (c.active ? 'يعمل الآن' : 'موقوف') + ' — ينتهي ' + fmtDate(c.expiresAt) +
@@ -1083,7 +1121,12 @@
             ' — كود إحالته: ' + esc(x.referralCode || "--") +
             '<br><button class="btn ghost" data-contact-mail="' + x.id + '">مراسلة داخلية</button> ' +
             (x.marketingConsent && wa ? '<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">واتساب</a> ' : '') +
-            '<button class="btn ghost" data-archive-sub="' + x.id + '">أرشفة المشترك</button></p>';
+            '<button class="btn ghost" data-archive-sub="' + x.id + '">أرشفة المشترك</button> ' +
+            '<button class="btn ghost" data-sub-action="extend-trial" data-sub-id="'+x.id+'">تمديد التجربة 14 يومًا</button> ' +
+            '<button class="btn ghost" data-sub-action="grant-trial" data-sub-id="'+x.id+'">منح/استثناء تجربة</button> ' +
+            '<button class="btn ghost" data-sub-action="suspend" data-sub-id="'+x.id+'">إيقاف مؤقت</button> ' +
+            '<button class="btn ghost" data-sub-action="reactivate" data-sub-id="'+x.id+'">إعادة تفعيل</button> ' +
+            '<button class="btn ghost" data-sub-action="free-sub" data-sub-id="'+x.id+'">منح اشتراك مجاني</button></p>';
         }).join("") : '<p>لا مشتركين نشطين بعد.</p>') +
         (archivedSubs.length ? '<h4>المشتركون المؤرشفون (أرشفة لا حذف)</h4>' + archivedSubs.map(function (x) {
           return '<p><strong>' + esc(x.name) + '</strong> — ' + esc(x.email) +
@@ -1173,6 +1216,28 @@
             '<br>مدين: ' + esc(e.debit) + ' — دائن: ' + esc(e.credit) + ' — بواسطة ' + esc(e.by || OWNER_EMAIL) +
             (e.note ? ' — ' + esc(e.note) : '') + '</p>';
         }).join("") : '<p>لا قيود مالية بعد.</p>') +
+        '<h4 id="ownerSubscriptions">إدارة الاشتراكات</h4><p>تجريبية '+stats.trial+' — نشطة '+stats.active+' — منتهية '+stats.expired+' — ملغاة '+stats.cancelled+' — موقوفة '+stats.suspended+'. الترقية والتمديد والتخفيض بعد الانتهاء، وسجل كل اشتراك في بطاقة المشترك وتاريخه.</p>' +
+        '<h4 id="ownerNetworks">إدارة الشبكات والراوترات</h4><p>طلبات الطرازات '+res[2].length+' ببيانات تقنية وبموافقة العميل. بيانات شبكات المشتركين معزولة عنك بقواعد Firestore فلا تراها؛ حالة الاتصال الحقيقية تظهر للمشترك من وسيطه أو --.</p>' +
+        '<h4 id="ownerServices">التحكم المركزي بالخدمات</h4><p>فعّل أو عطّل أو قيّد خدمة لكل باقة من محرر الباقات، وامنح استثناء لمشترك من إعدادات خدمته، أو أوقف خدمة للصيانة على مستوى المنصة.</p>' +
+        '<div class="check-grid">'+C.SERVICE_CATALOG.map(function(sv){var off=(pset.maintenanceServices||[]).indexOf(sv.id)!==-1;return '<label><input type="checkbox" style="width:auto" data-maintenance-service value="'+sv.id+'"'+(off?' checked':'')+'> صيانة/إيقاف '+esc(sv.label)+'</label>';}).join("")+'</div>' +
+        '<p><button class="btn ghost" id="maintenanceSave">حفظ إيقاف الخدمات للصيانة</button></p>' +
+        '<h4 id="ownerUsers">إدارة المستخدمين والصلاحيات RBAC</h4><p>مالك البوابة Super Admin كامل الصلاحيات ولا يُعطّل ولا تُسحب صلاحياته. بقية الأدوار قابلة للتعديل وإنشاء أدوار جديدة.</p>' +
+        roles.map(function(r){return '<div class="card"><h3>'+esc(r.label)+' <small dir="ltr">'+esc(r.id)+'</small></h3><div class="check-grid">'+C.PERMISSIONS.map(function(pm){return '<label><input type="checkbox" style="width:auto" data-role-perm="'+esc(r.id)+'" value="'+pm+'"'+(r.locked||r.permissions.indexOf(pm)!==-1?' checked':'')+(r.locked?' disabled':'')+'> '+pm+'</label>';}).join("")+'</div>'+(r.locked?'<span class="badge">مقفل — مالك البوابة</span>':'<button class="btn ghost" data-role-save="'+esc(r.id)+'">حفظ صلاحيات الدور</button>')+'</div>';}).join("") +
+        '<div class="row"><div><label>اسم دور جديد</label><input id="newRoleName" placeholder="مثال: مشرف منطقة"></div><div><label>معرف الدور</label><input id="newRoleId" dir="ltr" placeholder="region_admin"></div></div>' +
+        '<p><button class="btn ghost" id="roleCreate">إنشاء دور جديد</button></p>' +
+        '<h4>الموظفون</h4>'+(staffUsers.length?staffUsers.map(function(u){return '<p><strong>'+esc(u.name||"--")+'</strong> — '+esc(u.email)+' — الدور: '+esc(u.role)+' — '+(u.archived?'مؤرشف':'يعمل الآن')+' <button class="btn ghost" data-staff-archive="'+u.id+'">'+(u.archived?'استعادة الموظف':'أرشفة الموظف')+'</button></p>';}).join(""):'<p>لا موظفين بعد؛ أنشئ حساباتهم في Firebase Auth ثم عيّن الدور هنا ببريدهم.</p>') +
+        '<div class="row"><div><label>اسم الموظف</label><input id="staffName"></div><div><label>بريد الموظف</label><input id="staffEmail" type="email" dir="ltr"></div>' +
+        '<div><label>الدور</label><select id="staffRole">'+roles.filter(function(r){return r.id!=="super_admin"&&r.id!=="subscriber";}).map(function(r){return '<option value="'+r.id+'">'+esc(r.label)+'</option>';}).join("")+'</select></div></div>' +
+        '<p><button class="btn ghost" id="staffAdd">تعيين دور موظف</button></p>' +
+        '<h4 id="ownerNotifications">الإشعارات</h4><p>إشعارات النظام والبريد الداخلي تعمل الآن. SMS وبوابات الدفع قابلة للتكامل لاحقًا دون ادعاء ربط أو تكلفة الآن.</p>' +
+        '<h4 id="ownerReports">التقارير</h4><p>الإيرادات الصافية '+stats.netRevenue+' ر.س — النمو والاستخدام من بيانات حقيقية أو -- — الاشتراكات النشطة '+stats.active+' — التجريبية '+stats.trial+' — الأكثر مبيعًا '+esc(stats.bestPlan||"--")+'.</p>' +
+        '<h4 id="ownerSettings">إعدادات النظام</h4><p>الهوية: نت برو NetPro — الدفع الحالي تحويل باعتمادك بعد الاستلام، وبوابات الدفع قابلة للتكامل لاحقًا. الأمان: عزل Multi-Tenant وقواعد Firestore وتدقيق؛ MFA غير مدّعاة إن لم تتوفر فعليًا في Firebase. النسخ الاحتياطي من إعدادات المشترك وتصدير التقارير.</p>' +
+        '<div class="row"><div><label>اسم المنصة</label><input id="platformName" value="'+esc(pset.name||"نت برو NetPro")+'"></div></div>' +
+        '<p><button class="btn ghost" id="platformSettingsSave">حفظ إعدادات النظام</button></p>' +
+        '<h4 id="ownerAudit">سجل العمليات والتدقيق</h4>' +
+        (auditLogs.length?auditLogs.slice().reverse().slice(0,30).map(function(a){return '<p>'+fmtDate(a.createdAt)+' — '+esc(a.action)+' — '+esc(a.by||"--")+' — '+esc(a.detail||"")+'</p>';}).join(""):'<p>لا عمليات مدققة بعد أو قواعد التدقيق لم تُنشر بعد.</p>') +
+        '<h4>سجل تسجيل الدخول</h4>' +
+        (loginLogs.length?loginLogs.slice().reverse().slice(0,20).map(function(a){return '<p>'+fmtDate(a.createdAt)+' — '+esc(a.email||"--")+' — '+esc(a.role||"--")+'</p>';}).join(""):'<p>لا سجلات دخول بعد أو قواعدها لم تُنشر بعد.</p>') +
         '<h4 id="ownerModels">طلبات إدراج الطرازات</h4>' + (models.length ? models.map(function (r) {
           return '<p><strong>' + esc(r.brand) + ' ' + esc(r.model) + '</strong> (' + esc(r.firmware) + ') — ' +
             r.count + ' طلب — ' + esc(r.status) + '</p>';
@@ -1189,17 +1254,55 @@
           if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
         };
       });
-      panel.querySelector("#plansSave").onclick = function () {
-        var next = plans.map(function (pl, i) {
-          var v = +panel.querySelector("#planPrice" + i).value;
-          return { id: pl.id, name: pl.name, price: isFinite(v) && v >= 0 ? v : pl.price, desc: pl.desc };
-        });
-        var disc = Math.min(90, Math.max(0, +panel.querySelector("#annualDiscount").value || 0));
-        Cloud.savePricing({ plans: next, annualDiscountPercent: disc, trialDays: 14, vatNumber: (pricingCache && pricingCache.vatNumber) || null })
-          .then(function () { pricingCache = { plans: next, annualDiscountPercent: disc, vatNumber: (pricingCache && pricingCache.vatNumber) || null }; renderPlans();
-            toast("حُفظت الباقات في Firestore وظهرت للزوار فورًا."); renderOwnerPanel(panel); })
-          .catch(function (e) { toast(Cloud.errAr(e)); });
-      };
+      function collectPlans(){return plans.map(function(pl,i){var out=Object.assign({},pl);
+        panel.querySelectorAll('[data-plan="'+i+'"]').forEach(function(el){var f=el.dataset.field;
+          out[f]=el.type==="checkbox"?el.checked:(el.value===""?null:(el.type==="number"?+el.value:el.value));});
+        out.services=[];panel.querySelectorAll('[data-plan-service="'+i+'"]:checked').forEach(function(el){out.services.push(el.value);});
+        return C.normalizePlan(out,i);});}
+      function savePricingAll(nextPlans,msg){var disc=Math.min(90,Math.max(0,+panel.querySelector("#annualDiscount").value||0));
+        var trial={enabled:panel.querySelector("#trialEnabled").checked,days:Math.max(0,+panel.querySelector("#trialDays").value||0),services:[]};
+        panel.querySelectorAll("[data-trial-service]:checked").forEach(function(el){trial.services.push(el.value);});
+        var next=Object.assign({},pricingCache||{},{plans:nextPlans,annualDiscountPercent:disc,trialDays:trial.days,trial:trial,vatNumber:(pricingCache&&pricingCache.vatNumber)||null});
+        return Cloud.savePricing(next).then(function(){pricingCache=next;renderPlans();Cloud.audit({action:"plans.save",by:OWNER_EMAIL,detail:msg});
+          toast(msg);renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});}
+      panel.querySelector("#plansSave").onclick=function(){savePricingAll(collectPlans(),"حُفظت الباقات وخدمات التجربة في Firestore وظهرت فورًا دون تعديل كود.");};
+      panel.querySelector("#planAdd").onclick=function(){var next=collectPlans();next.push(C.normalizePlan({id:"plan-"+Date.now(),name:"باقة جديدة",price:0,desc:"وصف الباقة",services:["overview","support"],sortOrder:next.length},next.length));
+        savePricingAll(next,"أُنشئت باقة جديدة؛ عدّل اسمها وسعرها وخدماتها ثم احفظ.");};
+      panel.querySelectorAll("[data-plan-archive]").forEach(function(b){b.onclick=function(){var next=collectPlans();var pl=next[+b.dataset.planArchive];
+        confirmAction(pl.archived?"استعادة باقة":"أرشفة باقة",(pl.archived?"ستُستعاد باقة ":"ستُؤرشف باقة ")+pl.name+" دون حذف ودون مساس باشتراكات قائمة.",function(){pl.archived=!pl.archived;savePricingAll(next,pl.archived?"أُرشفت الباقة دون حذف.":"استُعيدت الباقة من الأرشفة.");});};});
+      panel.querySelectorAll("[data-sub-action][data-sub-id]").forEach(function(b){b.onclick=function(){var x=subs.filter(function(y){return y.id===b.dataset.subId;})[0];var act=b.dataset.subAction;
+        var labels={"extend-trial":"تمديد التجربة","grant-trial":"منح/استثناء تجربة","suspend":"إيقاف مؤقت","reactivate":"إعادة تفعيل","free-sub":"منح اشتراك مجاني"};
+        confirmAction(labels[act],"سيُنفذ «"+labels[act]+"» للمشترك "+x.name+" ("+x.email+") دون حذف بياناته، ويُسجل في التدقيق.",function(){
+          var patch={};var now=Date.now();
+          if(act==="extend-trial"||act==="grant-trial")patch={status:"trial",trialUsed:true,trialStart:x.trialStart||now,trialEndsAt:Math.max(now,x.trialEndsAt||0)+trialConfig().days*86400000};
+          if(act==="suspend")patch={status:"suspended"};
+          if(act==="reactivate")patch={status:(x.expiresAt&&x.expiresAt>now)?"active":"expired",archived:false};
+          if(act==="free-sub")patch={status:"active",planName:"اشتراك مجاني ممنوح",expiresAt:Math.max(now,x.expiresAt||0)+30*86400000};
+          Cloud.updateSubscriber(x.id,patch).then(function(){Cloud.audit({action:"subscriber."+act,by:OWNER_EMAIL,detail:x.email});
+            Cloud.notify({toUid:x.id,title:labels[act],body:"حدّث مالك البوابة حالة اشتراكك: "+labels[act]+". بياناتك محفوظة."}).catch(function(){});
+            toast("تم «"+labels[act]+"» للمشترك "+x.name+".");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});});};});
+      panel.querySelectorAll("[data-role-save]").forEach(function(b){b.onclick=function(){var role=roles.filter(function(r){return r.id===b.dataset.roleSave;})[0];var perms=[];
+        panel.querySelectorAll('[data-role-perm="'+role.id+'"]:checked').forEach(function(el){perms.push(el.value);});
+        Cloud.setDoc("staffRoles/"+role.id,{id:role.id,label:role.label,permissions:perms}).then(function(){Cloud.audit({action:"role.save",by:OWNER_EMAIL,detail:role.id});
+          toast("حُفظت صلاحيات دور "+role.label+".");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};});
+      panel.querySelector("#roleCreate").onclick=function(){var id=panel.querySelector("#newRoleId").value.trim().toLowerCase();var name=panel.querySelector("#newRoleName").value.trim();
+        if(!/^[a-z][a-z0-9_]{2,40}$/.test(id)||!name)return toast("أدخل اسم دور ومعرفًا إنجليزيًا صحيحًا.");
+        Cloud.setDoc("staffRoles/"+id,{id:id,label:name,permissions:["dashboard.view"]}).then(function(){toast("أُنشئ الدور "+name+"; حدد صلاحياته ثم احفظ.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
+      panel.querySelector("#staffAdd").onclick=function(){var email=panel.querySelector("#staffEmail").value.trim().toLowerCase();var name=panel.querySelector("#staffName").value.trim();var role=panel.querySelector("#staffRole").value;
+        if(email===OWNER_EMAIL)return toast("مالك البوابة Super Admin لا يُعيّن موظفًا ولا تُسحب صلاحياته.");
+        if(!name||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return toast("أدخل اسم الموظف وبريدًا صحيحًا.");
+        Cloud.setDoc("staffUsers/"+email.replace(/[^a-z0-9]/g,"_"),{name:name,email:email,role:role,archived:false}).then(function(){Cloud.audit({action:"staff.assign",by:OWNER_EMAIL,detail:email+" "+role});
+          toast("عُيّن دور الموظف "+name+".");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
+      panel.querySelectorAll("[data-staff-archive]").forEach(function(b){b.onclick=function(){var u=staffUsers.filter(function(x){return x.id===b.dataset.staffArchive;})[0];
+        confirmAction(u.archived?"استعادة موظف":"أرشفة موظف","سيُ"+(u.archived?"ستعاد":"ؤرشف")+" الموظف "+u.name+" دون حذف.",function(){
+          Cloud.updateDoc("staffUsers/"+u.id,{archived:!u.archived}).then(function(){toast(u.archived?"استُعيد الموظف.":"أُرشف الموظف دون حذف.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});});};});
+      panel.querySelector("#maintenanceSave").onclick=function(){var off=[];panel.querySelectorAll("[data-maintenance-service]:checked").forEach(function(el){off.push(el.value);});
+        var next=Object.assign({},pricingCache||{plans:collectPlans()},{settings:Object.assign({},platformSettings(),{maintenanceServices:off})});
+        Cloud.savePricing(next).then(function(){pricingCache=next;Cloud.audit({action:"services.maintenance",by:OWNER_EMAIL,detail:off.join(",")});
+          toast(off.length?"أُوقفت خدمات الصيانة المحددة على مستوى المنصة.":"لا خدمات موقوفة للصيانة؛ كل الخدمات تعمل حسب الباقات.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
+      panel.querySelector("#platformSettingsSave").onclick=function(){var next=Object.assign({},pricingCache||{plans:collectPlans()},
+        {settings:Object.assign({},platformSettings(),{name:panel.querySelector("#platformName").value.trim()||"نت برو NetPro"})});
+        Cloud.savePricing(next).then(function(){pricingCache=next;toast("حُفظت إعدادات النظام.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
       panel.querySelector("#couponCreate").onclick = function () {
         var code = panel.querySelector("#couponCode").value.trim().toUpperCase();
         var pct = +panel.querySelector("#couponPct").value;
@@ -1232,16 +1335,13 @@
             " للمشترك " + r.username + ". الاعتماد لا يعني قبضًا؛ لا بيع أو قبض قبل الحسم النظامي.",
             function () { Cloud.updateRequest(r.id, { status: approve ? "approved" : "rejected", ownerNote: note })
             .then(function () {
-              if (!approve) return null;
-              var months = r.billing === "annual" ? 12 : 1;
-              return Cloud.updateSubscriber(r.tenantId, { planId: r.planId, planName: r.planName,
-                status: "active", expiresAt: Date.now() + months * 30 * 86400000 });
+              return null; // approval alone never activates; payment confirmation does
             })
             .then(function () {
               Cloud.notify({ toUid: r.tenantId, title: approve ? "اعتُمد طلبك ✅" : "حالة طلبك",
-                body: approve ? "اعتُمد طلب " + r.planName + " وفُعّلت باقتك." : "رُفض طلب " + r.planName + "؛ راسلنا بالبريد الداخلي للاستفسار." }).catch(function () {});
+                body: approve ? "اعتُمد طلب " + r.planName + " وبانتظار تأكيد الدفع؛ لن تُفعّل الباقة قبل تأكيده." : "رُفض طلب " + r.planName + "؛ راسلنا بالبريد الداخلي للاستفسار." }).catch(function () {});
               toast(approve
-              ? "اعتُمد الطلب وفُعّلت باقة المشترك. لا قبض قبل الاستلام والحسم النظامي."
+              ? "اعتُمد الطلب فقط؛ التفعيل بعد تأكيد الدفع والاستلام والحسم النظامي."
               : "رُفض الطلب وسُجلت حالته للمشترك."); renderOwnerPanel(panel); })
             .catch(function (e) { toast(Cloud.errAr(e)); }); });
         };
@@ -1423,7 +1523,12 @@
                 title: "إيراد " + r.kind + " — " + r.planName + " — " + r.username,
                 debit: "نقدية/محفظة", credit: "إيرادات اشتراكات", by: OWNER_EMAIL,
                 note: "سداد تحويل مثبت باعتماد مالك المنصة" })
-                .then(function () { toast("أُثبت السداد وسُجل القيد المزدوج في سجل التدقيق."); renderOwnerPanel(panel); })
+                .then(function () { var months=r.billing==="annual"?12:1;
+                  return Promise.all([Cloud.updateRequest(r.id,{status:"paid",paymentConfirmedAt:Date.now()}),
+                    Cloud.updateSubscriber(r.tenantId,{planId:r.planId,planName:r.planName,status:"active",
+                      expiresAt:Date.now()+months*30*86400000})]); })
+                .then(function () { Cloud.notify({toUid:r.tenantId,title:"تأكد الدفع وفُعّلت باقتك ✅",body:"فُعّلت باقة "+r.planName+" بعد تأكيد الدفع."}).catch(function(){});
+                  toast("تأكد الدفع وفُعّلت الباقة وسُجل القيد المزدوج."); renderOwnerPanel(panel); })
                 .catch(function (e) { toast(Cloud.errAr(e)); });
             });
         };
@@ -1603,8 +1708,11 @@
             referralCode: "NP-" + u.uid.slice(0, 6).toUpperCase(),
             referredByCode: ($("#accReferral").value || "").trim().toUpperCase() || null,
             archived: false,
-            planName: "تجربة مجانية 14 يومًا", status: "trial",
-            trialStart: now, trialEndsAt: now + 14 * 86400000, expiresAt: null })
+            planName: trialConfig().enabled ? "تجربة مجانية " + trialConfig().days + " يومًا" : chosen.name,
+            status: trialConfig().enabled ? "trial" : "expired", trialUsed: trialConfig().enabled,
+            trialStart: trialConfig().enabled ? now : null,
+            trialEndsAt: trialConfig().enabled ? now + trialConfig().days * 86400000 : null,
+            expiresAt: null, serviceOverrides: {}, history: [{at:now,action:trialConfig().enabled?"بدء التجربة المجانية":"إنشاء حساب دون تجربة"}] })
           .then(function () { return loadCloudProfile(u); });
         }).then(function () {
           var refCode = ($("#accReferral").value || "").trim().toUpperCase();

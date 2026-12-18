@@ -13,6 +13,13 @@ service cloud.firestore {
     }
     function isTenant(tenantId) { return signedIn() && request.auth.uid == tenantId; }
     function notOwner() { return signedIn() && email() != 'halshuhiyb@gmail.com'; }
+    function staffKey() { return email().replace('[^a-z0-9]', '_'); }
+    function staffDoc() { return get(/databases/$(database)/documents/staffUsers/$(staffKey())); }
+    function isStaff() { return signedIn() && notOwner() && exists(/databases/$(database)/documents/staffUsers/$(staffKey()))
+      && staffDoc().data.archived != true; }
+    function hasPerm(perm) { return isPlatformOwner() || (isStaff()
+      && exists(/databases/$(database)/documents/staffRoles/$(staffDoc().data.role))
+      && perm in get(/databases/$(database)/documents/staffRoles/$(staffDoc().data.role)).data.permissions); }
 
     // Single source of pricing: public read, owner-only write.
     match /platform/pricing {
@@ -31,13 +38,13 @@ service cloud.firestore {
       allow create: if isTenant(uid) && notOwner()
         && request.resource.data.email == email()
         && request.resource.data.status == 'trial';
-      allow read: if isTenant(uid) || isPlatformOwner();
-      allow update: if isPlatformOwner()
+      allow read: if isTenant(uid) || hasPerm('subscribers.view');
+      allow update: if hasPerm('subscribers.manage')
         || (isTenant(uid)
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['name', 'mobile', 'marketingConsent', 'updatedAt']));
       allow delete: if false;
-      allow list: if isPlatformOwner();
+      allow list: if hasPerm('subscribers.view');
     }
 
     // Tenant network data (settings/devices/services): tenant only.
@@ -56,9 +63,9 @@ service cloud.firestore {
       allow create: if notOwner()
         && request.resource.data.tenantId == request.auth.uid
         && request.resource.data.status == 'pending';
-      allow read: if isPlatformOwner()
+      allow read: if hasPerm('subscriptions.manage')
         || (signedIn() && resource.data.tenantId == request.auth.uid);
-      allow update: if isPlatformOwner();
+      allow update: if hasPerm('subscriptions.manage');
       allow delete: if false;
     }
 
@@ -66,7 +73,7 @@ service cloud.firestore {
     // validate it (default in UI is "no discount" until applied).
     match /coupons/{code} {
       allow get: if signedIn();
-      allow list, write: if isPlatformOwner();
+      allow list: if hasPerm('discounts.manage'); allow write: if hasPerm('discounts.manage');
     }
 
     // Unlisted-modem support requests: technical fields only, with consent.
@@ -77,7 +84,7 @@ service cloud.firestore {
              'capabilities','status','consent','createdAt'])
         && request.resource.data.consent == true
         && request.resource.data.status == 'غير مدعوم حاليًا — سيتم إدراجه مستقبلًا';
-      allow read, update: if isPlatformOwner();
+      allow read: if hasPerm('networks.view'); allow update: if hasPerm('networks.view');
       allow delete: if false;
     }
 
@@ -132,7 +139,31 @@ service cloud.firestore {
     // Finance ledger (double-entry, audit, documented reversal):
     // platform owner only; entries are never deleted.
     match /financeLedger/{id} {
-      allow read, create: if isPlatformOwner();
+      allow read, create: if hasPerm('payments.manage');
+      allow update, delete: if false;
+    }
+
+    // RBAC staff/roles: Super Admin cannot be assigned, disabled or stripped.
+    match /staffUsers/{id} {
+      allow read: if isPlatformOwner() || (isStaff() && id == staffKey());
+      allow create, update: if isPlatformOwner()
+        && request.resource.data.email != 'halshuhiyb@gmail.com'
+        && request.resource.data.role != 'super_admin';
+      allow delete: if false;
+    }
+    match /staffRoles/{id} {
+      allow read: if signedIn();
+      allow create, update: if isPlatformOwner() && id != 'super_admin';
+      allow delete: if false;
+    }
+    match /auditLogs/{id} {
+      allow create: if signedIn() && request.resource.data.by == email();
+      allow read: if hasPerm('audit.view');
+      allow update, delete: if false;
+    }
+    match /loginLogs/{id} {
+      allow create: if signedIn() && request.resource.data.email == email();
+      allow read: if hasPerm('audit.view');
       allow update, delete: if false;
     }
 

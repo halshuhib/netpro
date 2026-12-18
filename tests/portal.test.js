@@ -37,7 +37,7 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.5.1"));
+assert(html.includes("3.6.0"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
@@ -78,9 +78,9 @@ for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}"
   assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
 
-// v3.5.1 owner current plan + subscriber extend/upgrade/expired + sidebar
+// v3.6.0 owner current plan + subscriber extend/upgrade/expired + sidebar
 for (const s of ["باقتي الحالية","مالك المنصة","لا باقة اشتراك تشتريها","تمديد باقتي الحالية",
- "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة خدمات نت برو","قائمة إدارة مالك المنصة",
+ "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة خدمات نت برو","قائمة مالك البوابة Super Admin",
  "اشتراكي وفواتيري","تواصل ودعم","الخدمات المدفوعة والمجانية المحدودة","data-owner-jump"])
   assert(src.includes(s), "v3.4 portal missing: " + s);
 const basic={id:"basic",name:"الأساسية",price:19}, family={id:"family",name:"العائلية",price:39};
@@ -95,3 +95,7 @@ assert.strictEqual(C.planActionFor({status:"trial",currentPlanId:"basic"},family
 for (const s of ["كامل مواصفات أعلى باقة","دون حدود مجانية ودون اشتراك","استخدم كل خدمات أعلى باقة",
  "إدارة البوابة — مالك المنصة","ownerEnterSystem","topPlan()"])
   assert(src.includes(s), "owner top-plan missing: " + s);
+for(const s of ["مالك البوابة","Super Admin","إدارة المشتركين","إدارة الباقات","الاشتراكات","المدفوعات والفواتير","الشبكات والراوترات","إدارة الخدمات","إدارة الخصومات","المستخدمون والصلاحيات RBAC","الإشعارات","التقارير","إعدادات النظام","سجل العمليات","إنشاء باقة جديدة","إعدادات الفترة التجريبية","منع تكرار التجربة","التفعيل بعد تأكيد الدفع","MRR تقريبي","لا قيم وهمية","staffRoles","auditLogs","loginLogs"])
+ assert(src.includes(s)||rules.includes(s),"SaaS missing: "+s);
+assert(!src.includes("فُعّلت باقتك.\" :"),"approval must not activate");
+console.log("NETPRO SAAS PORTAL TESTS PASSED");

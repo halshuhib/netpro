@@ -5,7 +5,7 @@ assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('3.5.1'));
+assert(html.includes('id="autoStartStatus"') && html.includes('3.6.0'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
@@ -40,14 +40,14 @@ for (const t of ['داش بورد ديناميكي','يتحدث تلقائيًا
  '9) خريطة تغطية المنزل ونقاط الضعف','10) دعم داخل النظام وطلب تطوير طراز','/api/speedtest','/api/alerts/check',
  '/api/dashboard','createTicket','qrMatrix','weeklyReport','coverageVerdict'])
   assert((js+html).includes(t), t);
-assert(html.includes('data-tab="services"')&&html.includes('3.5.1'));
+assert(html.includes('data-tab="services"')&&html.includes('3.6.0'));
 assert(css.includes('.live-dot')&&css.includes('@keyframes livePulse')&&css.includes('.qr-box'));
 assert(!js.includes('device.block'));
 console.log('NETPRO V2.7 SERVICES UI TESTS PASSED');
 
 for (const t of ['دون فتح أي صفحة أو تبويب جديد','ارجع لهذه الصفحة نفسها','تتحدث حالتها وتقترن تلقائيًا في مكانها'])
   assert((js+html).includes(t), t);
-assert(html.includes('3.5.1'));
+assert(html.includes('3.6.0'));
 console.log('NETPRO SAME-PAGE UI TESTS PASSED');
 
 for (const t of ['podcast-bar','podcast-inner','podcast-toggle','podcastTitle','podcastProgress','podcastTime','podcastAudio','text-overflow:ellipsis','height:46px','@media(max-width:640px)','hideActionStatus','actionClose','إغلاق ✕','setTimeout(hideActionStatus, 4500)','toastTimer','isErrorMsg'])
@@ -56,7 +56,7 @@ assert(!html.includes('podcastPlayer'), 'no expanding podcast card in header');
 assert(html.indexOf('podcast-bar') < html.indexOf('topbar'), 'podcast bar fixed at very top');
 console.log('NETPRO COMPACT PODCAST + AUTO-DISMISS TESTS PASSED');
 
-// v3.5.1 redesign: silent navigation, grouped sidebars, free/locked home,
+// v3.6.0 redesign: silent navigation, grouped sidebars, free/locked home,
 // agent-update success inline once per version (no popup, no repeat).
 for (const t of ['Silent navigation','isNav','data-home-jump','home-side','sideToggle','service-card','service-tag free','service-tag locked','agentUpdateDoneVersion','agent-update-done','min-height:44px','grid-template-columns:260px'])
   assert((js+html+css).includes(t), 'redesign missing: '+t);

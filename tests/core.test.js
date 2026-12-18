@@ -1,6 +1,6 @@
 const assert = require("assert");
 const C = require("../assets/core.js");
-assert.strictEqual(C.VERSION, "3.5.1");
+assert.strictEqual(C.VERSION, "3.6.0");
 // support verdicts are honest: nothing proven yet
 assert.strictEqual(C.supportVerdict("huawei-lg8245x6").level, "partial");
 assert.strictEqual(C.supportVerdict("other").level, "unknown");
@@ -56,14 +56,14 @@ assert.strictEqual(C.emptyNetwork().devices.length, 0, 'real mode empty until mo
 console.log('NETPRO PER-DEVICE CORE TESTS PASSED');
 
 // Single agent-health classification: old != stopped.
-assert.strictEqual(C.compareVersion("2.3.1", "3.5.1"), -1);
-assert.strictEqual(C.compareVersion("3.5.1", "3.5.1"), 0);
-let oldH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.3.1",paired:true}}, "3.5.1");
+assert.strictEqual(C.compareVersion("2.3.1", "3.6.0"), -1);
+assert.strictEqual(C.compareVersion("3.6.0", "3.6.0"), 0);
+let oldH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"2.3.1",paired:true}}, "3.6.0");
 assert.deepStrictEqual([oldH.kind, oldH.running, oldH.old, oldH.label],
   ["old", true, true, "الوسيط يعمل لكنه إصدار قديم"]);
-let curH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"3.5.1",paired:true}}, "3.5.1");
+let curH = C.agentHealth({base:"http://127.0.0.1:8765",status:{version:"3.6.0",paired:true}}, "3.6.0");
 assert.deepStrictEqual([curH.kind, curH.running, curH.old], ["current", true, false]);
-let stopH = C.agentHealth(null, "3.5.1");
+let stopH = C.agentHealth(null, "3.6.0");
 assert.deepStrictEqual([stopH.kind, stopH.running, stopH.label], ["stopped", false, "الوسيط متوقف"]);
 console.log('NETPRO AGENT HEALTH TESTS PASSED');
 
@@ -93,3 +93,16 @@ assert.strictEqual(snap.demo,true); assert.ok(snap.next&&snap.mode);
 const emptySnap=C.dashboardSnapshot(C.emptyNetwork(),null,new Date());
 assert.strictEqual(emptySnap.speed,null); assert.strictEqual(emptySnap.devicesActive,null);
 console.log('NETPRO V2.7 SERVICES CORE TESTS PASSED');
+// SaaS engine: RBAC, trial, service gating, payment-only activation, stats
+assert.strictEqual(C.hasPermission("super_admin","anything"),true);
+assert.strictEqual(C.hasPermission("support","payments.manage"),false);
+assert.strictEqual(C.hasPermission("finance","payments.manage"),true);
+assert.strictEqual(C.effectiveSubscriptionStatus({status:"trial",trialEndsAt:Date.now()-1}),"expired");
+assert.strictEqual(C.trialNotice({status:"trial",trialEndsAt:Date.now()+2*86400000}).kind,"ending");
+assert.strictEqual(C.canUseService({subscription:{status:"active",expiresAt:Date.now()+86400000},plan:{services:["wifi"]},serviceId:"speed"}).allowed,false);
+assert.strictEqual(C.canUseService({isOwner:true,serviceId:"speed"}).allowed,true);
+assert.strictEqual(C.paymentActivation({planId:"basic"},false).activate,false);
+assert.strictEqual(C.paymentActivation({planId:"basic"},true).activate,true);
+const st=C.saasStats([{status:"active",planName:"العائلية"},{status:"trial",trialEndsAt:Date.now()+86400000,planName:"الأساسية"},{archived:true,status:"active"}],[],[{kind:"revenue",amount:100},{kind:"reversal",amount:20}]);
+assert.deepStrictEqual([st.total,st.active,st.trial,st.netRevenue,st.bestPlan],[2,1,1,80,"العائلية"]);
+console.log("NETPRO SAAS CORE TESTS PASSED");
