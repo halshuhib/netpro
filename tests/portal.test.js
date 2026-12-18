@@ -71,7 +71,7 @@ for (const t of ["مركز التواصل", "تواصل جماعي", "الموا
   "إشعار دائن", "عكس موثق بدل حذف", "تصدير التقرير المالي CSV",
   "طباعة / PDF الفاتورة", "مشاركة الفاتورة", "ليست فوترة ZATCA معتمدة",
   "الرقم الضريبي", "لا ضريبة عليك حاليًا", "بيانات السجل الضريبي", "ضريبة 15% إجبارية",
-  "السعر شامل وتُستخرج منه", "invoiceQrData", "لا ضريبة إطلاقًا ولا تفعيل يدوي"])
+  "السعر شامل وتُستخرج منه", "شامل ضريبة القيمة المضافة", "دون أي إضافة فوق السعر المعلن", "invoiceQrData", "لا ضريبة إطلاقًا ولا تفعيل يدوي"])
   assert(src.includes(t), "hisn-compatible/finance/free-limit missing: " + t);
 const rules2 = fs.readFileSync("docs/firestore.rules", "utf8");
 for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}", "allow update, delete: if false"])

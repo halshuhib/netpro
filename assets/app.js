@@ -746,6 +746,15 @@
     { id: "family", name: "العائلية", price: 39, desc: "كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية." }]; }
   function platformPlans() { return (pricingCache && pricingCache.plans) || defaultPlans(); }
   function annualDiscount() { return pricingCache ? (+pricingCache.annualDiscountPercent || 0) : 0; }
+  function vatRegistered() { return /^3\d{13}3$/.test(String((pricingCache && pricingCache.vatNumber) || "")); }
+  function priceVatNote(price) {
+    if (!price) return "";
+    if (!vatRegistered()) return "<p>السعر المعلن نهائي دون ضريبة؛ لا رقم ضريبي صحيح مسجل.</p>";
+    var tax = Math.round(price * 15 / 115 * 100) / 100;
+    return "<p>السعر المعلن <strong>شامل ضريبة القيمة المضافة</strong> حسب قوانين هيئة الزكاة والضريبة؛ " +
+      "تُستخرج منه في الفاتورة: خاضع " + (Math.round((price - tax) * 100) / 100) +
+      " ر.س + ضريبة " + tax + " ر.س، دون أي إضافة فوق السعر المعلن عند الدفع.</p>";
+  }
   function annualPrice(plan) { return Math.round(plan.price * 12 * (1 - annualDiscount() / 100)); }
   function loadPricing() {
     if (!Cloud || !Cloud.ready) return Promise.resolve(null);
@@ -761,7 +770,7 @@
         ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div>' +
         (pl.price ? '<p>سنويًا: <strong>' + annualPrice(pl) + ' ر.س</strong>' +
           (annualDiscount() ? ' (خصم سنوي ' + annualDiscount() + '٪ مطبق تلقائيًا، ولا تُطبق أكواد الخصم على السنوي)' : '') + '</p>' : '') +
-        '<p>' + esc(pl.desc) + '</p>' +
+        priceVatNote(pl.price) + '<p>' + esc(pl.desc) + '</p>' +
         '<p><button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'subscribe' : 'support') + '">' +
         (pl.price ? 'ابدأ التجربة المجانية 14 يومًا' : 'ابدأ مجانًا بفحص الدعم') + '</button></p></div>';
     }).join("");
@@ -1403,7 +1412,7 @@
         '<label>البريد الإلكتروني *</label><input id="accEmail" name="username" type="email" autocomplete="username">' +
         '<label>الباقة المطلوبة بعد التجربة</label><select id="accPlan">' +
         platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
-          return '<option value="' + pl.id + '">' + esc(pl.name) + ' — ' + pl.price + ' ر.س/شهر</option>';
+          return '<option value="' + pl.id + '">' + esc(pl.name) + ' — ' + pl.price + ' ر.س/شهر' + (vatRegistered() ? ' شامل الضريبة' : '') + '</option>';
         }).join("") + '</select>' +
         '<label>مدة الاشتراك</label><select id="accBilling"><option value="monthly">شهري</option>' +
         '<option value="annual">سنوي' + (annualDiscount() ? ' — خصم ' + annualDiscount() + '٪' : '') + '</option></select>' +
@@ -1482,7 +1491,7 @@
       couponFieldHtml() +
       platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
         var current = state.account.planId === pl.id && state.account.status === "active";
-        return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر — سنويًا ' + annualPrice(pl) + ' ر.س ' +
+        return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر' + (vatRegistered() ? ' شامل الضريبة' : '') + ' — سنويًا ' + annualPrice(pl) + ' ر.س ' +
           (current ? '<button class="btn ghost" data-go="plans" disabled>باقتك الحالية — تعمل الآن</button>'
                    : '<button class="btn ghost" data-upgrade="' + pl.id + '">طلب ترقية إلى ' + esc(pl.name) + '</button>') +
           ' <button class="btn ghost" data-renew="' + pl.id + '">طلب تجديد ' + esc(pl.name) + '</button></p>';
