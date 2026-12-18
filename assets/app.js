@@ -164,7 +164,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3126#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3127#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -972,7 +972,7 @@
       (cur ? cur.name : state.account.plan);
     return '<div class="card current-plan-card"><h3>باقتي الحالية</h3><div class="price">' + esc(name) + '</div>' +
       '<p>' + (expired ? '<span class="badge off">انتهت الفترة</span> يحق لك الآن اختيار أي باقة تريدها.'
-        : state.account.status === "trial" ? '<span class="badge">تجربة أساسية تعمل الآن</span> لا باقة مجانية دائمة؛ رقِّ قبل انتهاء 14 يومًا لاستمرار الخدمات وفتح الأعلى.' '
+        : state.account.status === "trial" ? '<span class="badge">تجربة أساسية تعمل الآن</span> لا باقة مجانية دائمة؛ رقِّ قبل انتهاء 14 يومًا لاستمرار الخدمات وفتح الأعلى.'
         : '<span class="badge">تعمل الآن</span> لا اشتراك جديد بباقتك الحالية؛ متاح تمديدها بنفس الباقة أو الترقية أثناء اشتراكك.') +
       '</p></div>';
   }

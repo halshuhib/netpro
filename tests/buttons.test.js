@@ -1,10 +1,14 @@
 // Button audit: every button template in index.html + app.js must have a
 // handler binding, and the universal feedback system must cover all clicks.
-const fs = require("fs"), assert = require("assert");
+const fs = require("fs"), assert = require("assert"), vm = require("vm");
 const html = fs.readFileSync("index.html", "utf8");
 const js = fs.readFileSync("assets/app.js", "utf8");
 const css = fs.readFileSync("assets/app.css", "utf8");
 const src = html + js;
+// A single syntax error kills every handler (v3.12.6 regression): parse
+// each shipped script exactly as the browser would before auditing.
+for (const f of ["assets/core.js", "assets/cloud.js", "assets/app.js"])
+  new vm.Script(fs.readFileSync(f, "utf8"), { filename: f });
 
 const buttons = [...src.matchAll(/<button[^>]*>/g)].map(m => m[0]);
 const downloadLinks = [...src.matchAll(/<a[^>]*class="btn[^>]*>/g)].map(m => m[0]);
@@ -47,7 +51,7 @@ for (const t of ["renderSupportForm(v.cap)", "نُزّل تقرير التشخي
   "تم تغيير الثيم", "freeSchedBtn", "freeGuestBtn", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.12.6") && js.includes("toastOk"));
+assert(html.includes("3.12.7") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +
