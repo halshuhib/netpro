@@ -501,3 +501,12 @@ body.auth-open{overflow:hidden}
 .wiz-next{font-size:18px;padding:14px 34px;min-height:52px}
 .wiz-summary{border:1.5px solid #8fd6ae;background:#e6f7ee;border-radius:16px;padding:16px}
 .wiz-summary li{margin:6px 0}
+
+/* v3.12.0 stable screen: no distraction, no layout jump */
+html{scrollbar-gutter:stable;scroll-behavior:auto}
+.auto-status,.live-dot{animation:none!important}
+.live-card,.kpi-card,.quick-card,.feature-card{transition:none!important}
+.live-card:hover,.kpi-card:hover,.quick-card:hover,.feature-card:hover{transform:none!important}
+#wizStatus,#capResult{min-height:8px}
+.portal-footer-inner{min-height:44px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

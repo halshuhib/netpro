@@ -154,7 +154,7 @@
   };
 
 
-  var VIEWS = ["home", "support", "plans", "auth", "subscribe", "login", "owner", "system", "dash"];
+  var VIEWS = ["home", "support", "plans", "auth", "subscribe", "login", "owner", "system", "dash", "terms"];
   var VIEW_BOXES = { auth: "#authBox", subscribe: "#accountBox", login: "#loginBox", owner: "#ownerBox",
                      system: "#systemBox", dash: "#tabBody" };
   function ensureViewContent(view) {
@@ -164,10 +164,23 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3111#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3120#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
+  }
+  var DEFAULT_TERMS = {
+    terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية دون حظر أجهزة، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا.",
+    privacy: "كلمة مرور مودمك تبقى في ذاكرة الوسيط المحلي على جهازك فقط، وبيانات كل مشترك معزولة عن غيره، ولا تُباع بياناتك.",
+    subscription: "التجربة المجانية والاشتراك والتمديد والترقية والإلغاء والاسترداد وفق ما يضبطه مالك المنصة في لوحته، والتفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء."
+  };
+  function renderTerms() {
+    var s = (pricingCache && pricingCache.settings) || {}, box = $("#termsBox"); if (!box) return;
+    box.innerHTML = '<div class="card"><h2>الشروط والسياسات</h2>' +
+      "<p>هذه النصوص يضبطها مالك المنصة (الأدمن) وحده من لوحته، وتظهر لك هنا للقراءة فقط.</p>" +
+      "<h3>شروط الاستخدام</h3><p>" + esc(s.terms || DEFAULT_TERMS.terms) + "</p>" +
+      "<h3>سياسة الخصوصية</h3><p>" + esc(s.privacy || DEFAULT_TERMS.privacy) + "</p>" +
+      "<h3>الاشتراك والتجديد والإلغاء والاسترداد</h3><p>" + esc(s.subscriptionTerms || DEFAULT_TERMS.subscription) + "</p></div>";
   }
   function show(view) {
     if (VIEWS.indexOf(view) === -1) view = "home";
@@ -190,6 +203,7 @@
       if (view === "owner") renderOwner();
       if (view === "system") renderSystem();
       if (view === "dash" && typeof currentTab !== "undefined" && state.systemUser) renderTab(currentTab);
+      if (view === "terms") renderTerms();
     } catch (e) { /* static fallback stays visible; ensureViewContent below */ }
     VIEWS.forEach(function (v) {
       var el = $("#view-" + v);
@@ -271,7 +285,7 @@
   document.querySelectorAll("[data-home-jump]").forEach(function (b) { b.onclick = function () {
     showHomePanel(b.dataset.homeJump);
     var lay = document.querySelector(".home-layout");
-    if (lay) lay.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (lay) lay.scrollIntoView({ behavior: "auto", block: "start" });
   }; });
   var sideToggle = $("#sideToggle");
   if (sideToggle) sideToggle.onclick = function () {
@@ -287,6 +301,12 @@
 
   // ---- limited free services: visible daily counters, gentle upgrade ----
   var FREE_LIMITS = { support: 2, speed: 2, coverage: 5, qr: 3, schedule: 5, dns: 2, diag: 2 };
+  // Restrictions are admin-controlled only (owner panel -> platform settings);
+  // subscribers/visitors only see the resulting limits, never edit them.
+  function freeLimit(key) {
+    var s = (pricingCache && pricingCache.settings && pricingCache.settings.freeLimits) || {};
+    var v = +s[key]; return isFinite(v) && v >= 0 ? v : (FREE_LIMITS[key] || 0);
+  }
   function freeUnlimited() {
     return !!(ownerSession || (subscriberSession && state.account &&
       ["active","trial"].indexOf(C.effectiveSubscriptionStatus(state.account))!==-1));
@@ -295,7 +315,7 @@
     var today = new Date().toISOString().slice(0, 10);
     var all = store.get("freeUsage", {});
     if (all.day !== today) all = { day: today };
-    return { all: all, used: all[key] || 0, limit: FREE_LIMITS[key] || 0 };
+    return { all: all, used: all[key] || 0, limit: freeLimit(key) };
   }
   function freeCounterText(key) {
     if (freeUnlimited()) return ownerSession ? "مالك المنصة: كامل خدمات أعلى باقة دون حد يومي ودون اشتراك." : "اشتراكك يفتح هذه الخدمة دون حد يومي.";
@@ -984,7 +1004,7 @@
     });
   }
   renderPlans();
-  // ---- modem wizard: step by step, verified before advancing (v3.11.1) ----
+  // ---- modem wizard: step by step, verified before advancing (v3.12.0) ----
   // One next button. A step is marked done only after its real check
   // passes, with completion time; failure stays on the same step with an
   // explicit reason, a fix step and retry. Final summary lists every op.
@@ -1556,9 +1576,16 @@
         '<p><button class="btn ghost" id="staffAdd">تعيين دور موظف</button></p>' +
         '<h4 id="ownerNotifications">الإشعارات</h4><p>إشعارات النظام والبريد الداخلي تعمل الآن. SMS وبوابات الدفع قابلة للتكامل لاحقًا دون ادعاء ربط أو تكلفة الآن.</p>' +
         '<h4 id="ownerReports">مركز التقارير التنفيذية</h4><p>مالي ومشتركون واشتراكات وباقات وتحويل تجربة وإلغاء وتجديد وموظفون ومبيعات ودعم وتشغيل وموردون وجودة — من بيانات حقيقية أو --. الإيرادات الصافية '+stats.netRevenue+' ر.س، المصروفات '+stats.expenses+'، الربح '+stats.netProfit+'، الأكثر مبيعًا '+esc(stats.bestPlan||"--")+'.</p><p><button type="button" class="btn" id="businessCsvBtn">تصدير سجلات الإدارة Excel/CSV</button> <button type="button" class="btn ghost" id="businessPrintBtn">طباعة / PDF التقرير</button></p>' +
-        '<h4 id="ownerSettings">إعدادات النظام</h4><p>الهوية: نت برو NetPro — الدفع الحالي تحويل باعتمادك بعد الاستلام، وبوابات الدفع قابلة للتكامل لاحقًا. الأمان: عزل Multi-Tenant وقواعد Firestore وتدقيق؛ MFA غير مدّعاة إن لم تتوفر فعليًا في Firebase. النسخ الاحتياطي من إعدادات المشترك وتصدير التقارير.</p>' +
+        '<h4 id="ownerSettings">إعدادات النظام والقيود والشروط — تحكم الأدمن فقط</h4><p>كل إعدادات النظام والقيود والشروط من هنا بيدك وحدك يا مالك المنصة؛ المشترك والزائر يريان نتيجتها قراءة فقط ولا يعدّلانها. الدفع تحويل باعتمادك بعد الاستلام، والأمان عزل Multi-Tenant وقواعد Firestore وتدقيق.</p>' +
         '<div class="row"><div><label>اسم المنصة</label><input id="platformName" value="'+esc(pset.name||"نت برو NetPro")+'"></div></div>' +
-        '<p><button class="btn ghost" id="platformSettingsSave">حفظ إعدادات النظام</button></p>' +
+        '<h5>قيود الخدمات المجانية اليومية (0 = إيقاف الخدمة مجانًا)</h5><div class="row">' +
+        [["support","فحص الدعم"],["speed","فحص السرعة"],["coverage","فاحص التغطية"],["qr","QR الضيوف"],["schedule","حاسبة الجدولة"],["dns","دليل DNS"],["diag","التشخيص"]].map(function(f){
+          var v=(pset.freeLimits&&pset.freeLimits[f[0]]!=null)?pset.freeLimits[f[0]]:FREE_LIMITS[f[0]];
+          return '<div><label>'+f[1]+'</label><input type="number" min="0" data-free-limit="'+f[0]+'" value="'+v+'"></div>';}).join("") + '</div>' +
+        '<label>شروط الاستخدام</label><textarea id="termsText" rows="3">'+esc(pset.terms||DEFAULT_TERMS.terms)+'</textarea>' +
+        '<label>سياسة الخصوصية</label><textarea id="privacyText" rows="3">'+esc(pset.privacy||DEFAULT_TERMS.privacy)+'</textarea>' +
+        '<label>شروط الاشتراك والتجديد والإلغاء والاسترداد</label><textarea id="subscriptionTermsText" rows="3">'+esc(pset.subscriptionTerms||DEFAULT_TERMS.subscription)+'</textarea>' +
+        '<p><button class="btn" id="platformSettingsSave">حفظ إعدادات النظام والقيود والشروط</button></p>' +
         C.BUSINESS_MODULES.map(function(m){return businessSectionHtml(m,businessRecords,subs);}).join("")+
         '<h4 id="ownerAudit">سجل العمليات والتدقيق</h4>' +
         (auditLogs.length?auditLogs.slice().reverse().slice(0,30).map(function(a){return '<p>'+fmtDate(a.createdAt)+' — '+esc(a.action)+' — '+esc(a.by||"--")+' — '+esc(a.detail||"")+'</p>';}).join(""):'<p>لا عمليات مدققة بعد أو قواعد التدقيق لم تُنشر بعد.</p>') +
@@ -1599,7 +1626,7 @@
           panel.querySelectorAll(".saas-side [data-owner-jump]").forEach(function (x) {
             x.classList.toggle("active", x.dataset.ownerJump === name);
           });
-          if (!found) { var el = panel.querySelector("#" + name); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+          if (!found) { var el = panel.querySelector("#" + name); if (el) el.scrollIntoView({ behavior: "auto", block: "start" }); }
         };
       });
 
@@ -1685,9 +1712,15 @@
         var next=Object.assign({},pricingCache||{plans:collectPlans()},{settings:Object.assign({},platformSettings(),{maintenanceServices:off})});
         Cloud.savePricing(next).then(function(){pricingCache=next;Cloud.audit({action:"services.maintenance",by:OWNER_EMAIL,detail:off.join(",")});
           toast(off.length?"أُوقفت خدمات الصيانة المحددة على مستوى المنصة.":"لا خدمات موقوفة للصيانة؛ كل الخدمات تعمل حسب الباقات.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
-      panel.querySelector("#platformSettingsSave").onclick=function(){var next=Object.assign({},pricingCache||{plans:collectPlans()},
-        {settings:Object.assign({},platformSettings(),{name:panel.querySelector("#platformName").value.trim()||"نت برو NetPro"})});
-        Cloud.savePricing(next).then(function(){pricingCache=next;toast("حُفظت إعدادات النظام.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
+      panel.querySelector("#platformSettingsSave").onclick=function(){
+        var limits={};panel.querySelectorAll("[data-free-limit]").forEach(function(el){limits[el.dataset.freeLimit]=Math.max(0,+el.value||0);});
+        var next=Object.assign({},pricingCache||{plans:collectPlans()},
+        {settings:Object.assign({},platformSettings(),{name:panel.querySelector("#platformName").value.trim()||"نت برو NetPro",
+          freeLimits:limits,terms:panel.querySelector("#termsText").value.trim(),
+          privacy:panel.querySelector("#privacyText").value.trim(),
+          subscriptionTerms:panel.querySelector("#subscriptionTermsText").value.trim()})});
+        Cloud.savePricing(next).then(function(){pricingCache=next;Cloud.audit({action:"settings.save",by:OWNER_EMAIL,detail:"system settings, free limits and terms"});
+          toast("حُفظت إعدادات النظام والقيود والشروط، وتظهر للمشتركين قراءة فقط.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
       panel.querySelector("#couponCreate").onclick = function () {
         var code = panel.querySelector("#couponCode").value.trim().toUpperCase();
         var pct = +panel.querySelector("#couponPct").value;
@@ -2643,7 +2676,7 @@
         '<p id="autoHint">إن ظهر تأكيد من ويندوز أو المتصفح لفتح «نت برو» فوافق عليه؛ هذا التأكيد الأمني لا يمكن تجاوزه.</p>' +
         '<div class="row" style="justify-content:center"><button class="btn ghost" id="autoCancel" type="button">إلغاء</button>' +
         '<button class="btn hidden" id="autoRetry" type="button">إعادة المحاولة</button></div></div>';
-      statusEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      statusEl.scrollIntoView({ behavior: "auto", block: "center" });
       var cancelBtn = statusEl.querySelector("#autoCancel");
       if (cancelBtn) cancelBtn.onclick = function () { cancelled = true; finish(false, "أُلغي تشغيل الوسيط. يمكنك إعادة المحاولة متى شئت."); };
       var retryBtn = statusEl.querySelector("#autoRetry");
@@ -2758,7 +2791,7 @@
         finish(false, "لم يكتمل التشغيل التلقائي خلال " + TOTAL + " ثانية.");
         refreshAgentHealth({ pair: true });
         var panel = $("#installPanel");
-        if (panel) { panel.classList.remove("hidden"); if (!opts.embedded) panel.scrollIntoView({ behavior: "smooth" }); }
+        if (panel) { panel.classList.remove("hidden"); if (!opts.embedded) panel.scrollIntoView({ behavior: "auto" }); }
       }
       throw new Error(cancelled ? "أُلغي تشغيل الوسيط." :
         "لم يرد الوسيط خلال " + TOTAL + " ثانية؛ قد يكون غير مثبّت أو كروم حجب إذن الشبكة المحلية.");
