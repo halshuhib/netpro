@@ -112,9 +112,11 @@
     }
     $("#srManual").onclick = preview;
     $("#srCollect").onclick = function () {
-      if (!state.agent.paired) return toast("شغّل الوسيط تلقائيًا من الرئيسية واقترن به أولًا، أو استخدم الإدخال اليدوي.");
-      var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاتصال بالمودم…';
-      agentPost("/api/modem/fingerprint", { consent: true, address: $("#srAddr").value })
+      var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ تشغيل الوسيط والاقتران ثم الاتصال بالمودم…';
+      ensurePaired($("#srPreview")).then(function () {
+        btn.innerHTML = '<span class="spinner"></span> جارٍ الاتصال بالمودم…';
+        return agentPost("/api/modem/fingerprint", { consent: true, address: $("#srAddr").value });
+      })
         .then(function (r) {
           btn.disabled = false; btn.textContent = "أوافق: اتصل بالمودم واجمع البيانات التقنية";
           if (!r.ok) return toast(r.error || "تعذر الاتصال بالمودم.");
@@ -125,7 +127,7 @@
           toast(f.reachable ? "اتصل النظام بالمودم وجمع بياناته التقنية؛ راجع المعاينة قبل الإرسال."
                             : "لم يرد المودم؛ أكمل البيانات يدويًا ثم راجع المعاينة.");
           preview();
-        }).catch(function () { btn.disabled = false; toast("تعذر الوصول للوسيط؛ تأكد أنه يعمل الآن."); });
+        }).catch(function (e) { btn.disabled = false; btn.textContent = "أوافق: اتصل بالمودم واجمع البيانات التقنية"; toast("تعذر إكمال التسلسل: " + e.message + " الخطوة التالية: ثبّت الوسيط من لوحة التثبيت أو أعد المحاولة ووافق على تأكيد المتصفح."); });
     };
   }
   renderRequestedModels();
@@ -202,7 +204,7 @@
     box.querySelectorAll("[data-role]").forEach(function (b) {
       b.onclick = function () {
         state.systemUser = ROLES.filter(function (r) { return r.id === b.dataset.role; })[0];
-        if (!state.net) { state.net = C.demoNetwork(); state.demo = true; }
+        if (!state.demo) { state.net = C.emptyNetwork(); }
         openDash();
       };
     });
@@ -214,6 +216,12 @@
     toast("أنت في شبكة تجريبية موسومة؛ عدّل بحرية، ولا يمس ذلك شبكتك الحقيقية.");
   }
   $("#demoBtn").onclick = enterDemo;
+  $("#exitDemo").onclick = function () {
+    state.demo = false; state.net = C.emptyNetwork();
+    if (!state.systemUser) state.systemUser = ROLES[0];
+    openDash();
+    toast("خرجت من الشبكة التجريبية. هذه لوحة شبكتك الحقيقية، ولن تظهر بيانات إلا من مودمك عبر الوسيط.");
+  };
   $("#resetDemo").onclick = function () {
     confirmAction("إعادة ضبط الشبكة التجريبية", "ترجع البيانات التجريبية نظيفة. لا يمس هذا أي بيانات حقيقية.", function () {
       state.net = C.demoNetwork(); renderTab(currentTab); toast("أُعيد ضبط الشبكة التجريبية.");
@@ -224,7 +232,16 @@
   // ---- dashboard ----
   var currentTab = "overview";
   function openDash() {
+    if (!state.net) state.net = state.demo ? C.demoNetwork() : C.emptyNetwork();
     $("#demoBadge").classList.toggle("hidden", !state.demo);
+    $("#resetDemo").classList.toggle("hidden", !state.demo);
+    $("#exitDemo").classList.toggle("hidden", !state.demo);
+    $("#dashTitle").textContent = state.demo ? "لوحة الشبكة التجريبية" : "لوحة شبكتي الحقيقية";
+    var banner = $("#modeBanner");
+    banner.className = "notice " + (state.demo ? "demo-mode" : "real-mode");
+    banner.innerHTML = state.demo
+      ? "⚠️ <strong>وضع تجريبي:</strong> كل البطاقات والأجهزة والشبكات أسفل بيانات للتجربة فقط وليست مودمك. للاتصال الحقيقي اضغط «خروج من التجريبية إلى شبكتي الحقيقية»."
+      : "✅ <strong>وضع حقيقي:</strong> لا بطاقات تجريبية هنا. ما لم يأتِ من مودمك عبر الوسيط يظهر فارغًا أو «--».";
     document.querySelectorAll("#dashTabs button").forEach(function (b) {
       b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
       b.onclick = function () { renderTab(b.dataset.tab); };
@@ -241,21 +258,27 @@
   }
   function renderAgent() {
     var a = state.agent;
-    $("#agentBox").innerHTML = "<h3>الوسيط المحلي على جهازك</h3>" +
+    $("#agentBox").innerHTML = "<h3>الاتصال بمودمك الحقيقي</h3>" +
       (a.paired
-        ? '<p><span class="badge">يعمل الآن — مقترن تلقائيًا</span> العنوان ' + esc(a.base) + '</p>' +
-          (a.modemConnected ? "<p>جلسة المودم متصلة ومحفوظة في ذاكرة الوسيط فقط.</p>"
-            : modemFields() + '<p><button class="btn" id="modemConnectBtn">اتصال بالمودم</button></p>') +
-          '<div class="row"><button class="btn ghost" id="agentDisconnect">فصل جلسة المودم ومسح كلمة مروره</button>' +
-          '<button class="btn danger" id="agentStop">إيقاف الوسيط</button></div>'
-        : '<p><button class="btn" id="autoStartBtn2" style="font-size:19px;padding:14px 30px">▶ تشغيل الوسيط تلقائيًا</button></p>' +
-          '<div id="autoStartStatus2" aria-live="polite"><p>زر واحد: يشغّل الوسيط على جهازك ويقترن به تلقائيًا، دون نسخ رمز ودون تشغيل ملفات يدويًا. أول مرة فقط قد تحتاج مثبّتًا صغيرًا وتأكيد ويندوز/المتصفح مرة واحدة.</p></div>' +
-          modemFields() +
-          "<details><summary>الطريقة اليدوية الاحتياطية</summary>" +
-          "<p>نزّل الوسيط وشغّل <b>start_netpro.bat</b> واترك نافذته مفتوحة، ثم أدخل رمز الاقتران الظاهر فيها.</p>" +
-          '<div class="row"><div><label>عنوان الوسيط</label><input id="agentBase" value="' + esc(a.base) + '"></div>' +
-          '<div><label>رمز الاقتران لمرة واحدة</label><input id="pairCode" inputmode="numeric" placeholder="6 أرقام"></div></div>' +
-          '<p><button class="btn ghost" id="pairBtn">اقتران يدوي واتصال بالمودم</button></p></details>');
+        ? '<p><span class="badge">الوسيط يعمل الآن — مقترن</span> العنوان ' + esc(a.base) + "</p>"
+        : '<p><span class="badge off">الوسيط غير مقترن بعد</span> لا خطوة منفصلة عليك: زر الاتصال بالمودم سيشغّله ويقترن به تلقائيًا أولًا.</p>') +
+      (a.modemConnected
+        ? "<p>✅ جلسة المودم متصلة ومحفوظة في ذاكرة الوسيط فقط.</p>"
+        : modemFields() +
+          '<p><button class="btn" id="modemConnectBtn" style="font-size:19px;padding:14px 30px">اتصال بالمودم</button></p>' +
+          '<div id="modemFlowStatus" class="flow-status" aria-live="polite"><p>تسلسل واحد عند الضغط: تشغيل الوسيط إن لزم ← الاقتران التلقائي ← الاتصال بالمودم.</p></div>') +
+      '<div class="row">' +
+      (a.paired ? '<button class="btn ghost" id="agentDisconnect">فصل جلسة المودم ومسح كلمة مروره</button>' +
+                  '<button class="btn danger" id="agentStop">إيقاف الوسيط</button>'
+                : '<button class="btn ghost" id="autoStartBtn2">▶ تشغيل الوسيط فقط</button>') +
+      "</div>" +
+      (a.paired ? "" :
+        '<div id="autoStartStatus2" aria-live="polite"></div>' +
+        "<details><summary>الطريقة اليدوية الاحتياطية</summary>" +
+        "<p>نزّل الوسيط وشغّل <b>start_netpro.bat</b> واترك نافذته مفتوحة، ثم أدخل رمز الاقتران الظاهر فيها.</p>" +
+        '<div class="row"><div><label>عنوان الوسيط</label><input id="agentBase" value="' + esc(a.base) + '"></div>' +
+        '<div><label>رمز الاقتران لمرة واحدة</label><input id="pairCode" inputmode="numeric" placeholder="6 أرقام"></div></div>' +
+        '<p><button class="btn ghost" id="pairBtn">اقتران يدوي واتصال بالمودم</button></p></details>');
     bindEyes($("#agentBox"));
     var ab = $("#autoStartBtn2");
     if (ab) ab.onclick = function () { autoStartAgent($("#autoStartStatus2")); };
@@ -267,37 +290,100 @@
     if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {}).then(function (r) { state.agent.modemConnected = false; renderAgent(); toast(r.message || "تم الفصل."); }); };
     var st = $("#agentStop");
     if (st) st.onclick = function () {
-      confirmAction("إيقاف الوسيط", "سيتوقف الوسيط المحلي وتُمسح جلسة المودم. يمكنك تشغيله مجددًا من ملف التشغيل.", function () {
+      confirmAction("إيقاف الوسيط", "سيتوقف الوسيط المحلي وتُمسح جلسة المودم. يمكنك تشغيله مجددًا بزر الاتصال بالمودم.", function () {
         agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; renderAgent(); toast("توقف الوسيط."); });
       });
     };
   }
-  function agentPost(path, data) {
+  function agentPost(path, data, timeoutMs) {
     var headers = { "Content-Type": "application/json" };
     if (state.agent.token) headers["X-NetPro-Token"] = state.agent.token;
-    return fetch(state.agent.base + path, { method: "POST", headers: headers, body: JSON.stringify(data) })
-      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+    var opts = { method: "POST", headers: headers, body: JSON.stringify(data),
+      mode: "cors", credentials: "omit", cache: "no-store" };
+    try { opts.targetAddressSpace = "loopback"; } catch (e) {}
+    var timer = null;
+    if (window.AbortController) {
+      var ctl = new AbortController(); opts.signal = ctl.signal;
+      timer = setTimeout(function () { ctl.abort(); }, timeoutMs || 12000);
+    }
+    return fetch(state.agent.base + path, opts)
+      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); })
+      .then(function (j) { if (timer) clearTimeout(timer); return j; },
+            function (e) { if (timer) clearTimeout(timer); throw e; });
+  }
+  function flowStatus(el, msg, hint, failed) {
+    if (!el) return;
+    el.innerHTML = '<div class="auto-status" role="status"><div class="auto-head">' +
+      (failed ? "⚠️ " : '<span class="spinner"></span>') + "<strong>" + esc(msg) + "</strong></div>" +
+      (hint ? "<p>" + esc(hint) + "</p>" : "") + "</div>";
+  }
+  // Single sequence used by every real action: start agent if needed,
+  // auto-pair, only then talk to the modem. No separate pairing step.
+  function ensurePaired(statusEl) {
+    if (state.agent.paired && state.agent.token) return Promise.resolve();
+    flowStatus(statusEl, "المرحلة 1 من 3: تشغيل الوسيط إن لزم…",
+      "إن ظهر تأكيد من ويندوز أو المتصفح لفتح «نت برو» فوافق عليه.");
+    return autoStartAgent(statusEl, { embedded: true });
+  }
+  function modemFailureHint(e) {
+    var m = String(e && e.message || e || "");
+    if (/401|الاقتران/.test(m)) return "انتهت جلسة الاقتران؛ أعد الضغط وسيعيد النظام الاقتران تلقائيًا قبل الاتصال.";
+    if (/abort|timeout|مهلة|Failed to fetch|NetworkError/i.test(m)) return "لم يرد الوسيط أو المودم في المهلة. تأكد أن جهازك على شبكة المنزل، ثم أعد المحاولة؛ وإن لم يكن الوسيط مثبّتًا فثبّته من لوحة التثبيت في الرئيسية.";
+    if (/عنوان|address|غير صالح/.test(m)) return "راجع عنوان المودم؛ غالبًا 192.168.1.1، وتأكد أن جهازك متصل بشبكة المنزل نفسها.";
+    return "راجع عنوان المودم واسم المستخدم وكلمة المرور، وتأكد أن جهازك على شبكة المنزل، ثم أعد المحاولة.";
   }
   function connectModem() {
-    var pass = $("#modemPass").value, btn = $("#modemConnectBtn");
-    btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاتصال بالمودم…';
-    agentPost("/api/modem/connect", { address: $("#modemAddr").value, username: $("#modemUser").value, password: pass })
-      .then(function (r) {
-        if ($("#modemPass")) $("#modemPass").value = "";
+    var btn = $("#modemConnectBtn"), statusEl = $("#modemFlowStatus");
+    var creds = { address: $("#modemAddr").value.trim(),
+      username: $("#modemUser").value.trim(), password: $("#modemPass").value };
+    if (!creds.address) return toast("أدخل عنوان المودم؛ غالبًا 192.168.1.1.");
+    // Leaving demo is explicit: real connection never reuses demo cards.
+    if (state.demo) { state.demo = false; state.net = C.emptyNetwork(); openDash();
+      btn = $("#modemConnectBtn"); statusEl = $("#modemFlowStatus");
+      $("#modemAddr").value = creds.address; $("#modemUser").value = creds.username; $("#modemPass").value = creds.password; }
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner light"></span> جارٍ التسلسل التلقائي…';
+    var retriedPairing = false;
+    function attempt() {
+      return ensurePaired(statusEl).then(function () {
+        flowStatus(statusEl, "المرحلة 3 من 3: الاتصال بالمودم…",
+          "الوسيط مقترن. نتصل الآن بالمودم على " + creds.address + " وكلمة المرور تبقى على جهازك فقط.");
+        return agentPost("/api/modem/connect", creds, 12000);
+      }).then(function (r) {
+        if (r._status === 401 && !retriedPairing) {
+          // Agent restarted / session expired: re-pair automatically, retry once.
+          retriedPairing = true;
+          state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false;
+          flowStatus(statusEl, "انتهت جلسة الاقتران — إعادة الاقتران تلقائيًا ثم الاتصال…",
+            "لن نطلب منك رمزًا أو خطوة منفصلة.");
+          return attempt();
+        }
         if (!r.ok) throw new Error(r.error || "فشل الاتصال بالمودم.");
-        state.agent.modemConnected = true; renderAgent(); toast(r.message || "تم الاتصال بالمودم.");
-      }).catch(function (e) {
-        if ($("#modemPass")) $("#modemPass").value = "";
-        btn.disabled = false; btn.textContent = "اتصال بالمودم";
-        toast("تعذر الاتصال بالمودم: " + e.message);
+        return r;
       });
+    }
+    attempt().then(function (r) {
+      creds.password = "";
+      state.agent.modemConnected = true;
+      if (state.net && state.net.modem) state.net.modem.address = creds.address;
+      renderAgent(); renderTab(currentTab);
+      toast(r.message || "تم الاتصال بالمودم.");
+    }).catch(function (e) {
+      creds.password = "";
+      if ($("#modemPass")) $("#modemPass").value = "";
+      btn.disabled = false; btn.textContent = "اتصال بالمودم — إعادة المحاولة";
+      flowStatus(statusEl, "تعذر إكمال الاتصال بالمودم: " + e.message,
+        "الخطوة التالية: " + modemFailureHint(e), true);
+    });
   }
   // One-button auto start: mint a one-time nonce, hand it to the local
   // netpro:// protocol handler, discover the agent port, redeem the nonce.
   // The modem password is never in the protocol URL.
   var autoStartRun = null;
-  function autoStartAgent(statusEl) {
-    if (autoStartRun) return;
+  function autoStartAgent(statusEl, opts) {
+    opts = opts || {};
+    if (state.agent.paired && state.agent.token) return Promise.resolve();
+    if (autoStartRun && autoStartRun.promise) return autoStartRun.promise;
     var nonceBytes = new Uint8Array(18);
     if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(nonceBytes);
     else for (var i = 0; i < nonceBytes.length; i++) nonceBytes[i] = Math.floor(Math.random() * 256);
@@ -310,7 +396,7 @@
     if (statusEl) {
       statusEl.innerHTML =
         '<div class="auto-status" role="status">' +
-        '<div class="auto-head"><span class="spinner"></span><strong id="autoPhase">جارٍ تشغيل الوسيط على جهازك…</strong>' +
+        '<div class="auto-head"><span class="spinner"></span><strong id="autoPhase">المرحلة 1 من 3: تشغيل الوسيط على جهازك…</strong>' +
         '<span class="auto-count" id="autoCount"></span></div>' +
         '<div class="auto-bar"><div id="autoBarFill"></div></div>' +
         '<p id="autoHint">إن ظهر تأكيد من ويندوز أو المتصفح لفتح «نت برو» فوافق عليه؛ هذا التأكيد الأمني لا يمكن تجاوزه.</p>' +
@@ -345,7 +431,7 @@
           if (hint) hint.textContent = "الخطوة التالية: إن لم تثبّت الوسيط بعد فنزّل المثبّت من لوحة التثبيت أسفل وشغّله مرة واحدة، ثم اضغط «إعادة المحاولة». وإن رفضت تأكيد المتصفح فأعد المحاولة ووافق عليه."; }
       }
     }
-    function onBlur() { phase("بانتظار تأكيد المتصفح أو ويندوز…", "وافق على فتح «نت برو» في نافذة التأكيد، ثم عد لهذه الصفحة؛ الاقتران سيكمل تلقائيًا."); }
+    function onBlur() { phase("المرحلة 1 من 3: بانتظار تأكيد المتصفح أو ويندوز…", "وافق على فتح «نت برو» في نافذة التأكيد، ثم عد لهذه الصفحة؛ الاقتران سيكمل تلقائيًا."); }
     window.addEventListener("blur", onBlur);
     var tick = setInterval(function () {
       var left = Math.max(0, TOTAL - Math.floor((Date.now() - started) / 1000));
@@ -356,7 +442,7 @@
       }
       if (!foundAgent && !hinted && Date.now() - started > 7000) {
         hinted = true;
-        phase("لم يظهر الوسيط بعد — جارٍ البحث عنه على المنافذ…",
+        phase("المرحلة 2 من 3: لم يظهر الوسيط بعد — جارٍ البحث عنه على المنافذ…",
           "إن لم تثبّت الوسيط على هذا الجهاز بعد، فلوحة التثبيت أسفل فيها المثبّت المجاني؛ نزّله وشغّله مرة واحدة ثم عد واضغط إعادة المحاولة. ما زلنا نبحث في الخلفية.");
         var panel = $("#installPanel");
         if (panel) panel.classList.remove("hidden");
@@ -373,7 +459,7 @@
     setTimeout(function () { a.remove(); }, 1000);
     setTimeout(function () {
       if (autoStartRun && !foundAgent)
-        phase("جارٍ البحث عن الوسيط على المنافذ المحلية…",
+        phase("المرحلة 2 من 3: جارٍ البحث عن الوسيط على المنافذ المحلية…",
           "إن ظهر تأكيد فتح «نت برو» فوافق عليه. نبحث الآن عن الوسيط على جهازك ونقترن به تلقائيًا دون أي رمز تنسخه.");
     }, 2500);
     function fetchTimeout(url, opts) {
@@ -404,7 +490,7 @@
           .then(function (j) {
             if (j.service !== "netpro-agent") return scan(i + 1);
             foundAgent = true;
-            phase("وُجد الوسيط — جارٍ الاقتران التلقائي…", "لحظات ويكتمل الربط دون نسخ أي رمز.");
+            phase("المرحلة 2 من 3: وُجد الوسيط — جارٍ الاقتران التلقائي…", "لحظات ويكتمل الربط دون نسخ أي رمز.");
             return fetchTimeout(base + "/api/autopair", { method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ nonce: nonce }) })
@@ -421,18 +507,26 @@
       }
       return scan(0);
     }
-    round().then(function (r) {
+    autoStartRun.promise = round().then(function (r) {
       state.agent.base = r.base; state.agent.token = r.token; state.agent.paired = true;
       finish(true, "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه.");
-      if (!state.net) { state.demo = false; state.net = C.demoNetwork(); state.systemUser = ROLES[0]; }
-      openDash();
-      toast("يعمل الوسيط الآن واقترن تلقائيًا. أدخل بيانات مودمك مرة واحدة للاتصال به.");
+      if (!opts.embedded) {
+        if (state.demo || !state.net) { state.demo = false; state.net = C.emptyNetwork(); }
+        if (!state.systemUser) state.systemUser = ROLES[0];
+        openDash();
+        toast("يعمل الوسيط الآن واقترن تلقائيًا. اضغط «اتصال بالمودم» وسيكمل التسلسل تلقائيًا.");
+      }
+      return r;
     }).catch(function (e) {
-      if (cancelled) return;
-      finish(false, "لم يرد الوسيط خلال " + TOTAL + " ثانية.");
-      var panel = $("#installPanel");
-      if (panel) { panel.classList.remove("hidden"); panel.scrollIntoView({ behavior: "smooth" }); }
+      if (!cancelled) {
+        finish(false, "لم يرد الوسيط خلال " + TOTAL + " ثانية.");
+        var panel = $("#installPanel");
+        if (panel) { panel.classList.remove("hidden"); if (!opts.embedded) panel.scrollIntoView({ behavior: "smooth" }); }
+      }
+      throw new Error(cancelled ? "أُلغي تشغيل الوسيط." :
+        "لم يرد الوسيط خلال " + TOTAL + " ثانية؛ قد يكون غير مثبّت أو كروم حجب إذن الشبكة المحلية.");
     });
+    return autoStartRun.promise;
   }
   var heroAuto = $("#autoStartBtn");
   if (heroAuto) heroAuto.onclick = function () { autoStartAgent($("#autoStartStatus")); };
@@ -487,7 +581,7 @@
     });
   }
   function downloadReport() {
-    var report = { product: "NetPro", pageVersion: "2.3.0", at: new Date().toISOString(),
+    var report = { product: "NetPro", pageVersion: "2.3.1", at: new Date().toISOString(),
       origin: location.origin, userAgent: navigator.userAgent,
       loopbackPermission: diagState.permission,
       agentFound: diagState.agent ? { base: diagState.agent.base, status: diagState.agent.status } : null,
@@ -514,9 +608,10 @@
         if (!j.ok) throw new Error(j.error || "autopair");
         state.agent.token = j.token; state.agent.paired = true;
         store.set("lastAutoStart", { ok: true, msg: "اقتران محلي من المثبّت", at: new Date().toISOString(), origin: location.origin, agentBase: state.agent.base });
-        if (!state.net) { state.demo = false; state.net = C.demoNetwork(); state.systemUser = ROLES[0]; }
+        state.demo = false; state.net = C.emptyNetwork();
+        if (!state.systemUser) state.systemUser = ROLES[0];
         openDash();
-        toast("يعمل الوسيط الآن واقترن تلقائيًا. أدخل بيانات مودمك مرة واحدة للاتصال به.");
+        toast("يعمل الوسيط الآن واقترن تلقائيًا. اضغط «اتصال بالمودم» وسيكمل التسلسل تلقائيًا.");
       })
       .catch(function (e) { toast("تعذر الاقتران المحلي: " + e.message + " اضغط زر التشغيل التلقائي لإعادة المحاولة."); });
   })();
@@ -544,10 +639,12 @@
     confirmAction("تأكيد: " + label, state.demo
       ? "سيطبق على الشبكة التجريبية فقط، ويمكنك التراجع أو إعادة الضبط."
       : "سيُرسل للوسيط المحلي. إن لم يثبت دعم مودمك سيُرفض صراحة دون تنفيذ وهمي.", function () {
-      if (state.demo && !state.agent.paired) { demoApply(); renderTab(currentTab); toast("طُبق على الشبكة التجريبية."); return; }
-      agentPost("/api/apply", { action: action, confirmed: true }).then(function (r) {
+      if (state.demo) { demoApply(); renderTab(currentTab); toast("طُبق على الشبكة التجريبية فقط."); return; }
+      ensurePaired($("#modemFlowStatus")).then(function () {
+        return agentPost("/api/apply", { action: action, confirmed: true });
+      }).then(function (r) {
         toast(r.ok ? "تم التنفيذ." : r.error);
-      }).catch(function () { toast("تعذر الوصول للوسيط؛ تأكد أن نافذته مفتوحة."); });
+      }).catch(function (e) { toast("تعذر إكمال التسلسل: " + e.message + " الخطوة التالية: " + modemFailureHint(e)); });
     });
   }
 
@@ -557,13 +654,13 @@
     var n = state.net, body = $("#tabBody");
     if (tab === "overview") {
       var now = new Date();
-      body.innerHTML = '<div class="grid">' + n.ssids.map(function (s) {
+      body.innerHTML = (state.demo ? '<div class="notice warn"><strong>بطاقات تجريبية:</strong> الشبكات والأجهزة التالية للتجربة فقط وليست مودمك.</div>' : (n.ssids.length ? '' : '<div class="notice">لا بيانات شبكات حقيقية بعد — اتصل بالمودم من البطاقة أعلاه، ولن نعرض بطاقات تجريبية مكان مودمك.</div>')) + '<div class="grid">' + n.ssids.map(function (s) {
         var st = C.wifiStateAt(s.schedule, now);
-        return '<div class="card"><h3>' + esc(s.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' + (st.on ? "يعمل الآن" : "متوقف الآن") + "</span></h3>" +
+        return '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'تجريبي — ' : '') + esc(s.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' + (st.on ? "يعمل الآن" : "متوقف الآن") + "</span></h3>" +
           "<p>" + esc(s.band) + " — قناة " + esc(s.channel) + " — " + s.clients + " جهاز" +
           (st.next ? "<br>الموعد التالي: " + st.next.toLocaleString("ar-SA") : "") + "</p></div>";
-      }).join("") + '<div class="card"><h3>المودم</h3><p>' + esc(n.modem.model) + "<br>" + esc(n.modem.address) +
-        "<br>الموسعات: " + n.extenders.map(function (e) { return esc(e.name); }).join("، ") + "</p></div></div>";
+      }).join("") + '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'مودم تجريبي' : 'المودم الحقيقي') + '</h3><p>' + esc(n.modem.model) + "<br>" + esc(n.modem.address) +
+        "<br>الموسعات: " + (n.extenders.length ? n.extenders.map(function (e) { return esc(e.name); }).join("، ") : "--") + "</p></div></div>";
     }
     if (tab === "wifi") {
       body.innerHTML = n.ssids.map(function (s, i) {
@@ -652,11 +749,12 @@
         '<p><button class="btn" id="pingBtn">بنق</button> <span id="pingOut">' + (n.diagnostics.pingMs == null ? "--" : n.diagnostics.pingMs + "ms") + "</span></p>" +
         "<p>البوابة: " + esc(n.diagnostics.gateway) + " — القيم الحقيقية تأتي من الوسيط المحلي؛ دون اقتران تظهر --.</p></div>";
       $("#pingBtn").onclick = function () {
-        if (!state.agent.paired) return toast("اقترن بالوسيط المحلي أولًا لقياس حقيقي؛ لا نعرض رقمًا وهميًا.");
-        $("#pingOut").innerHTML = '<span class="spinner"></span>';
-        agentPost("/api/ping", { host: $("#pingHost").value }).then(function (r) {
+        $("#pingOut").innerHTML = '<span class="spinner"></span> تشغيل الوسيط والاقتران ثم البنق…';
+        ensurePaired($("#modemFlowStatus")).then(function () {
+          return agentPost("/api/ping", { host: $("#pingHost").value });
+        }).then(function (r) {
           $("#pingOut").textContent = r.ok ? r.avgMs + "ms" : r.error;
-        }).catch(function () { $("#pingOut").textContent = "تعذر الوصول للوسيط."; });
+        }).catch(function (e) { $("#pingOut").textContent = "تعذر إكمال التسلسل: " + e.message; });
       };
     }
   }

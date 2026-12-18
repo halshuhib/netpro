@@ -9,7 +9,7 @@
 </head>
 <body data-theme="mint">
 <header class="top"><div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 2.3.0</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 2.3.1</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
@@ -105,10 +105,12 @@
 <!-- DASHBOARD -->
 <div id="view-dash" class="hidden">
   <div class="row" style="align-items:center">
-    <h2 style="flex:2">لوحة شبكتي <span id="demoBadge" class="badge demo hidden">شبكة تجريبية — بيانات للتجربة فقط</span></h2>
+    <h2 style="flex:2"><span id="dashTitle">لوحة شبكتي الحقيقية</span> <span id="demoBadge" class="badge demo hidden">شبكة تجريبية — بيانات للتجربة فقط</span></h2>
     <button class="btn ghost" id="switchUser">تبديل المختص</button>
-    <button class="btn ghost" id="resetDemo">إعادة ضبط التجريبية</button>
+    <button class="btn ghost hidden" id="resetDemo">إعادة ضبط التجريبية</button>
+    <button class="btn warn hidden" id="exitDemo">خروج من التجريبية إلى شبكتي الحقيقية</button>
   </div>
+  <div id="modeBanner" class="notice" role="status"></div>
   <div id="agentBox" class="card"></div>
   <div class="tabs" id="dashTabs">
     <button data-tab="overview" class="active">نظرة عامة</button>

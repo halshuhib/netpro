@@ -1,6 +1,6 @@
 const assert = require("assert");
 const C = require("../assets/core.js");
-assert.strictEqual(C.VERSION, "2.3.0");
+assert.strictEqual(C.VERSION, "2.3.1");
 // support verdicts are honest: nothing proven yet
 assert.strictEqual(C.supportVerdict("huawei-lg8245x6").level, "partial");
 assert.strictEqual(C.supportVerdict("other").level, "unknown");
@@ -28,3 +28,6 @@ const demo = C.demoNetwork();
 assert.strictEqual(demo.demo, true);
 assert.ok(!JSON.stringify(demo).includes("blocked"));
 console.log("ALL NETPRO V2 CORE TESTS PASSED");
+const empty=C.emptyNetwork();
+assert.strictEqual(empty.demo,false); assert.deepStrictEqual(empty.ssids,[]);
+assert.deepStrictEqual(empty.devices,[]); assert.strictEqual(empty.modem.model,'--');

@@ -2,10 +2,10 @@ const fs=require('fs'),assert=require('assert');
 const js=fs.readFileSync('assets/app.js','utf8'), html=fs.readFileSync('index.html','utf8'), css=fs.readFileSync('assets/app.css','utf8');
 assert(js.includes('a.href = "netpro://start?nonce="'), 'protocol via anchor click');
 assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
-for (const t of ['جارٍ تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
+for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('2.3.0'));
+assert(html.includes('id="autoStartStatus"') && html.includes('2.3.1'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
@@ -13,3 +13,10 @@ assert(!js.includes('Promise.any(checks)'), 'no parallel port storm');
 
 for (const t of ['طلب إدراج هذا الطراز','هذا بالضبط ما سيُرسل','موافق — أرسل طلب الإدراج','إلغاء — لا ترسل شيئًا','الطرازات المطلوبة','لوحة مالك المنصة — طلبات إدراج الطرازات','/api/modem/fingerprint','/api/support-request']) assert((js+html).includes(t), t);
 console.log('NETPRO UI AUTO-START TESTS PASSED');
+
+for (const t of ['function ensurePaired','المرحلة 1 من 3','المرحلة 2 من 3','المرحلة 3 من 3: الاتصال بالمودم',
+  'انتهت جلسة الاقتران — إعادة الاقتران تلقائيًا','تسلسل واحد عند الضغط','modemFailureHint',
+  'خروج من التجريبية إلى شبكتي الحقيقية','بطاقات تجريبية','لا بيانات شبكات حقيقية بعد','emptyNetwork'])
+  assert((js+html).includes(t), t);
+assert(!js.includes('state.demo = false; state.net = C.demoNetwork()'), 'real mode never uses demo data');
+assert(!js.includes('يلزم الاقتران بالوسيط أولًا'), 'UI never demands separate pairing step');

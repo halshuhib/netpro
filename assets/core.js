@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "2.3.0";
+  var VERSION = "2.3.1";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -107,6 +107,16 @@
     };
   }
 
+  // Real dashboard before modem data is proven: explicit empty state, never
+  // demo SSIDs/devices dressed up as the customer's modem.
+  function emptyNetwork() {
+    return { demo: false,
+      modem: { model: "--", address: "--", firmware: "--" },
+      ssids: [], extenders: [], devices: [],
+      dns: { provider: "--", block: [], allow: [] },
+      diagnostics: { pingMs: null, gateway: "--" } };
+  }
+
   var UNSUPPORTED_LABEL = "غير مدعوم حاليًا — سيتم إدراجه مستقبلًا";
   // Only technical fields may leave the device, and only with consent.
   var SUPPORT_FIELDS = ["brand", "model", "firmware", "provider", "connectionType", "capabilities"];
@@ -139,7 +149,7 @@
   var api = { VERSION: VERSION, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
     sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
-    validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork };
+    validDomain: validDomain, trialState: trialState, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.NetProCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
