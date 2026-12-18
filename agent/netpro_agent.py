@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.12.4 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.12.5 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -17,7 +17,7 @@ import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, th
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "3.12.4"
+VERSION = "3.12.5"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -389,6 +389,9 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def do_GET(self):
         path = urlparse(self.path).path
+        if path in ("/health", "/api/health"):
+            return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
+                                        "uptimeSeconds": int(time.time()) - STARTED_EPOCH})
         if path == "/api/status":
             return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
                                         "port": STATE.port, "paired": bool(STATE.token),

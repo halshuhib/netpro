@@ -502,7 +502,7 @@ body.auth-open{overflow:hidden}
 .wiz-summary{border:1.5px solid #8fd6ae;background:#e6f7ee;border-radius:16px;padding:16px}
 .wiz-summary li{margin:6px 0}
 
-/* v3.12.4 stable screen: no distraction, no layout jump */
+/* v3.12.5 stable screen: no distraction, no layout jump */
 html{scrollbar-gutter:stable;scroll-behavior:auto}
 .auto-status,.live-dot{animation:none!important}
 .live-card,.kpi-card,.quick-card,.feature-card{transition:none!important}

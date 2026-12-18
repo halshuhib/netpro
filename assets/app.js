@@ -164,14 +164,14 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3124#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3125#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
   }
   var DEFAULT_TERMS = {
-    terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية دون حظر أجهزة، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا.",
-    privacy: "كلمة مرور مودمك تبقى في ذاكرة الوسيط المحلي على جهازك فقط، وبيانات كل مشترك معزولة عن غيره، ولا تُباع بياناتك.",
+    terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية التي تملكها أو تخول إدارتها، دون حظر أجهزة ودون إساءة أو وصول غير مصرح، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا، وقد تتوقف خدمة مدفوعة عند انتهاء الاشتراك مع بقاء بياناتك للاطلاع والتجديد.",
+    privacy: "نجمع بيانات الحساب والتواصل والاشتراك والدعم والبيانات التقنية اللازمة للخدمة بموافقتك، وكلمة مرور مودمك تبقى في ذاكرة الوسيط المحلي على جهازك فقط، وبيانات كل مشترك معزولة عن غيره، ولا تُباع بياناتك ولا تُستخدم للترويج إلا بموافقتك، ويمكنك طلب تصحيح بياناتك أو أرشفتها عبر الدعم.",
     subscription: "التجربة المجانية والاشتراك والتمديد والترقية والإلغاء والاسترداد وفق ما يضبطه مالك المنصة في لوحته، والتفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء.",
     support: "الدعم داخل البوابة بتذكرة موثقة ورد من مالك المنصة أو موظف مخول، ولا تُطلب كلمة مرور المودم أو رمز تحقق في رسائل الدعم.",
     security: "أمن المعلومات: عزل بيانات كل مشترك، صلاحيات حسب الدور، سجل تدقيق، وكلمة مرور المودم في ذاكرة الوسيط المحلي فقط؛ لا ادعاء شهادة امتثال أو اعتماد حكومي قبل تحققه رسميًا.",
@@ -1010,7 +1010,7 @@
     });
   }
   renderPlans();
-  // ---- modem wizard: step by step, verified before advancing (v3.12.4); old agent gets update file in-step ----
+  // ---- modem wizard: step by step, verified before advancing (v3.12.5); old agent gets update file in-step ----
   // One next button. A step is marked done only after its real check
   // passes, with completion time; failure stays on the same step with an
   // explicit reason, a fix step and retry. Final summary lists every op.
