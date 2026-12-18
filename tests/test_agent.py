@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.9.1")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.9.2")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -217,7 +217,7 @@ class ServicesTest(unittest.TestCase):
     def test_dashboard_auth_and_honest_nulls(self):
         s, _ = self.call("/api/dashboard"); self.assertEqual(s, 401)
         s, j = self.call("/api/dashboard", token=self.token)
-        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.9.1")
+        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.9.2")
         self.assertIsNone(j["signalDbm"]); self.assertIsNone(j["temperatureC"])
     def test_alerts_check(self):
         s, j = self.call("/api/alerts/check", {}, token=self.token)

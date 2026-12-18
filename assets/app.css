@@ -424,7 +424,7 @@ details.support-card summary{cursor:pointer;min-height:44px;display:flex;align-i
 }
 @media(max-width:900px){.home-side{position:static}}
 
-/* v3.9.1 SaaS identity: navy / blue / sky / white only, no color clutter.
+/* v3.9.2 SaaS identity: navy / blue / sky / white only, no color clutter.
    Marketing home, subscriber dashboard (10 sections), owner Super Admin
    (tab panels). Compact, responsive, real values or --. */
 :root{--bg:#f2f7fd;--surface:#ffffff;--ink:#0a2540;--muted:#52708c;--brand:#0b63ce;--brand2:#0a2540;--accent:#38bdf8;--line:#d7e6f5}

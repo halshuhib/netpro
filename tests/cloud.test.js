@@ -1,4 +1,4 @@
-// Firebase/Firestore integration audit (v3.9.1): cloud config, owner
+// Firebase/Firestore integration audit (v3.9.2): cloud config, owner
 // primary+verified, pricing single source, coupons, free vs locked home.
 const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
@@ -39,9 +39,9 @@ for (const t of ["خدمات مجانية محدودة", "freeSchedBtn", "freeCo
   "يشترط الاشتراك", "اشترك وافتحها", "locked-card"])
   assert(src.includes(t), "free/locked home missing: " + t);
 assert((html.match(/locked-card/g) || []).length >= 6, "six locked cards");
-assert(html.includes("3.9.1"));
+assert(html.includes("3.9.2"));
 assert(js.includes("Cloud.savePricing({ plans: defaultPlans()"), "owner first verified login seeds pricing");
-// Remember-me + browser password save + forgot password (v3.9.1)
+// Remember-me + browser password save + forgot password (v3.9.2)
 for (const t of ["تذكرني على هذا الجهاز", "ownerRemember", "loginRemember", "accRemember",
   "setPersistence", "Auth.Persistence", "P.LOCAL", "P.SESSION",
   'id="ownerLoginForm"', 'id="loginForm"', 'id="subscribeForm"',

@@ -91,7 +91,7 @@
     var isNav = !!navTarget || el.hasAttribute("data-tab") || el.hasAttribute("data-owner-jump") ||
       el.hasAttribute("data-home-jump") || el.id === "sideToggle" ||
       !!(el.closest && (el.closest(".side-nav") || el.closest("#mainNav")));
-    if (isNav || isToggle || el.id === "capCheck") { actionSeq++; hideActionStatus(); return; }
+    if (isNav || isToggle || el.id === "capCheck" || el.id === "autoStartBtn" || el.id === "autoStartBtn2" || el.id === "autoStopBtn") { actionSeq++; hideActionStatus(); return; }
     setActionStatus("working", "جارٍ تنفيذ «" + label + "»…");
     el.setAttribute("aria-busy", "true");
     var before = { view: visibleView(),
@@ -100,8 +100,8 @@
       cls: el.className, text: el.textContent };
     var longRun = /تشغيل|اتصال|قياس|فحص|تحديث|بنق|إصلاح|اقتران|جمع|أوافق/.test(label);
     var startedAt = Date.now();
-    var hardDeadline = startedAt + (longRun ? 75000 : 12000);
-    var deadline = startedAt + (longRun ? 40000 : 5000), sawWorking = false;
+    var hardDeadline = startedAt + (/قياس/.test(label) ? 65000 : longRun ? 15000 : 8000);
+    var deadline = startedAt + (/قياس/.test(label) ? 60000 : longRun ? 10000 : 4000), sawWorking = false;
     // Disable only after the click handler has started (disabling during
     // capture would swallow the click itself).
     setTimeout(function () {
@@ -141,7 +141,7 @@
       if (!el.isConnected)
         return finish("ok", "تم «" + label + "» — حُدّثت الصفحة بالنتيجة الظاهرة.");
       if (el.disabled || el.querySelector(".spinner")) { sawWorking = true;
-        deadline = Math.min(hardDeadline, Math.max(deadline, Date.now() + 15000)); }
+        deadline = Math.min(hardDeadline, Math.max(deadline, Date.now() + 3000)); }
       if (Date.now() > deadline)
         return finish("fail", "ضغطت «" + label + "» ولم تظهر نتيجة" + (sawWorking ? " بعد الانتظار" : "") +
           ". قد يكون الإجراء قيد الإثبات على مودمك أو تعذر تنفيذه؛ لم نعتبره ناجحًا. الخطوة التالية: أعد المحاولة، وإن تكرر فافحص دعم مودمك أو أرسل طلب دعم من تبويب الخدمات.");
@@ -200,7 +200,7 @@
   }
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
-  // v3.9.1 compact home: sidebar switches panels (tabs), no long scroll.
+  // v3.9.2 compact home: sidebar switches panels (tabs), no long scroll.
   function showHomePanel(name) {
     document.querySelectorAll("[data-home-panel]").forEach(function (p) {
       p.classList.toggle("hidden", p.dataset.homePanel !== name);
@@ -1110,7 +1110,7 @@
       var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
       var activeSubs = subs.filter(function (x) { return !x.archived; });
       var archivedSubs = subs.filter(function (x) { return x.archived; });
-      // v3.9.1 SaaS overview (second reference image): MRR, growth, active
+      // v3.9.2 SaaS overview (second reference image): MRR, growth, active
       // subscriptions — real ledger/subscriber data only, or --.
       var saasNow = new Date(), monthNames = [];
       var monthlyRev = [];
@@ -1369,7 +1369,7 @@
             (tk.status.indexOf('مفتوح') === 0 ? '<br><button class="btn ghost" data-ticket-close="' + tk.id + '">إغلاق وأرشفة الطلب</button>' : '') +
             (tk.archived ? ' <span class="badge">مؤرشف</span>' : '') + '</p>';
         }).join("") : '<p>لا طلبات دعم بعد.</p>') + '</div></div>';
-      // v3.9.1: owner sections are tab panels (18+ sections), no long scroll.
+      // v3.9.2: owner sections are tab panels (18+ sections), no long scroll.
       (function () {
         var content = panel.querySelector(".portal-content"); if (!content) return;
         var heads = Array.prototype.slice.call(content.querySelectorAll(":scope > h4[id], :scope > section.business-module[id]"));
@@ -2183,6 +2183,13 @@
       var sb = $("#liveStartBtn");
       if (sb) sb.onclick = function () { autoStartAgent($("#autoStartStatus")); };
     }
+    document.querySelectorAll("#autoStartBtn,#autoStartBtn2").forEach(function (b) {
+      b.removeAttribute("aria-busy");
+      if (running) { b.disabled = true; b.innerHTML = "✅ الوسيط يعمل الآن" + (state.agent.startedAt ? " — منذ " + esc(state.agent.startedAt) : ""); }
+      else if (!autoStartRun) { b.disabled = false; b.innerHTML = "▶ تشغيل الوسيط تلقائيًا"; }
+    });
+    var stopBtn = $("#autoStopBtn");
+    if (stopBtn) stopBtn.classList.toggle("hidden", !running);
     var diag = $("#diagHealth");
     if (diag) diag.innerHTML = '<div class="notice ' + (h.kind === "current" ? "" : "warn") +
       '" style="text-align:start"><strong>حالة الوسيط (المصدر نفسه أعلاه):</strong> ' + agentHealthLine() + '</div>';
@@ -2227,9 +2234,13 @@
       // Old agent (e.g. 2.3.1) lacks /api/pair-auto: it is running, not
       // stopped. Do not attempt pairing that would fail and flip the banner.
       if (h.old || !opts.pair || (state.agent.paired && state.agent.token)) return found;
-      return fetch(found.base + "/api/pair-auto", { method: "POST",
+      var pairOpts = { method: "POST",
         headers: { "Content-Type": "application/json", "X-NetPro-Page": "1" },
-        body: "{}", mode: "cors", credentials: "omit", cache: "no-store" })
+        body: "{}", mode: "cors", credentials: "omit", cache: "no-store" };
+      try { pairOpts.targetAddressSpace = "loopback"; } catch (e) {}
+      if (window.AbortController) { var pairCtl = new AbortController(); pairOpts.signal = pairCtl.signal;
+        setTimeout(function () { pairCtl.abort(); }, 1500); }
+      return fetch(found.base + "/api/pair-auto", pairOpts)
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j.ok) throw new Error(j.error || "pair-auto");
@@ -2415,7 +2426,7 @@
     var nonce = Array.prototype.map.call(nonceBytes, function (b) {
       return ("0" + b.toString(16)).slice(-2);
     }).join("");
-    var TOTAL = 25, started = Date.now(), cancelled = false, foundAgent = false, hinted = false;
+    var TOTAL = 8, started = Date.now(), cancelled = false, foundAgent = false, hinted = false;
     var btns = Array.prototype.slice.call(document.querySelectorAll("#autoStartBtn,#autoStartBtn2"));
     btns.forEach(function (b) { b.disabled = true; b.innerHTML = '<span class="spinner light"></span> جارٍ تشغيل الوسيط…'; });
     if (statusEl) {
@@ -2445,7 +2456,8 @@
         origin: location.origin, agentBase: state.agent.base });
       clearInterval(tick);
       window.removeEventListener("blur", onBlur);
-      btns.forEach(function (b) { b.disabled = false; b.innerHTML = "▶ تشغيل الوسيط تلقائيًا"; });
+      btns.forEach(function (b) { b.removeAttribute("aria-busy"); if (!ok) { b.disabled = false; b.innerHTML = "▶ تشغيل الوسيط تلقائيًا"; } });
+      if (ok) renderAgentHealth();
       if (statusEl) {
         var head = statusEl.querySelector(".auto-head");
         if (head) head.innerHTML = "<strong>" + (ok ? "✅ " : "⚠️ ") + esc(msg) + "</strong>";
@@ -2461,11 +2473,11 @@
     var tick = setInterval(function () {
       var left = Math.max(0, TOTAL - Math.floor((Date.now() - started) / 1000));
       if (statusEl) {
-        var c = statusEl.querySelector("#autoCount"); if (c) c.textContent = "متبقٍ " + left + " ثانية";
+        var c = statusEl.querySelector("#autoCount"); if (c) c.textContent = "منقضٍ " + Math.floor((Date.now() - started) / 1000) + " ثانية — متبقٍ " + left + " من " + TOTAL + " ثوانٍ كحد أقصى";
         var bar = statusEl.querySelector("#autoBarFill");
         if (bar) bar.style.width = Math.min(100, (Date.now() - started) / (TOTAL * 10)) + "%";
       }
-      if (!foundAgent && !hinted && Date.now() - started > 7000) {
+      if (!foundAgent && !hinted && Date.now() - started > 3500) {
         hinted = true;
         phase("المرحلة 2 من 3: لم يظهر الوسيط بعد — جارٍ البحث عنه على المنافذ…",
           "إن لم تثبّت الوسيط على هذا الجهاز بعد، فلوحة التثبيت أسفل فيها المثبّت المجاني؛ نزّله وشغّله مرة واحدة ثم عد واضغط إعادة المحاولة. ما زلنا نبحث في الخلفية.");
@@ -2474,6 +2486,7 @@
       }
     }, 250);
     autoStartRun = { cancel: function () { cancelled = true; } };
+    phase("المرحلة 1 من 3: فحص سريع هل الوسيط يعمل أصلًا…", "إن كان يعمل في الخلفية سنقترن به فورًا دون إعادة تشغيل؛ المهلة القصوى " + TOTAL + " ثوانٍ.");
     // Top-level anchor navigation: Chrome silently swallows custom-protocol
     // loads inside hidden iframes, but an anchor click shows the OS prompt.
     var a = document.createElement("a");
@@ -2487,53 +2500,46 @@
         phase("المرحلة 2 من 3: جارٍ البحث عن الوسيط على المنافذ المحلية…",
           "إن ظهر تأكيد فتح «نت برو» فوافق عليه. نبحث الآن عن الوسيط على جهازك ونقترن به تلقائيًا دون أي رمز تنسخه.");
     }, 2500);
-    function fetchTimeout(url, opts) {
+    function fetchTimeout(url, opts, ms) {
       opts = opts || {};
       opts.mode = "cors"; opts.credentials = "omit"; opts.cache = "no-store";
       try { opts.targetAddressSpace = "loopback"; } catch (e) {}
       if (window.AbortController) {
         var ctl = new AbortController(); opts.signal = ctl.signal;
-        setTimeout(function () { ctl.abort(); }, 700);
+        setTimeout(function () { ctl.abort(); }, ms || 700);
       }
       return fetch(url, opts);
     }
-    var ports = [];
-    for (var p = 8765; p < 8785; p++) ports.push(p);
+    function pairFound(found) {
+      foundAgent = true;
+      phase("المرحلة 2 من 3: وُجد الوسيط يعمل — جارٍ الاقتران الفوري…", "لا إعادة تشغيل؛ نقترن بالعامل في الخلفية مباشرة.");
+      return fetchTimeout(found.base + "/api/pair-auto", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-NetPro-Page": "1" }, body: "{}" }, 1500)
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.ok && j.token) return { base: found.base, token: j.token, status: found.status };
+          return fetchTimeout(found.base + "/api/autopair", { method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nonce: nonce }) }, 1500)
+            .then(function (r) { return r.json(); })
+            .then(function (j2) {
+              if (!j2.ok) throw new Error(j2.error || "autopair");
+              return { base: found.base, token: j2.token, status: found.status };
+            });
+        });
+    }
     function round() {
       if (cancelled || !autoStartRun) return Promise.reject(new Error("cancelled"));
       if (Date.now() - started > TOTAL * 1000) return Promise.reject(new Error("timeout"));
-      // Sequential scan: 20 parallel loopback fetches make Chrome fire a
-      // storm of Local Network Access preflights/prompts and can get the
-      // whole origin denied. One port at a time is calmer and diagnosable.
-      function scan(i) {
-        if (cancelled || !autoStartRun) return Promise.reject(new Error("cancelled"));
-        if (Date.now() - started > TOTAL * 1000) return Promise.reject(new Error("timeout"));
-        if (i >= ports.length)
-          return new Promise(function (res) { setTimeout(res, 600); }).then(round);
-        var base = "http://127.0.0.1:" + ports[i];
-        return fetchTimeout(base + "/api/status").then(function (r) { return r.json(); })
-          .then(function (j) {
-            if (j.service !== "netpro-agent") return scan(i + 1);
-            foundAgent = true;
-            phase("المرحلة 2 من 3: وُجد الوسيط — جارٍ الاقتران التلقائي…", "لحظات ويكتمل الربط دون نسخ أي رمز.");
-            return fetchTimeout(base + "/api/autopair", { method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ nonce: nonce }) })
-              .then(function (r) { return r.json(); })
-              .then(function (j2) {
-                if (!j2.ok) throw new Error(j2.error || "autopair");
-                return { base: base, token: j2.token };
-              });
-          })
-          .catch(function (e) {
-            if (foundAgent) throw e;  // agent found but pairing failed: surface it
-            return scan(i + 1);
-          });
-      }
-      return scan(0);
+      return scanAgentOnce().then(function (found) {
+        if (found) return pairFound(found);
+        if (Date.now() - started > TOTAL * 1000) throw new Error("timeout");
+        return new Promise(function (res) { setTimeout(res, 250); }).then(round);
+      });
     }
     autoStartRun.promise = round().then(function (r) {
       state.agent.base = r.base; state.agent.token = r.token; state.agent.paired = true;
+      if (r.status && r.status.startedAt) state.agent.startedAt = r.status.startedAt;
       finish(true, "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه."); refreshAgentHealth({ pair: true });
       if (!opts.embedded) {
         if (state.demo || !state.net) { state.demo = false; state.net = C.emptyNetwork(); }
@@ -2559,6 +2565,17 @@
   setInterval(function () { if (!document.hidden && store.get("agentUpdateStartedAt", null)) renderAgentHealth(); }, 1000);
   var heroAuto = $("#autoStartBtn");
   if (heroAuto) heroAuto.onclick = function () { autoStartAgent($("#autoStartStatus")); };
+  var heroStop = $("#autoStopBtn");
+  if (heroStop) heroStop.onclick = function () {
+    confirmAction("إيقاف الوسيط الآن", "سيتوقف الوسيط وتُمسح جلسة المودم وكلمة مروره. البدء التلقائي يبقى مفعّلًا ليعمل مع تسجيل دخول ويندوز.", function () {
+      heroStop.disabled = true; heroStop.textContent = "جارٍ إيقاف الوسيط…";
+      refreshAgentHealth({ pair: true }).then(function () { return agentPost("/api/stop", {}, 3000); })
+        .then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false;
+          heroStop.disabled = false; heroStop.textContent = "إيقاف الوسيط"; setAgentHealth(null); toast("توقف الوسيط الآن."); })
+        .catch(function (e) { heroStop.disabled = false; heroStop.textContent = "إيقاف الوسيط";
+          toast("تعذر إيقاف الوسيط: " + e.message + " الخطوة التالية: حدّث الحالة ثم أعد المحاولة."); });
+    });
+  };
   // ---- diagnostics: honest page-side checks + report (no secrets) ----
   function loopbackPermission() {
     if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve("unsupported");
@@ -2573,18 +2590,28 @@
     var ports = []; for (var p = 8765; p < 8785; p++) ports.push(p);
     var known = parseInt((state.agent.base.match(/:(\d+)$/) || [])[1], 10);
     if (known && ports.indexOf(known) !== -1) { ports.splice(ports.indexOf(known), 1); ports.unshift(known); }
-    function step(i) {
-      if (i >= ports.length) return Promise.resolve(null);
-      var base = "http://127.0.0.1:" + ports[i];
+    function probe(port, ms) {
+      var base = "http://127.0.0.1:" + port;
       var opts = { mode: "cors", credentials: "omit", cache: "no-store" };
       try { opts.targetAddressSpace = "loopback"; } catch (e) {}
       if (window.AbortController) { var c = new AbortController(); opts.signal = c.signal;
-        setTimeout(function () { c.abort(); }, 700); }
+        setTimeout(function () { c.abort(); }, ms); }
       return fetch(base + "/api/status", opts).then(function (r) { return r.json(); })
-        .then(function (j) { return j.service === "netpro-agent" ? { base: base, status: j } : step(i + 1); })
-        .catch(function () { return step(i + 1); });
+        .then(function (j) { return j.service === "netpro-agent" ? { base: base, status: j } : null; })
+        .catch(function () { return null; });
     }
-    return step(0);
+    // Fast path (parallel batch discovery): known/default port first (250ms), then batches of 5 in
+    // parallel (300ms each) — full discovery in ~1.5s worst case.
+    return probe(ports[0], 250).then(function (hit) {
+      if (hit) return hit;
+      var rest = ports.slice(1);
+      function batch(i) {
+        if (i >= rest.length) return Promise.resolve(null);
+        return Promise.all(rest.slice(i, i + 5).map(function (port) { return probe(port, 300); }))
+          .then(function (hits) { return hits.filter(Boolean)[0] || batch(i + 5); });
+      }
+      return batch(0);
+    });
   }
   function runSelfTest() {
     var box = $("#diagResult"); if (!box) return;
@@ -2831,7 +2858,7 @@
     var max=Math.max.apply(null,usage.map(function(x){return x.gb;}))||1;
     return usage.map(function(x){return '<div class="bar-row"><span>'+esc(x.name)+'</span><div class="bar"><div style="width:'+Math.round(x.gb/max*100)+'%"></div></div><strong>'+x.gb+' GB</strong></div>';}).join("");
   }
-  // ---- v3.9.1 picture dashboard: exact layout/services of the reference
+  // ---- v3.9.2 picture dashboard: exact layout/services of the reference
   // image, real values only (or --), every card/button works or explains ----
   function bindDashPicture(scope) {
     if (!scope) return;
