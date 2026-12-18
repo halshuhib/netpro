@@ -164,7 +164,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3125#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3126#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -172,7 +172,7 @@
   var DEFAULT_TERMS = {
     terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية التي تملكها أو تخول إدارتها، دون حظر أجهزة ودون إساءة أو وصول غير مصرح، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا، وقد تتوقف خدمة مدفوعة عند انتهاء الاشتراك مع بقاء بياناتك للاطلاع والتجديد.",
     privacy: "نجمع بيانات الحساب والتواصل والاشتراك والدعم والبيانات التقنية اللازمة للخدمة بموافقتك، وكلمة مرور مودمك تبقى في ذاكرة الوسيط المحلي على جهازك فقط، وبيانات كل مشترك معزولة عن غيره، ولا تُباع بياناتك ولا تُستخدم للترويج إلا بموافقتك، ويمكنك طلب تصحيح بياناتك أو أرشفتها عبر الدعم.",
-    subscription: "التجربة المجانية والاشتراك والتمديد والترقية والإلغاء والاسترداد وفق ما يضبطه مالك المنصة في لوحته، والتفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء.",
+    subscription: "لا توجد باقة مجانية دائمة. أول تسجيل يمنح تجربة 14 يومًا بالخدمات الأساسية فقط، ثم يلزم الترقية لاستمرار خدمات الاشتراك. الخروج من الحساب أو إلغاء التجديد لا يقطع اشتراكًا مدفوعًا؛ يستمر حتى نهاية مدته المدفوعة. التفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء.",
     support: "الدعم داخل البوابة بتذكرة موثقة ورد من مالك المنصة أو موظف مخول، ولا تُطلب كلمة مرور المودم أو رمز تحقق في رسائل الدعم.",
     security: "أمن المعلومات: عزل بيانات كل مشترك، صلاحيات حسب الدور، سجل تدقيق، وكلمة مرور المودم في ذاكرة الوسيط المحلي فقط؛ لا ادعاء شهادة امتثال أو اعتماد حكومي قبل تحققه رسميًا.",
     billing: "الدفع والفوترة: السداد تحويل أو محفظة باعتماد مالك المنصة بعد الاستلام، والفاتورة من المنصة ليست فوترة ZATCA معتمدة ما لم يُربط النظام ويُعتمد رسميًا؛ إن سُجل رقم ضريبي صحيح كان السعر شامل الضريبة وتُستخرج منه، وإن لم يوجد فلا ضريبة."
@@ -333,9 +333,9 @@
     var u = freeUsage(key);
     if (u.used >= u.limit) {
       toast("بلغت حد الخدمة المجانية اليومي (" + u.limit + ") في «" + label +
-        "». اشترك أو ابدأ تجربتك المجانية 14 يومًا لفتحها دون حد، أو عد غدًا.");
+        "». اشترك أو ابدأ تجربتك 14 يومًا بالخدمات الأساسية لفتحها دون حد، أو عد غدًا.");
       setActionStatus("fail", "حد مجاني يومي: " + label + " " + u.used + "/" + u.limit +
-        " — الترقية أو التجربة المجانية 14 يومًا تفتحها دون حد.");
+        " — الترقية أو تجربة 14 يومًا بالخدمات الأساسية تفتحها دون حد.");
       return false;
     }
     u.all[key] = u.used + 1;
@@ -664,7 +664,7 @@
       ownerSession = false; subscriberSession = false;
       state.account = null; cloudProfile = null; state.systemUser = null; cloudUser = null;
       updateAuthButton(); show("home");
-      toast("خرجت ومُسحت جلستك من هذا الجهاز. زر «دخول» جاهز متى عدت.");
+      toast("خرجت من الحساب ومُسحت جلستك من هذا الجهاز فقط؛ اشتراكك المدفوع — إن وجد — مستمر حتى نهاية مدته ولم يُلغَ.");
     };
     if (Cloud && Cloud.ready) Cloud.signOut().then(done).catch(done); else done();
   }
@@ -860,7 +860,7 @@
       box.querySelector("#loginLogout").onclick = function () {
         Cloud.signOut().then(function () {
           subscriberSession = false; state.account = null; cloudProfile = null; state.systemUser = null; cloudUser = null;
-          updateAuthButton(); renderLogin(); toast("خرجت من حساب المشترك ومُسحت جلستك من هذا الجهاز وقُفل دخول النظام.");
+          updateAuthButton(); renderLogin(); toast("خرجت من الحساب ومُسحت جلستك من هذا الجهاز فقط؛ اشتراكك المدفوع مستمر حتى نهاية مدته.");
         });
       };
       return;
@@ -897,7 +897,7 @@
         marketingConsent: !!prof.marketingConsent, plan: prof.planName || "تجربة مجانية 14 يومًا",
         planId: prof.planId, status: prof.status, trialStart: prof.trialStart,
         referralCode: prof.referralCode || null, archived: !!prof.archived,
-        expiresAt: prof.expiresAt || null, trialEndsAt: prof.trialEndsAt || null,
+        expiresAt: prof.expiresAt || null, trialEndsAt: prof.trialEndsAt || null, autoRenew: prof.autoRenew, cancelRenewalAt: prof.cancelRenewalAt || null, paidAmount: prof.paidAmount || 0, billing: prof.billing || null,
         trialUsed: !!prof.trialUsed, serviceOverrides: prof.serviceOverrides || {},
         history: prof.history || [] };
       subscriberSession = true; Cloud.loginLog({email:u.email,role:"subscriber"});
@@ -909,17 +909,19 @@
   // Single source of pricing: Firestore platform/pricing; defaults only
   // until the owner saves prices there.
   function defaultPlans() { return [
-    { id:"free",name:"المجانية",price:0,desc:"فحص دعم، حاسبة جدولة، فاحص تغطية، دليل DNS، QR ضيوف أساسي.",services:["diagnostics","support"],maxDevices:10,maxRouters:1,supportLevel:"أساسي",sortOrder:0 },
     { id:"basic",name:"الأساسية",price:19,desc:"شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص وتنبيهات.",services:["overview","devices","wifi","sites","alerts","diagnostics","support"],maxDevices:30,maxRouters:1,supportLevel:"أساسي",sortOrder:1 },
     { id:"advanced",name:"المتقدمة",price:29,desc:"التحكم بالسرعة والضيوف والتقارير.",services:["overview","devices","wifi","sites","speed","guests","alerts","reports","diagnostics","support"],maxDevices:60,maxRouters:2,supportLevel:"متقدم",sortOrder:2 },
     { id:"family",name:"العائلية",price:39,desc:"كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية.",services:C.SERVICE_CATALOG.map(function(x){return x.id;}),maxDevices:100,maxRouters:3,parental:true,supportLevel:"أولوية",sortOrder:3 },
     { id:"pro",name:"الاحترافية",price:59,desc:"جميع الخدمات المتقدمة وحدود أوسع ودعم أولوية.",services:C.SERVICE_CATALOG.map(function(x){return x.id;}),maxDevices:250,maxRouters:5,parental:true,supportLevel:"أولوية قصوى",sortOrder:4 }]; }
   function allPlatformPlans() { return ((pricingCache && pricingCache.plans) || defaultPlans())
-    .map(function(pl,i){return C.normalizePlan(pl,i);}).sort(function(a,b){return a.sortOrder-b.sortOrder;}); }
+    .map(function(pl,i){return C.normalizePlan(pl,i);})
+    // No permanent free plan: legacy free/zero-price plans never render or save.
+    .filter(function(pl){return pl.id!=="free"&&pl.price>0;})
+    .sort(function(a,b){return a.sortOrder-b.sortOrder;}); }
   function platformPlans() { return allPlatformPlans().filter(function(pl){return pl.active&&!pl.archived;}); }
   function trialConfig() { var t=(pricingCache&&pricingCache.trial)||{};
-    return { enabled:t.enabled!==false, days:Math.max(0,+(t.days==null?14:t.days)||0),
-      services:Array.isArray(t.services)?t.services:C.SERVICE_CATALOG.map(function(x){return x.id;}) }; }
+    return { enabled:t.enabled!==false, days:14,
+      services:C.trialServicesFor(t.services) }; }
   function platformSettings() { return (pricingCache&&pricingCache.settings)||{}; }
   function annualDiscount() { return pricingCache ? (+pricingCache.annualDiscountPercent || 0) : 0; }
   function vatRegistered() { return /^3\d{13}3$/.test(String((pricingCache && pricingCache.vatNumber) || "")); }
@@ -931,7 +933,7 @@
       "تُستخرج منه في الفاتورة: خاضع " + (Math.round((price - tax) * 100) / 100) +
       " ر.س + ضريبة " + tax + " ر.س، دون أي إضافة فوق السعر المعلن عند الدفع.</p>";
   }
-  function annualPrice(plan) { return plan.annualPrice!=null ? plan.annualPrice : Math.round(plan.price * 12 * (1 - annualDiscount() / 100)); }
+  function annualPrice(plan) { return C.subscriptionPricing(plan,"annual",annualDiscount(),null).finalPrice; }
   function loadPricing() {
     if (!Cloud || !Cloud.ready) return Promise.resolve(null);
     return Cloud.getPricing().then(function (pricing) {
@@ -966,11 +968,11 @@
   }
   function subscriberPlanCardHtml() {
     var cur = currentPlanObj(), expired = subscriptionExpired();
-    var name = state.account.status === "trial" && !expired ? "تجربة مجانية 14 يومًا" :
+    var name = state.account.status === "trial" && !expired ? "تجربة 14 يومًا — الخدمات الأساسية فقط" :
       (cur ? cur.name : state.account.plan);
     return '<div class="card current-plan-card"><h3>باقتي الحالية</h3><div class="price">' + esc(name) + '</div>' +
       '<p>' + (expired ? '<span class="badge off">انتهت الفترة</span> يحق لك الآن اختيار أي باقة تريدها.'
-        : state.account.status === "trial" ? '<span class="badge">تجربة تعمل الآن</span> رقِّ أثناء التجربة أو اختر باقتك قبل انتهائها.'
+        : state.account.status === "trial" ? '<span class="badge">تجربة أساسية تعمل الآن</span> لا باقة مجانية دائمة؛ رقِّ قبل انتهاء 14 يومًا لاستمرار الخدمات وفتح الأعلى.' '
         : '<span class="badge">تعمل الآن</span> لا اشتراك جديد بباقتك الحالية؛ متاح تمديدها بنفس الباقة أو الترقية أثناء اشتراكك.') +
       '</p></div>';
   }
@@ -993,15 +995,13 @@
     g.innerHTML = (state.account ? subscriberPlanCardHtml() : "") + platformPlans().map(function (pl) {
       var act = state.account ? C.planActionFor(opts, pl, cur) : null;
       var btn;
-      if (!state.account) btn = '<button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'subscribe' : 'support') + '">' +
-        (pl.price ? 'ابدأ التجربة المجانية 14 يومًا' : 'ابدأ مجانًا بفحص الدعم') + '</button>';
-      else if (!pl.price) btn = '<button class="btn ghost" data-go="support">الخدمات المجانية المحدودة</button>';
+      if (!state.account) btn = '<button class="btn" data-go="subscribe">سجّل وابدأ تجربة 14 يومًا أساسية</button>';
       else if (act.disabled) btn = '<span class="badge off">' + esc(act.label) + '</span>';
       else btn = '<button class="btn" data-plan-action="' + act.action + '"">' + esc(act.label) + '</button>';
       return '<div class="card"><h3>' + esc(pl.name) + (act && act.current ? ' <span class="badge">باقتي الحالية</span>' : '') + '</h3><div class="price">' + pl.price +
         ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div>' +
         (pl.price ? '<p>سنويًا: <strong>' + annualPrice(pl) + ' ر.س</strong>' +
-          (annualDiscount() ? ' (خصم سنوي ' + annualDiscount() + '٪ مطبق تلقائيًا، ولا تُطبق أكواد الخصم على السنوي)' : '') + '</p>' : '') +
+          (annualDiscount() ? ' (خصم سنوي ' + annualDiscount() + '٪؛ ويمكن منح كود خصم للسنوي من إعدادات الأكواد دون جمع الخصمين)' : ' (يمكن منح كود خصم للاشتراك السنوي من إعدادات الأكواد)') + '</p>' : '') +
         priceVatNote(pl.price) + '<p>' + esc(pl.desc) + '</p><p class="plan-actions">' + btn + '</p></div>';
     }).join("");
     g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
@@ -1054,7 +1054,7 @@
         "<p>الوسيط يعمل في الخلفية بصمت دون نبضات، وجلسة المودم في ذاكرته فقط. التحكم بالكتابة ينتظر إثبات دعم الطراز حيًا.</p>" +
         (wiz.verdict && !wiz.verdict.canSubscribe
           ? "<p><strong>مودمك غير مدعوم للتحكم بعد، وخدماتك المجانية المذكورة في الخطوة الأولى تعمل وتتابع بها.</strong></p>" : "") +
-        '<p><button class="btn" data-go="subscribe">ابدأ تجربتك المجانية 14 يومًا</button></p></div>';
+        '<p><button class="btn" data-go="subscribe">ابدأ تجربتك 14 يومًا بالخدمات الأساسية</button></p></div>';
       panel.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
       next.classList.add("hidden"); return;
     }
@@ -1322,13 +1322,14 @@
     return isNaN(d) ? "--" : d.toLocaleString("ar-SA");
   }
   function addSubRequest(kind, plan, billing, coupon) {
-    var price = billing === "annual" ? annualPrice(plan) : plan.price;
-    var discount = (billing === "monthly" && coupon) ? +coupon.discountPercent || 0 : 0;
-    var finalPrice = Math.round(price * (1 - discount / 100));
+    var priced = C.subscriptionPricing(plan, billing, annualDiscount(), coupon);
+    var price = priced.basePrice;
+    var discount = priced.discountPercent;
+    var finalPrice = priced.finalPrice;
     return Cloud.createRequest({ tenantId: cloudUser.uid, kind: kind,
       username: state.account.name, email: state.account.email, mobile: state.account.mobile,
       marketingConsent: !!state.account.marketingConsent, planId: plan.id, planName: plan.name,
-      billing: billing || "monthly", price: price, couponCode: discount ? coupon.id : null,
+      billing: billing || "monthly", price: price, couponCode: priced.couponPercent && discount === priced.couponPercent ? coupon.id : null,
       discountPercent: discount, finalPrice: finalPrice, status: "pending" });
   }
   function businessSectionHtml(mod, records, subs) {
@@ -1494,19 +1495,20 @@
           '<button class="btn ghost" data-plan-archive="'+i+'">'+(pl.archived?'استعادة الباقة من الأرشفة':'أرشفة الباقة')+'</button></p></div>';}).join("") +
         '<div class="row"><div><label>خصم الاشتراك السنوي ٪</label><input id="annualDiscount" type="number" min="0" max="90" value="'+annualDiscount()+'"></div></div>' +
         '<p><button class="btn" id="plansSave">حفظ الباقات في Firestore</button> <button class="btn ghost" id="planAdd">إنشاء باقة جديدة</button></p>' +
-        '<h4>إعدادات الفترة التجريبية</h4><p>منع تكرار التجربة للحساب نفسه، واستثناء أو تمديد أو منح بقرارك من بطاقة المشترك.</p>' +
-        '<div class="row"><div><label>مدة التجربة بالأيام</label><input id="trialDays" type="number" min="0" value="'+tc.days+'"></div>' +
+        '<h4>إعدادات الفترة التجريبية</h4><p>لا توجد باقة مجانية دائمة. أول تسجيل يمنح 14 يومًا بالخدمات الأساسية فقط، ثم يُطالب المشترك بالترقية. منع تكرار التجربة للحساب نفسه.</p>' +
+        '<div class="row"><div><label>مدة التجربة بالأيام (ثابتة)</label><input id="trialDays" type="number" value="14" readonly></div>' +
         '<div><label><input type="checkbox" id="trialEnabled" style="width:auto"'+(tc.enabled?' checked':'')+'> التجربة مفعلة</label></div></div>' +
-        '<label>خدمات التجربة</label><div class="check-grid">'+C.SERVICE_CATALOG.map(function(sv){return '<label><input type="checkbox" style="width:auto" data-trial-service value="'+sv.id+'"'+(tc.services.indexOf(sv.id)!==-1?' checked':'')+'> '+esc(sv.label)+'</label>';}).join("")+'</div>' +
-        '<h4 id="ownerCoupons">إدارة الخصومات — أكواد الخصم</h4><p>الافتراضي عند العميل «بلا خصم» حتى يختار الكود ويضغط تطبيق. كودك 100٪ لاشتراكك ببريد منفصل إن أردت استخدام النظام.</p>' +
+        '<label>خدمات التجربة</label><div class="check-grid">'+C.SERVICE_CATALOG.filter(function(sv){return C.BASIC_TRIAL_SERVICES.indexOf(sv.id)!==-1;}).map(function(sv){return '<label><input type="checkbox" style="width:auto" data-trial-service value="'+sv.id+'"'+(tc.services.indexOf(sv.id)!==-1?' checked':'')+'> '+esc(sv.label)+'</label>';}).join("")+'</div>' +
+        '<h4 id="ownerCoupons">إدارة الخصومات — أكواد الخصم</h4><p>الافتراضي عند العميل «بلا خصم» حتى يختار الكود ويضغط تطبيق. يمكنك منح كود خصم للاشتراك السنوي من هنا؛ لا يُجمع خصم الكود مع الخصم السنوي العام، بل يُطبق الأعلى منهما.</p>' +
         (coupons.length ? coupons.map(function (c) {
-          return '<p><strong dir="ltr">' + esc(c.id) + '</strong> — خصم ' + c.discountPercent + '٪ — ' +
+          return '<p><strong dir="ltr">' + esc(c.id) + '</strong> — خصم ' + c.discountPercent + '٪ — ' + (c.billingScope==='annual'?'للاشتراك السنوي':c.billingScope==='monthly'?'للاشتراك الشهري':'للشهري والسنوي') + ' — ' +
             (c.active ? 'يعمل الآن' : 'موقوف') + ' — ينتهي ' + fmtDate(c.expiresAt) +
             ' <button class="btn ghost" data-coupon-toggle="' + esc(c.id) + '">' + (c.active ? 'إيقاف الكود' : 'تفعيل الكود') + '</button></p>';
         }).join("") : '<p>لا أكواد خصم بعد.</p>') +
         '<div class="row"><div><label>الكود</label><input id="couponCode" dir="ltr" placeholder="AHLAN20"></div>' +
         '<div><label>نسبة الخصم ٪</label><input id="couponPct" type="number" min="1" max="100" value="20"></div>' +
-        '<div><label>مدة الصلاحية بالأيام (أقلها 5)</label><input id="couponDays" type="number" min="5" value="30"></div></div>' +
+        '<div><label>مدة الصلاحية بالأيام (أقلها 5)</label><input id="couponDays" type="number" min="5" value="30"></div>' +
+        '<div><label>يُطبق على</label><select id="couponScope"><option value="annual" selected>الاشتراك السنوي</option><option value="monthly">الاشتراك الشهري</option><option value="both">الشهري والسنوي</option></select></div></div>' +
         '<p><button class="btn" id="couponCreate">إنشاء كود خصم</button></p>' +
         '<h4 id="ownerContact">مركز التواصل — بيانات تواصل المشتركين</h4>' +
         '<p>تواصل فردي بالبريد الداخلي أو واتساب (للموافقين على الترويج فقط)، وتواصل جماعي أسفل القائمة يستبعد من لم يوافق على الترويج تلقائيًا.</p>' +
@@ -1524,7 +1526,7 @@
             '<button class="btn ghost" data-sub-action="grant-trial" data-sub-id="'+x.id+'">منح/استثناء تجربة</button> ' +
             '<button class="btn ghost" data-sub-action="suspend" data-sub-id="'+x.id+'">إيقاف مؤقت</button> ' +
             '<button class="btn ghost" data-sub-action="reactivate" data-sub-id="'+x.id+'">إعادة تفعيل</button> ' +
-            '<button class="btn ghost" data-sub-action="free-sub" data-sub-id="'+x.id+'">منح اشتراك مجاني</button></p>';
+           '</p>';
         }).join("") : '<p>لا مشتركين نشطين بعد.</p>') +
         (archivedSubs.length ? '<h4>المشتركون المؤرشفون (أرشفة لا حذف)</h4>' + archivedSubs.map(function (x) {
           return '<p><strong>' + esc(x.name) + '</strong> — ' + esc(x.email) +
@@ -1534,7 +1536,7 @@
         '<label>الجمهور</label><select id="broadcastAudience">' +
         '<option value="marketing">الموافقون على الترويج فقط</option>' +
         '<option value="active">المشتركون النشطون</option>' +
-        '<option value="trial">في التجربة المجانية</option>' +
+        '<option value="trial">في تجربة 14 يومًا الأساسية</option>' +
         '<option value="all">كل المشتركين غير المؤرشفين</option></select>' +
         '<label>موضوع الرسالة الجماعية</label><input id="broadcastSubject" placeholder="موضوع الرسالة">' +
         '<textarea id="broadcastBody" rows="3" placeholder="نص الرسالة دون كلمات مرور"></textarea>' +
@@ -1728,24 +1730,23 @@
         out.services=[];panel.querySelectorAll('[data-plan-service="'+i+'"]:checked').forEach(function(el){out.services.push(el.value);});
         return C.normalizePlan(out,i);});}
       function savePricingAll(nextPlans,msg){var disc=Math.min(90,Math.max(0,+panel.querySelector("#annualDiscount").value||0));
-        var trial={enabled:panel.querySelector("#trialEnabled").checked,days:Math.max(0,+panel.querySelector("#trialDays").value||0),services:[]};
-        panel.querySelectorAll("[data-trial-service]:checked").forEach(function(el){trial.services.push(el.value);});
+        var trial={enabled:panel.querySelector("#trialEnabled").checked,days:14,services:[]};
+        panel.querySelectorAll("[data-trial-service]:checked").forEach(function(el){trial.services.push(el.value);});trial.services=C.trialServicesFor(trial.services);
         var next=Object.assign({},pricingCache||{},{plans:nextPlans,annualDiscountPercent:disc,trialDays:trial.days,trial:trial,vatNumber:(pricingCache&&pricingCache.vatNumber)||null});
         return Cloud.savePricing(next).then(function(){pricingCache=next;renderPlans();Cloud.audit({action:"plans.save",by:OWNER_EMAIL,detail:msg});
           toast(msg);renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});}
-      panel.querySelector("#plansSave").onclick=function(){savePricingAll(collectPlans(),"حُفظت الباقات وخدمات التجربة في Firestore وظهرت فورًا دون تعديل كود.");};
-      panel.querySelector("#planAdd").onclick=function(){var next=collectPlans();next.push(C.normalizePlan({id:"plan-"+Date.now(),name:"باقة جديدة",price:0,desc:"وصف الباقة",services:["overview","support"],sortOrder:next.length},next.length));
+      panel.querySelector("#plansSave").onclick=function(){var next=collectPlans();if(next.some(function(pl){return !(pl.price>0);}))return toast("لا توجد باقة مجانية؛ سعر كل باقة يجب أن يكون أكبر من صفر.");savePricingAll(next,"حُفظت الباقات وخدمات التجربة الأساسية في Firestore وظهرت فورًا دون تعديل كود.");};
+      panel.querySelector("#planAdd").onclick=function(){var next=collectPlans();next.push(C.normalizePlan({id:"plan-"+Date.now(),name:"باقة جديدة",price:19,desc:"وصف الباقة",services:["overview","support"],sortOrder:next.length},next.length));
         savePricingAll(next,"أُنشئت باقة جديدة؛ عدّل اسمها وسعرها وخدماتها ثم احفظ.");};
       panel.querySelectorAll("[data-plan-archive]").forEach(function(b){b.onclick=function(){var next=collectPlans();var pl=next[+b.dataset.planArchive];
         confirmAction(pl.archived?"استعادة باقة":"أرشفة باقة",(pl.archived?"ستُستعاد باقة ":"ستُؤرشف باقة ")+pl.name+" دون حذف ودون مساس باشتراكات قائمة.",function(){pl.archived=!pl.archived;savePricingAll(next,pl.archived?"أُرشفت الباقة دون حذف.":"استُعيدت الباقة من الأرشفة.");});};});
       panel.querySelectorAll("[data-sub-action][data-sub-id]").forEach(function(b){b.onclick=function(){var x=subs.filter(function(y){return y.id===b.dataset.subId;})[0];var act=b.dataset.subAction;
-        var labels={"extend-trial":"تمديد التجربة","grant-trial":"منح/استثناء تجربة","suspend":"إيقاف مؤقت","reactivate":"إعادة تفعيل","free-sub":"منح اشتراك مجاني"};
+        var labels={"extend-trial":"تمديد التجربة","grant-trial":"منح/استثناء تجربة","suspend":"إيقاف مؤقت","reactivate":"إعادة تفعيل"};
         confirmAction(labels[act],"سيُنفذ «"+labels[act]+"» للمشترك "+x.name+" ("+x.email+") دون حذف بياناته، ويُسجل في التدقيق.",function(){
           var patch={};var now=Date.now();
           if(act==="extend-trial"||act==="grant-trial")patch={status:"trial",trialUsed:true,trialStart:x.trialStart||now,trialEndsAt:Math.max(now,x.trialEndsAt||0)+trialConfig().days*86400000};
           if(act==="suspend")patch={status:"suspended"};
           if(act==="reactivate")patch={status:(x.expiresAt&&x.expiresAt>now)?"active":"expired",archived:false};
-          if(act==="free-sub")patch={status:"active",planName:"اشتراك مجاني ممنوح",expiresAt:Math.max(now,x.expiresAt||0)+30*86400000};
           Cloud.updateSubscriber(x.id,patch).then(function(){Cloud.audit({action:"subscriber."+act,by:OWNER_EMAIL,detail:x.email});
             Cloud.notify({toUid:x.id,title:labels[act],body:"حدّث مالك البوابة حالة اشتراكك: "+labels[act]+". بياناتك محفوظة."}).catch(function(){});
             toast("تم «"+labels[act]+"» للمشترك "+x.name+".");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});});};});
@@ -1786,9 +1787,9 @@
         var days = Math.max(5, +panel.querySelector("#couponDays").value || 5);
         if (!/^[A-Z0-9_-]{3,24}$/.test(code)) return toast("الكود أحرف إنجليزية وأرقام، 3 على الأقل.");
         if (!(pct >= 1 && pct <= 100)) return toast("نسبة الخصم بين 1 و100.");
-        Cloud.saveCoupon(code, { discountPercent: pct, active: true,
+        Cloud.saveCoupon(code, { discountPercent: pct, billingScope: panel.querySelector("#couponScope").value, active: true,
           expiresAt: Date.now() + days * 86400000 })
-          .then(function () { toast("أُنشئ كود الخصم " + code + " بنسبة " + pct + "٪ لمدة " + days + " يومًا."); renderOwnerPanel(panel); })
+          .then(function () { toast("أُنشئ كود الخصم " + code + " بنسبة " + pct + "٪ لمدة " + days + " يومًا للنطاق المحدد."); renderOwnerPanel(panel); })
           .catch(function (e) { toast(Cloud.errAr(e)); });
       };
       panel.querySelectorAll("[data-coupon-toggle]").forEach(function (b) {
@@ -1796,7 +1797,7 @@
           var c = coupons.filter(function (x) { return x.id === b.dataset.couponToggle; })[0];
           confirmAction(c.active ? "إيقاف كود خصم" : "تفعيل كود خصم",
             (c.active ? "سيتوقف كود " : "سيعمل كود ") + c.id + " فورًا عند العملاء.",
-            function () { Cloud.saveCoupon(c.id, { discountPercent: c.discountPercent, active: !c.active, expiresAt: c.expiresAt })
+            function () { Cloud.saveCoupon(c.id, { discountPercent: c.discountPercent, billingScope: c.billingScope || "both", active: !c.active, expiresAt: c.expiresAt })
             .then(function () { toast(c.active ? "أُوقف الكود " + c.id + "." : "فُعّل الكود " + c.id + " ويعمل الآن."); renderOwnerPanel(panel); })
             .catch(function (e) { toast(Cloud.errAr(e)); }); });
         };
@@ -2114,6 +2115,10 @@
   }
   function bindCoupon(box, holder) {
     var mode = box.querySelector("#couponMode"); if (!mode) return;
+    function billingNow() {
+      var sel = box.querySelector("#accBilling") || box.querySelector("#upBilling");
+      return sel ? sel.value : "monthly";
+    }
     mode.onchange = function () {
       box.querySelector("#couponBox").classList.toggle("hidden", mode.value !== "code");
       if (mode.value === "none") { holder.coupon = null;
@@ -2128,10 +2133,17 @@
           box.querySelector("#couponOut").innerHTML = '<div class="notice err">الكود غير صالح أو منتهٍ؛ بقي السعر بلا خصم.</div>';
           return toast("الكود غير صالح أو منتهٍ؛ لم يُطبق أي خصم.");
         }
+        if (!C.couponAppliesTo(c, billingNow())) {
+          holder.coupon = null;
+          var scopeLabel = c.billingScope === "annual" ? "الاشتراك السنوي فقط" : "الاشتراك الشهري فقط";
+          box.querySelector("#couponOut").innerHTML = '<div class="notice err">هذا الكود مخصص لـ' + scopeLabel + '؛ اختر تلك المدة ثم طبّقه.</div>';
+          return toast("الكود مخصص لـ" + scopeLabel + ".");
+        }
         holder.coupon = c;
         box.querySelector("#couponOut").innerHTML = '<div class="notice">✅ طُبق خصم ' + c.discountPercent +
-          '٪ على الاشتراك الشهري. إن كان الخصم السنوي فاعلًا فلا تُطبق الأكواد على السنوي.</div>';
-        toast("طُبق كود الخصم بنسبة " + c.discountPercent + "٪ على الشهري.");
+          '٪ على الاشتراك ' + (billingNow() === "annual" ? "السنوي" : "الشهري") +
+          '. لا يُجمع مع الخصم السنوي العام؛ يُطبق الأعلى منهما.</div>';
+        toast("طُبق كود الخصم بنسبة " + c.discountPercent + "٪ على الاشتراك " + (billingNow() === "annual" ? "السنوي" : "الشهري") + ".");
       }).catch(function (e) { toast(Cloud.errAr(e)); });
     };
   }
@@ -2144,7 +2156,7 @@
     }
     if (!state.account) {
       var holder = { coupon: null };
-      box.innerHTML = '<div class="card"><h3>طلب اشتراك ذاتي — تجربة مجانية 14 يومًا</h3>' +
+      box.innerHTML = '<div class="card"><h3>اشتراك جديد — تجربة 14 يومًا بالخدمات الأساسية فقط</h3>' +
         '<form id="subscribeForm" method="post" autocomplete="on">' +
         '<label>اسم المستخدم *</label><input id="accName" name="name" autocomplete="name">' +
         '<label>رقم الجوال *</label><input id="accMobile" name="tel" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">' +
@@ -2159,10 +2171,10 @@
         '<label>كود إحالة صديق (اختياري)</label><input id="accReferral" dir="ltr" placeholder="NP-XXXXXX">' +
         '<p>الإحالة: إن اعتمد مالك المنصة إحالتك تحصل أنت وصاحب الكود على 10 أيام إضافية (بحد 5 إحالات معتمدة لصاحب الكود).</p>' +
         '<p><label><input type="checkbox" id="accMarketing" style="width:auto"> أوافق على رسائل الترويج والعروض بالبريد أو واتساب (اختياري، ويمكن إلغاؤه)</label></p>' +
-        '<p>تجربة مجانية 14 يومًا كاملة أولًا دون بطاقة. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
+        '<p>لا توجد باقة مجانية دائمة. عند إنشاء حسابك تُمنح تجربة 14 يومًا بكامل الخدمات الأساسية فقط دون بطاقة، وبعدها تُطالب بالترقية لاستمرار خدمات الاشتراك. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" name="password" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
         rememberHtml("accRemember") +
-        '<p><button class="btn" id="accCreate" type="submit">إنشاء الحساب وبدء التجربة المجانية</button></p></form>' +
+        '<p><button class="btn" id="accCreate" type="submit">إنشاء الحساب وبدء تجربة 14 يومًا أساسية</button></p></form>' +
         '</div><div class="notice">مالك المنصة؟ حسابك منفصل تمامًا: اضغط «دخول مالك المنصة» في الشريط العلوي.</div>';
       bindEyes(box); bindCoupon(box, holder); bindRemember(box, "accRemember");
       box.querySelector("#subscribeForm").onsubmit = function (ev) { ev.preventDefault(); };
@@ -2175,33 +2187,33 @@
         if (email === OWNER_EMAIL) { show("owner");
           return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. دخولك من «دخول مالك المنصة»."); }
         if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
-        var chosen = platformPlans().filter(function (pl) { return pl.id === $("#accPlan").value; })[0] || platformPlans()[1];
+        var chosen = platformPlans().filter(function (pl) { return pl.id === $("#accPlan").value; })[0] || platformPlans()[0];
         var billing = $("#accBilling").value;
         var now = Date.now();
         Cloud.signUp(email, $("#accPass").value, rememberValue(box, "accRemember")).then(function (u) {
           cloudUser = u;
           return Cloud.createSubscriber(u.uid, { name: $("#accName").value.trim(), mobile: mobile,
-            email: email, marketingConsent: $("#accMarketing").checked, planId: chosen.id,
+            email: email, marketingConsent: $("#accMarketing").checked, planId: "basic", requestedPlanId: chosen.id, autoRenew: false, cancelRenewalAt: null,
             referralCode: "NP-" + u.uid.slice(0, 6).toUpperCase(),
             referredByCode: ($("#accReferral").value || "").trim().toUpperCase() || null,
             archived: false,
-            planName: trialConfig().enabled ? "تجربة مجانية " + trialConfig().days + " يومًا" : chosen.name,
+            planName: trialConfig().enabled ? "تجربة 14 يومًا — الخدمات الأساسية فقط" : chosen.name,
             status: trialConfig().enabled ? "trial" : "expired", trialUsed: trialConfig().enabled,
             trialStart: trialConfig().enabled ? now : null,
-            trialEndsAt: trialConfig().enabled ? now + trialConfig().days * 86400000 : null,
-            expiresAt: null, serviceOverrides: {}, history: [{at:now,action:trialConfig().enabled?"بدء التجربة المجانية":"إنشاء حساب دون تجربة"}] })
+            trialEndsAt: trialConfig().enabled ? now + 14 * 86400000 : null,
+            expiresAt: null, serviceOverrides: {}, history: [{at:now,action:trialConfig().enabled?"بدء تجربة 14 يومًا بالخدمات الأساسية فقط":"إنشاء حساب دون تجربة"}] })
           .then(function () { return loadCloudProfile(u); });
         }).then(function () {
           var refCode = ($("#accReferral").value || "").trim().toUpperCase();
           var jobs = [addSubRequest("طلب اشتراك", chosen, billing, holder.coupon),
             Cloud.notify({ toUid: cloudUser.uid, title: "أهلًا بك في نت برو",
-              body: "بدأت تجربتك المجانية 14 يومًا. طلب باقتك بانتظار اعتماد مالك المنصة دون أي قبض الآن." }).catch(function () {})];
+              body: "بدأت تجربتك 14 يومًا بالخدمات الأساسية فقط. بعد انتهائها رقِّ باقتك لاستمرار الخدمات. طلب باقتك بانتظار اعتماد مالك المنصة دون أي قبض الآن." }).catch(function () {})];
           if (refCode) jobs.push(Cloud.createReferral({ newUid: cloudUser.uid, newEmail: email,
             referrerCode: refCode, status: "pending" }).catch(function () {}));
           return Promise.all(jobs);
         })
         .then(function () {
-          toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا في حسابك السحابي، وطلب باقة " +
+          toast("أهلًا بك " + state.account.name + "، بدأت تجربتك 14 يومًا بالخدمات الأساسية فقط في حسابك السحابي، وطلب باقة " +
             chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
           closeAuthModal(); show("subscribe");
         }).catch(function (e) { toast(Cloud.errAr(e)); });
@@ -2212,9 +2224,9 @@
     var exp = state.account.expiresAt;
     var remind = "";
     if (state.account.status === "trial" && t.active && t.daysLeft <= 3)
-      remind = '<div class="notice warn">⏳ تنبيه: متبقي من تجربتك المجانية ' + t.daysLeft + ' يوم؛ رقِّ باقتك قبل انتهائها حتى لا تُقفل الخدمات المدفوعة.</div>';
+      remind = '<div class="notice warn">⏳ تنبيه: متبقي من تجربتك الأساسية ' + t.daysLeft + ' يوم؛ رقِّ باقتك قبل انتهائها حتى تستمر خدمات الاشتراك.</div>';
     if (state.account.status === "trial" && !t.active)
-      remind = '<div class="notice err">انتهت تجربتك المجانية؛ بياناتك محفوظة والخدمات المجانية تعمل، ورقِّ باقتك لفتح خدمات الاشتراك.</div>';
+      remind = '<div class="notice err">انتهت تجربتك الأساسية 14 يومًا؛ لا توجد باقة مجانية دائمة. بياناتك محفوظة ويمكنك الدخول والاطلاع على فواتيرك، ورقِّ باقتك الآن لاستمرار خدمات الاشتراك.</div>';
     if (exp && exp - Date.now() < 7 * 86400000 && exp > Date.now())
       remind = '<div class="notice warn">⏳ تنبيه: اشتراكك ينتهي خلال ' + Math.ceil((exp - Date.now()) / 86400000) + ' يوم؛ جدّد قبل الانتهاء.</div>';
     box.innerHTML = subscriberPlanCardHtml() + '<div class="card"><h3>أهلًا ' + esc(state.account.name) + '</h3>' + remind +
@@ -2222,8 +2234,14 @@
       (state.account.status === "trial"
         ? (t.active ? "متبقي من التجربة " + t.daysLeft + " يوم" : "انتهت التجربة")
         : "ينتهي الاشتراك " + fmtDate(exp)) + "</p>" +
+      (C.effectiveSubscriptionStatus(state.account) === "active" && exp
+        ? '<div class="notice">✅ اشتراكك المدفوع مستمر حتى <strong>' + fmtDate(exp) + '</strong>. الخروج من الحساب أو إلغاء التجديد لا يقطعه ولا يخرجك من النظام قبل نهاية مدته.' +
+          (state.account.autoRenew === false
+            ? '<br>التجديد التلقائي ملغي؛ ستستمر الخدمة حتى نهاية المدة المدفوعة فقط.</div>'
+            : '</div><p><button class="btn ghost" id="cancelRenewal">إلغاء التجديد فقط — مع استمرار اشتراكي حتى نهايته</button></p>')
+        : '') +
       '<div class="row"><button class="btn" id="goSystem">دخول نظام الشبكة</button>' +
-      '<button class="btn ghost" id="accLogout">خروج الاشتراك</button></div>' +
+      '<button class="btn ghost" id="accLogout">خروج من الحساب فقط</button></div>' +
       "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p>" +
       "<p>اسم المستخدم: " + esc(state.account.name) + " — الجوال: " + esc(state.account.mobile) +
       " — البريد: " + esc(state.account.email) + " — موافقة الترويج: " + (state.account.marketingConsent ? "نعم" : "لا") + "</p></div>" +
@@ -2251,6 +2269,19 @@
       '<div id="myMail"><p><span class="spinner"></span> جارٍ تحميل البريد الداخلي…</p></div></div>';
     var holder2 = { coupon: null }; bindCoupon(box, holder2);
     $("#goSystem").onclick = function () { show("system"); };
+    var cancelRenewalBtn = $("#cancelRenewal");
+    if (cancelRenewalBtn) cancelRenewalBtn.onclick = function () {
+      confirmAction("إلغاء التجديد فقط",
+        "لن يُقطع اشتراكك المدفوع ولن تخرج من النظام؛ سيستمر حتى " + fmtDate(exp) + "، ويُلغى التجديد التلقائي فقط.",
+        function () {
+          Cloud.updateSubscriber(cloudUser.uid, { autoRenew: false, cancelRenewalAt: Date.now() })
+            .then(function () {
+              state.account.autoRenew = false; state.account.cancelRenewalAt = Date.now();
+              toast("أُلغي التجديد فقط؛ اشتراكك المدفوع مستمر حتى " + fmtDate(exp) + ".");
+              renderAccount();
+            }).catch(function (e) { toast(Cloud.errAr(e)); });
+        });
+    };
     box.querySelectorAll("[data-upgrade],[data-renew]").forEach(function (b) {
       b.onclick = function () {
         var plan = platformPlans().filter(function (pl) { return pl.id === (b.dataset.upgrade || b.dataset.renew); })[0];
@@ -2274,10 +2305,10 @@
         .catch(function (e) { toast(Cloud.errAr(e)); });
     };
     $("#accLogout").onclick = function () {
-      confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة في حسابك السحابي.", function () {
+      confirmAction("خروج من الحساب فقط", "سيُقفل دخولك على هذا الجهاز فقط. لن يُلغى اشتراكك المدفوع ولن تُقطع خدمتك؛ يستمر حتى نهاية مدته، وبياناتك محفوظة في حسابك السحابي.", function () {
         Cloud.signOut().then(function () {
           state.systemUser = null; subscriberSession = false; state.account = null; cloudProfile = null;
-          cloudUser = null; updateAuthButton(); show("home"); toast("خرجت من حساب الاشتراك ومُسحت جلستك من هذا الجهاز.");
+          cloudUser = null; updateAuthButton(); show("home"); toast("خرجت من الحساب ومُسحت جلستك من هذا الجهاز فقط؛ اشتراكك المدفوع مستمر حتى نهاية مدته.");
         });
       });
     };
@@ -2330,6 +2361,24 @@
     { id: "family", label: "مسؤول الأسرة", tabs: ["overview", "wifi", "sites", "devices", "services"] },
     { id: "viewer", label: "مشاهدة فقط", tabs: ["overview", "devices", "diag"] }
   ];
+  function allowedSystemTabs() {
+    if (signedInRole() && signedInRole().kind === "owner")
+      return ["overview", "wifi", "sites", "speed", "devices", "services", "diag"];
+    if (!state.account) return [];
+    var eff = C.effectiveSubscriptionStatus(state.account);
+    if (eff !== "trial" && eff !== "active") return [];
+    var services = eff === "trial" ? trialConfig().services
+      : ((currentPlanObj() && currentPlanObj().services) || []);
+    var tabs = [];
+    if (services.indexOf("overview") !== -1) tabs.push("overview");
+    if (services.indexOf("wifi") !== -1) tabs.push("wifi");
+    if (services.indexOf("sites") !== -1) tabs.push("sites");
+    if (services.indexOf("speed") !== -1) tabs.push("speed");
+    if (services.indexOf("devices") !== -1) tabs.push("devices");
+    if (["alerts", "guests", "reports", "parental"].some(function (x) { return services.indexOf(x) !== -1; })) tabs.push("services");
+    if (services.indexOf("diagnostics") !== -1) tabs.push("diag");
+    return tabs;
+  }
   function renderSystem() {
     var box = $("#systemBox");
     if (signedInRole() && signedInRole().kind === "owner") {
@@ -2351,12 +2400,24 @@
       box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
       return;
     }
-    box.innerHTML = '<div class="card"><h3>من يدخل الآن؟</h3>' + ROLES.map(function (r) {
+    var effStatus = C.effectiveSubscriptionStatus(state.account);
+    if (effStatus !== "trial" && effStatus !== "active") {
+      box.innerHTML = '<div class="notice err">انتهت تجربتك أو اشتراكك؛ لا توجد باقة مجانية دائمة. بياناتك محفوظة ويمكنك الدخول لحسابك وفواتيرك، ورقِّ باقتك لاستمرار خدمات النظام.</div>' +
+        '<p><button class="btn" data-go="subscribe">الترقية الآن</button></p>';
+      box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+      return;
+    }
+    box.innerHTML = '<div class="card"><h3>من يدخل الآن؟</h3>' +
+      (effStatus === "trial" ? '<p>تجربتك 14 يومًا بالخدمات الأساسية فقط؛ الخدمات الأعلى تُفتح بالترقية.</p>' : '') + ROLES.map(function (r) {
       return '<p><button class="btn ghost" data-role="' + r.id + '">' + r.label + "</button></p>";
     }).join("") + "<p>لكل مختص صلاحياته؛ المشاهدة فقط لا تغيّر شيئًا.</p></div>";
     box.querySelectorAll("[data-role]").forEach(function (b) {
       b.onclick = function () {
-        state.systemUser = ROLES.filter(function (r) { return r.id === b.dataset.role; })[0];
+        var role = ROLES.filter(function (r) { return r.id === b.dataset.role; })[0];
+        var allowed = allowedSystemTabs();
+        state.systemUser = { id: role.id, label: role.label,
+          tabs: role.tabs.filter(function (t) { return allowed.indexOf(t) !== -1; }) };
+        if (!state.systemUser.tabs.length) return toast("لا خدمات نظام متاحة في حالتك الحالية؛ رقِّ باقتك لاستمرار الخدمات.");
         if (!state.demo) { state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices()); }
         openDash();
       };
@@ -2392,7 +2453,7 @@
       b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
       b.onclick = function () { renderTab(b.dataset.tab); };
     });
-    renderAgent(); renderTab("overview"); show("dash"); updateDashHero(); startLiveDash();
+    renderAgent(); renderTab(state.systemUser.tabs[0] || "overview"); show("dash"); updateDashHero(); startLiveDash();
   }
   function canWrite() { return state.systemUser && state.systemUser.id !== "viewer"; }
 

@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.12.5";
+  var VERSION = "3.12.6";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -467,10 +467,35 @@
       diagnostics:String(pl.diagnostics||"").slice(0,120),supportLevel:String(pl.supportLevel||"أساسي").slice(0,60),
       active:pl.active!==false,archived:!!pl.archived,sortOrder:pl.sortOrder==null?i:+pl.sortOrder||0};
   }
+  var BASIC_TRIAL_SERVICES=["overview","devices","wifi","sites","alerts","diagnostics","support"];
+  function trialServicesFor(configured){
+    var list=Array.isArray(configured)&&configured.length?configured:BASIC_TRIAL_SERVICES;
+    return BASIC_TRIAL_SERVICES.filter(function(id){return list.indexOf(id)!==-1;});
+  }
+  function couponAppliesTo(coupon,billing){
+    if(!coupon)return false;
+    var scope=coupon.billingScope||coupon.scope||"both";
+    return scope==="both"||scope===billing;
+  }
+  function subscriptionPricing(plan,billing,annualDiscountPercent,coupon){
+    plan=plan||{}; billing=billing==="annual"?"annual":"monthly";
+    var monthly=Math.max(0,+plan.price||0);
+    var base=billing==="annual"?(plan.annualPrice!=null?Math.max(0,+plan.annualPrice||0):monthly*12):monthly;
+    var annualPct=billing==="annual"&&plan.annualPrice==null?Math.min(90,Math.max(0,+annualDiscountPercent||0)):0;
+    var couponPct=couponAppliesTo(coupon,billing)?Math.min(100,Math.max(0,+coupon.discountPercent||0)):0;
+    // No stacking: the customer receives the better single discount.
+    var discountPercent=Math.max(annualPct,couponPct);
+    return {billing:billing,basePrice:base,discountPercent:discountPercent,
+      couponPercent:couponPct,annualDiscountPercent:annualPct,
+      finalPrice:Math.round(base*(1-discountPercent/100))};
+  }
   function effectiveSubscriptionStatus(sub,now){
     if(!sub)return "none"; if(sub.archived)return "archived";
-    if(sub.status==="suspended")return "suspended"; if(sub.status==="cancelled")return "cancelled";
     now=now||Date.now();
+    // A paid term is honoured to its expiry: logout or cancelling renewal
+    // never cuts service already paid for.
+    if((sub.status==="active"||sub.status==="cancelled")&&sub.expiresAt&&sub.expiresAt>now)return "active";
+    if(sub.status==="suspended")return "suspended"; if(sub.status==="cancelled")return "cancelled";
     if(sub.status==="trial")return (sub.trialEndsAt&&sub.trialEndsAt>now)?"trial":"expired";
     if(sub.status==="active")return (!sub.expiresAt||sub.expiresAt>now)?"active":"expired";
     return sub.status||"none";
@@ -478,9 +503,9 @@
   function trialNotice(sub,now){
     now=now||Date.now(); if(!sub||sub.status!=="trial"||!sub.trialEndsAt)return null;
     var days=Math.ceil((sub.trialEndsAt-now)/86400000);
-    if(days<=0)return {kind:"expired",daysLeft:0,label:"انتهت تجربتك المجانية؛ بياناتك محفوظة ويمكنك الدخول وعرض فواتيرك وتجديد اشتراكك."};
-    if(days<=3)return {kind:"ending",daysLeft:days,label:"تجربتك المجانية تنتهي خلال "+days+" يوم؛ جدّد قبل إيقاف الخدمات المدفوعة."};
-    return {kind:"active",daysLeft:days,label:"تجربتك المجانية تعمل الآن، متبقي "+days+" يوم."};
+    if(days<=0)return {kind:"expired",daysLeft:0,label:"انتهت تجربتك الأساسية 14 يومًا؛ بياناتك محفوظة ويمكنك الدخول وعرض فواتيرك وتجديد اشتراكك."};
+    if(days<=3)return {kind:"ending",daysLeft:days,label:"تجربتك الأساسية تنتهي خلال "+days+" يوم؛ جدّد قبل إيقاف الخدمات المدفوعة."};
+    return {kind:"active",daysLeft:days,label:"تجربتك الأساسية تعمل الآن، متبقي "+days+" يوم."};
   }
   function canUseService(opts){
     opts=opts||{}; if(opts.isOwner)return {allowed:true,reason:"owner-top-plan"};
@@ -490,7 +515,7 @@
     var overrides=opts.subscription&&opts.subscription.serviceOverrides||{};
     if(overrides[opts.serviceId]===false)return {allowed:false,reason:"disabled-for-subscriber"};
     if(overrides[opts.serviceId]===true)return {allowed:true,reason:"exception-grant"};
-    var services=st==="trial"?(opts.trialServices||[]):(opts.plan&&opts.plan.services||[]);
+    var services=st==="trial"?trialServicesFor(opts.trialServices):(opts.plan&&opts.plan.services||[]);
     return services.indexOf(opts.serviceId)!==-1?{allowed:true,reason:st}:{allowed:false,reason:"not-in-plan"};
   }
   function paymentActivation(request,paymentConfirmed){
@@ -558,7 +583,7 @@
     applyMode: applyMode, evaluateAlerts: evaluateAlerts, recordSpeed: recordSpeed, weeklyReport: weeklyReport,
     makeBackup: makeBackup, restoreBackup: restoreBackup, sanitizeBackup: sanitizeBackup,
     wifiQrPayload: wifiQrPayload, qrMatrix: qrMatrix, coverageVerdict: coverageVerdict,
-    nextSchedule: nextSchedule, dashboardSnapshot: dashboardSnapshot, SERVICE_CATALOG:SERVICE_CATALOG, PERMISSIONS:PERMISSIONS, DEFAULT_ROLES:DEFAULT_ROLES, hasPermission:hasPermission, normalizePlan:normalizePlan, effectiveSubscriptionStatus:effectiveSubscriptionStatus, trialNotice:trialNotice, canUseService:canUseService, paymentActivation:paymentActivation, saasStats:saasStats, BUSINESS_MODULES:BUSINESS_MODULES, POLICY_TITLES:POLICY_TITLES, executiveStats:executiveStats, businessCsv:businessCsv };
+    nextSchedule: nextSchedule, dashboardSnapshot: dashboardSnapshot, SERVICE_CATALOG:SERVICE_CATALOG, PERMISSIONS:PERMISSIONS, DEFAULT_ROLES:DEFAULT_ROLES, hasPermission:hasPermission, normalizePlan:normalizePlan, effectiveSubscriptionStatus:effectiveSubscriptionStatus, trialNotice:trialNotice, canUseService:canUseService, BASIC_TRIAL_SERVICES:BASIC_TRIAL_SERVICES, trialServicesFor:trialServicesFor, couponAppliesTo:couponAppliesTo, subscriptionPricing:subscriptionPricing, paymentActivation:paymentActivation, saasStats:saasStats, BUSINESS_MODULES:BUSINESS_MODULES, POLICY_TITLES:POLICY_TITLES, executiveStats:executiveStats, businessCsv:businessCsv };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.NetProCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,4 +1,4 @@
-// Firebase/Firestore integration audit (v3.12.5): cloud config, owner
+// Firebase/Firestore integration audit (v3.12.6): cloud config, owner
 // primary+verified, pricing single source, coupons, free vs locked home.
 const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
@@ -9,7 +9,7 @@ const src = html + js + cloud;
 
 for (const t of ["netpro-a4814", "netpro-a4814.firebaseapp.com", "80379275640",
   "firebase-app-compat.js", "firebase-auth-compat.js", "firebase-firestore-compat.js",
-  "assets/cloud.js?v=3125", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
+  "assets/cloud.js?v=3126", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
   "sendEmailVerification", "sendPasswordResetEmail"])
   assert(src.includes(t), "firebase wiring missing: " + t);
 
@@ -21,7 +21,7 @@ assert(!js.includes("passHash: hash") && !cloud.includes("passHash"), "no local 
 
 // Pricing single source + trial + coupon default none + annual rule
 for (const t of ["platform/pricing", "annualDiscountPercent", "بلا خصم", "couponApply",
-  "لا تُطبق أكواد الخصم على السنوي", "trialEndsAt", "تنبيه: متبقي من تجربتك",
+  "يمكن منح كود خصم للاشتراك السنوي", "trialEndsAt", "تنبيه: متبقي من تجربتك",
   "بانتظار اعتماد مالك المنصة", "لا بيع أو قبض قبل الحسم النظامي"])
   assert(src.includes(t), "pricing/subscription missing: " + t);
 assert(rules.includes("match /platform/pricing") && rules.includes("allow read: if true"));
@@ -39,9 +39,9 @@ for (const t of ["خدمات مجانية محدودة", "freeSchedBtn", "freeCo
   "يشترط الاشتراك", "اشترك وافتحها", "locked-card"])
   assert(src.includes(t), "free/locked home missing: " + t);
 assert((html.match(/locked-card/g) || []).length >= 6, "six locked cards");
-assert(html.includes("3.12.5"));
+assert(html.includes("3.12.6"));
 assert(js.includes("Cloud.savePricing({ plans: defaultPlans()"), "owner first verified login seeds pricing");
-// Remember-me + browser password save + forgot password (v3.12.5)
+// Remember-me + browser password save + forgot password (v3.12.6)
 for (const t of ["تذكرني على هذا الجهاز", "ownerRemember", "loginRemember", "accRemember",
   "setPersistence", "Auth.Persistence", "P.LOCAL", "P.SESSION",
   'id="ownerLoginForm"', 'id="loginForm"', 'id="subscribeForm"',
@@ -57,3 +57,5 @@ assert(js.includes('store.set("rememberMe", c.checked)'),
   "only the remember boolean is kept locally");
 
 console.log("NETPRO CLOUD TESTS PASSED: Firebase Auth/Firestore, owner primary, pricing, coupons, free+locked home, remember-me + forgot password");
+assert(js.includes('billingScope') && js.includes('couponScope') && js.includes('الاشتراك السنوي'));
+assert(rules.includes("'autoRenew'") && rules.includes('request.resource.data.autoRenew == false'));

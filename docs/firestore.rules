@@ -34,6 +34,7 @@ service cloud.firestore {
     // Subscriber profile/subscription state. Owner reads/manages all;
     // subscriber reads own and may edit contact fields only (never plan,
     // status, trial or expiry — those change by owner approval only).
+    // Cancelling renewal only sets autoRenew=false; it never cuts a paid term.
     match /subscribers/{uid} {
       allow create: if isTenant(uid) && notOwner()
         && request.resource.data.email == email()
@@ -42,7 +43,9 @@ service cloud.firestore {
       allow update: if hasPerm('subscribers.manage')
         || (isTenant(uid)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'mobile', 'marketingConsent', 'updatedAt']));
+                 .hasOnly(['name', 'mobile', 'marketingConsent', 'autoRenew', 'cancelRenewalAt', 'updatedAt'])
+                 && (!('autoRenew' in request.resource.data.diff(resource.data).affectedKeys())
+                     || request.resource.data.autoRenew == false));
       allow delete: if false;
       allow list: if hasPerm('subscribers.view');
     }

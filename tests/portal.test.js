@@ -37,7 +37,7 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.12.5"));
+assert(html.includes("3.12.6"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
@@ -78,7 +78,7 @@ for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}"
   assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
 
-// v3.12.5 owner current plan + subscriber extend/upgrade/expired + sidebar
+// v3.12.6 owner current plan + subscriber extend/upgrade/expired + sidebar
 for (const s of ["باقتي الحالية","مالك المنصة","لا باقة اشتراك تشتريها","تمديد باقتي الحالية",
  "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة بوابة إدارة الشبكة المنزلية الذكية","قائمة مالك البوابة Super Admin",
  "إدارة الباقات والاشتراكات","الدعم الفني","الخدمات السريعة","data-owner-jump"])
@@ -101,3 +101,5 @@ assert(!src.includes("فُعّلت باقتك.\" :"),"approval must not activate
 console.log("NETPRO SAAS PORTAL TESTS PASSED");
 for(const s of ["businessRecords","businessSectionHtml","مركز التقارير التنفيذية","businessCsvBtn","السياسات الـ17","data-biz-add","data-biz-archive"]) assert(src.includes(s)||rules.includes(s),"central business missing: "+s);
 console.log("NETPRO CENTRAL BUSINESS PORTAL TESTS PASSED");
+assert(!html.includes('<h3>المجانية</h3>') && html.includes('لا توجد باقة مجانية دائمة') && html.includes('تجربة 14 يومًا بالخدمات الأساسية'));
+assert(js.includes('إلغاء التجديد فقط') && js.includes('اشتراكك المدفوع مستمر حتى'));
