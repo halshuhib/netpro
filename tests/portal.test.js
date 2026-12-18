@@ -37,6 +37,21 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.0.0"));
+assert(html.includes("3.1.0"));
 
-console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard");
+// 6) Clear nav + platform-owner account created, first entry sets password
+const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
+assert.deepStrictEqual(nav, ["home:الرئيسية", "support:افحص دعم مودمك", "plans:الباقات",
+  "subscribe:طلب اشتراك", "login:دخول المشترك", "owner:دخول مالك المنصة"], "nav order: " + nav);
+assert(html.includes('class="owner-nav"'), "owner nav prominent");
+for (const t of ["platformOwner()", 'role: "platform_owner"', "حساب مالك المنصة منشأ",
+  "أول دخول", "ownerSetPass", "ownerLogin", "ownerLogout", "renderOwner()",
+  "renderLogin()", "loginBtn", "دخول المشترك", "لا توجد كلمة مرور جاهزة في الكود",
+  "أنت في قسم", "لا خطأ، تابع من هنا"])
+  assert(src.includes(t), "owner/login/nav missing: " + t);
+assert(!src.includes("ownerCardHtml") && !src.includes('show("account")'), "no buried owner card");
+const rules = fs.readFileSync("docs/firestore.rules", "utf8");
+assert(rules.includes("isPlatformOwner") && rules.includes("halshuhiyb@gmail.com")
+  && rules.includes("/platform/owner") && rules.includes("subscriptionRequests"), "firestore owner rules");
+
+console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");

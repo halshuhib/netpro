@@ -48,7 +48,7 @@
     return (el.getAttribute("aria-label") || el.textContent || "زر").replace(/\s+/g, " ").trim().slice(0, 70) || "زر";
   }
   function visibleView() {
-    var v = ["home", "support", "plans", "account", "system", "dash"].filter(function (x) {
+    var v = ["home", "support", "plans", "subscribe", "login", "owner", "system", "dash"].filter(function (x) {
       var e = $("#view-" + x); return e && !e.classList.contains("hidden");
     })[0] || "";
     var tab = document.querySelector("#dashTabs button.active");
@@ -59,6 +59,7 @@
     if (!el || el.disabled) return;
     var label = btnLabel(el), seq = ++actionSeq;
     var isDownload = el.tagName === "A" && el.hasAttribute("download");
+    var navTarget = el.dataset ? (el.dataset.view || el.dataset.go || null) : null;
     var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye");
     setActionStatus("working", "جارٍ تنفيذ «" + label + "»…");
     el.setAttribute("aria-busy", "true");
@@ -92,6 +93,10 @@
         return finish("wait", "«" + label + "» بانتظار تأكيدك في النافذة الظاهرة؛ اختر «نعم، نفّذ» أو «إلغاء».");
       if (isDownload)
         return finish("ok", "بدأ تنزيل «" + label + "». شغّل الملف المنزّل مرة واحدة ثم عد لهذه الصفحة نفسها؛ ستتحدث حالتها في مكانها دون صفحة جديدة.");
+      if (navTarget && visibleView().split("/")[0] === navTarget)
+        return finish("ok", before.view.split("/")[0] === navTarget
+          ? "أنت في قسم «" + label + "» الآن أصلًا — لا خطأ، تابع من هنا."
+          : "تم «" + label + "» — انتقلت إلى القسم الظاهر الآن.");
       if (visibleView() !== before.view)
         return finish("ok", "تم «" + label + "» — انتقلت إلى القسم الظاهر الآن.");
       if (isToggle && (el.className !== before.cls || el.getAttribute("aria-pressed") !== null))
@@ -111,14 +116,17 @@
   };
 
 
+  var VIEWS = ["home", "support", "plans", "subscribe", "login", "owner", "system", "dash"];
   function show(view) {
-    ["home", "support", "plans", "account", "system", "dash"].forEach(function (v) {
-      $("#view-" + v).classList.toggle("hidden", v !== view);
-    });
+    if (VIEWS.indexOf(view) === -1) view = "home";
+    VIEWS.forEach(function (v) { $("#view-" + v).classList.toggle("hidden", v !== view); });
+    var navView = (view === "system" || view === "dash") ? "login" : view;
     document.querySelectorAll("#mainNav button").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.view === view);
+      b.classList.toggle("active", b.dataset.view === navView);
     });
-    if (view === "account") renderAccount();
+    if (view === "subscribe") renderAccount();
+    if (view === "login") renderLogin();
+    if (view === "owner") renderOwner();
     if (view === "system") renderSystem();
     window.scrollTo(0, 0);
   }
@@ -130,7 +138,7 @@
     setActionStatus("ok", "تم تغيير الثيم إلى «" + this.options[this.selectedIndex].text + "» وحُفظ اختيارك."); };
   function ctaDemo(tab) { return function () {
     if (state.account) { if (!state.systemUser) state.systemUser = ROLES[0]; openDash(); if (tab) renderTab(tab); }
-    else { show("account"); toast("أنشئ حساب اشتراكك أولًا، ثم ادخل نظام شبكتك الحقيقية. لا شبكة تجريبية."); }
+    else { show("subscribe"); toast("أنشئ حساب اشتراكك أولًا، ثم ادخل نظام شبكتك الحقيقية. لا شبكة تجريبية."); }
   }; }
   [["ctaDash", "overview"], ["ctaAlerts", "services"], ["ctaModes", "services"],
    ["ctaRepair", "services"], ["ctaSchedule", "wifi"], ["ctaDns", "sites"]].forEach(function (pair) {
@@ -139,6 +147,126 @@
 
   // ---- platform owner (never a subscriber) ----
   var OWNER_EMAIL = "halshuhiyb@gmail.com";
+  // The platform-owner account is created in the system data from day one.
+  // No password exists in code: on first entry the owner sets his own
+  // password (salted SHA-256 hash stored locally; Firebase Auth on linking).
+  function platformOwner() {
+    var o = store.get("platformOwner", null);
+    if (!o || o.email !== OWNER_EMAIL) {
+      o = { email: OWNER_EMAIL, role: "platform_owner", createdAt: new Date().toISOString(),
+            passHash: null, salt: null };
+      store.set("platformOwner", o);
+    }
+    return o;
+  }
+  platformOwner();
+  var ownerSession = false;
+  function ownerHash(pw, salt) {
+    var text = salt + ":" + pw;
+    if (window.crypto && crypto.subtle && crypto.subtle.digest)
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (buf) {
+        return "s256:" + Array.prototype.map.call(new Uint8Array(buf), function (b) {
+          return ("0" + b.toString(16)).slice(-2); }).join("");
+      });
+    return Promise.resolve("h:" + hash(text));
+  }
+  function renderOwner() {
+    var box = $("#ownerBox"); if (!box) return;
+    var o = platformOwner();
+    if (ownerSession) {
+      box.innerHTML = '<div class="card"><h3>لوحة مالك المنصة ✅</h3>' +
+        '<p>أهلًا حسين — حسابك منشأ كمالك منصة: <strong dir="ltr">' + OWNER_EMAIL + '</strong> ' +
+        '(مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات).</p>' +
+        '<div class="row"><button class="btn ghost" id="ownerLogout">خروج مالك المنصة</button></div>' +
+        '<div id="ownerPanel"></div></div>';
+      renderOwnerPanel(box.querySelector("#ownerPanel"));
+      box.querySelector("#ownerLogout").onclick = function () {
+        ownerSession = false; renderOwner(); toast("خرجت من لوحة مالك المنصة وقُفلت.");
+      };
+      return;
+    }
+    if (!o.passHash) {
+      box.innerHTML = '<div class="card"><h3>حساب مالك المنصة منشأ ✅ — أول دخول</h3>' +
+        '<p>حسابك موجود في النظام كمالك منصة فقط. اضبط كلمة مرورك بنفسك الآن؛ ' +
+        'لا توجد كلمة مرور جاهزة في الكود، وتُحفظ بصمتها المشفرة على هذا الجهاز فقط حتى ربط Firebase.</p>' +
+        '<label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" value="' + OWNER_EMAIL + '" readonly>' +
+        '<label>كلمة مرور جديدة (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass1" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass1" aria-label="إظهار كلمة المرور">👁</button></div>' +
+        '<label>أعد كلمة المرور</label><div class="pw"><input id="ownerPass2" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass2" aria-label="إظهار كلمة المرور">👁</button></div>' +
+        '<p><button class="btn" id="ownerSetPass">ضبط كلمة المرور ودخول لوحة مالك المنصة</button></p></div>';
+      bindEyes(box);
+      box.querySelector("#ownerSetPass").onclick = function () {
+        var p1 = box.querySelector("#ownerPass1").value, p2 = box.querySelector("#ownerPass2").value;
+        if (p1.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
+        if (p1 !== p2) return toast("كلمتا المرور غير متطابقتين؛ أعدهما من فضلك.");
+        var salt = "np" + Date.now() + Math.random().toString(36).slice(2);
+        ownerHash(p1, salt).then(function (h) {
+          o.passHash = h; o.salt = salt; o.passwordSetAt = new Date().toISOString();
+          store.set("platformOwner", o); ownerSession = true; renderOwner();
+          toast("ضُبطت كلمة مرور مالك المنصة، ودخلت لوحتك. احفظها في مكان آمن؛ لا تُرسل لأحد.");
+        });
+      };
+      return;
+    }
+    box.innerHTML = '<div class="card"><h3>دخول مالك المنصة</h3>' +
+      '<p>حساب مالك المنصة: <strong dir="ltr">' + OWNER_EMAIL + '</strong> — مالك فقط، لا مشترك.</p>' +
+      '<label>البريد الإلكتروني</label><input id="ownerEmail" type="email" dir="ltr" value="' + OWNER_EMAIL + '" autocomplete="username">' +
+      '<label>كلمة المرور</label><div class="pw"><input id="ownerPass" type="password" autocomplete="current-password"><button type="button" data-eye="ownerPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+      '<p><button class="btn" id="ownerLogin">دخول لوحة مالك المنصة</button></p>' +
+      '<p>نسيتها؟ حتى ربط Firebase، إعادة الضبط من هذا الجهاز فقط بعد مسح بيانات الموقع؛ وعند الربط تكون عبر بريدك الآمن.</p></div>';
+    bindEyes(box);
+    box.querySelector("#ownerLogin").onclick = function () {
+      var email = box.querySelector("#ownerEmail").value.trim().toLowerCase();
+      if (email !== OWNER_EMAIL) return toast("هذا البريد ليس بريد مالك المنصة؛ اللوحة للمالك فقط.");
+      ownerHash(box.querySelector("#ownerPass").value, o.salt).then(function (h) {
+        if (h !== o.passHash) return toast("كلمة مرور مالك المنصة غير صحيحة؛ أعد المحاولة.");
+        ownerSession = true; renderOwner();
+        toast("أهلًا حسين، دخلت لوحة مالك المنصة.");
+      });
+    };
+  }
+  // ---- subscriber login ----
+  var subscriberSession = false;
+  function renderLogin() {
+    var box = $("#loginBox"); if (!box) return;
+    if (!state.account) {
+      box.innerHTML = '<div class="card"><h3>لا حساب اشتراك على هذا الجهاز بعد</h3>' +
+        '<p>أنشئ طلب اشتراكك أولًا وابدأ التجربة المجانية 14 يومًا، ثم عد هنا للدخول.</p>' +
+        '<p><button class="btn" data-go="subscribe">طلب اشتراك</button> ' +
+        '<button class="btn ghost" data-go="support">افحص دعم مودمك قبل الاشتراك</button></p></div>';
+      box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+      return;
+    }
+    if (subscriberSession) {
+      box.innerHTML = '<div class="card"><h3>أهلًا ' + esc(state.account.name) + ' ✅</h3>' +
+        '<p>أنت داخل حساب اشتراكك (' + esc(state.account.email) + '). الخطوة التالية: دخول نظام الشبكة بصلاحية كل مختص.</p>' +
+        '<div class="row"><button class="btn" id="loginGoSystem">دخول نظام الشبكة</button>' +
+        '<button class="btn ghost" data-go="subscribe">حساب الاشتراك والترقية والدعم</button>' +
+        '<button class="btn ghost" id="loginLogout">خروج المشترك</button></div></div>';
+      box.querySelector("#loginGoSystem").onclick = function () { show("system"); };
+      box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+      box.querySelector("#loginLogout").onclick = function () {
+        subscriberSession = false; state.systemUser = null; renderLogin();
+        toast("خرجت من حساب المشترك وقُفل دخول النظام.");
+      };
+      return;
+    }
+    box.innerHTML = '<div class="card"><h3>دخول المشترك</h3>' +
+      '<label>البريد الإلكتروني</label><input id="loginEmail" type="email" dir="ltr" autocomplete="username" placeholder="بريد حساب اشتراكك">' +
+      '<label>كلمة المرور</label><div class="pw"><input id="loginPass" type="password" autocomplete="current-password"><button type="button" data-eye="loginPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+      '<p><button class="btn" id="loginBtn">دخول</button></p>' +
+      '<p>لا حساب بعد؟ <button class="btn ghost" data-go="subscribe">طلب اشتراك — تجربة مجانية 14 يومًا</button></p></div>';
+    bindEyes(box);
+    box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+    box.querySelector("#loginBtn").onclick = function () {
+      var email = box.querySelector("#loginEmail").value.trim().toLowerCase();
+      if (email === OWNER_EMAIL) { show("owner"); return toast("هذا بريد مالك المنصة؛ دخولك من «دخول مالك المنصة» لا من دخول المشترك."); }
+      if (email !== state.account.email.toLowerCase()) return toast("لا حساب اشتراك بهذا البريد على هذا الجهاز؛ تحقق من البريد أو اطلب اشتراكًا.");
+      if (hash(box.querySelector("#loginPass").value) !== state.account.passHash)
+        return toast("كلمة المرور غير صحيحة؛ أعد المحاولة.");
+      subscriberSession = true; renderLogin();
+      toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك.");
+    };
+  }
   function platformPlans() { return store.get("platformPlans", [
     { id: "free", name: "المجانية", price: 0, desc: "فحص دعم، حاسبة جدولة، دليل DNS." },
     { id: "basic", name: "الأساسية", price: 19, desc: "شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص." },
@@ -148,7 +276,7 @@
     g.innerHTML = platformPlans().map(function (pl) {
       return '<div class="card"><h3>' + esc(pl.name) + '</h3><div class="price">' + pl.price +
         ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div><p>' + esc(pl.desc) + '</p>' +
-        '<p><button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'account' : 'support') + '">' +
+        '<p><button class="btn' + (pl.price ? '' : ' ghost') + '" data-go="' + (pl.price ? 'subscribe' : 'support') + '">' +
         (pl.price ? 'ابدأ التجربة المجانية 14 يومًا' : 'ابدأ مجانًا بفحص الدعم') + '</button></p></div>';
     }).join("");
     g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
@@ -164,7 +292,7 @@
     var cls = v.level === "proven" ? "" : (v.level === "partial" ? "warn" : "err");
     $("#capResult").innerHTML = '<div class="notice ' + cls + '"><strong>' + esc(v.label) + "</strong><br>" +
       esc(v.cap ? v.cap.note : "") + (v.canSubscribe
-        ? '<br><button class="btn" onclick="document.querySelector(\'[data-view=account]\').click()">ابدأ تجربتك المجانية 14 يومًا</button>'
+        ? '<br><button class="btn" onclick="document.querySelector(\'[data-view=subscribe]\').click()">ابدأ تجربتك المجانية 14 يومًا</button>'
         : "<br>لا نشتركك في ما لا نثبته. بموافقتك نرسل طلب تطوير دعم هذا الطراز لمالك المنصة دون كلمة مرور مودمك.") + "</div>";
     if (v.canSubscribe) { $("#supportRequestBox").innerHTML = ""; }
     else renderSupportForm(v.cap);
@@ -253,22 +381,6 @@
       price: plan.price, status: "بانتظار اعتماد مالك المنصة" };
     list.push(req); store.set("subscriptionRequests", list); return req;
   }
-  function ownerCardHtml() {
-    return '<div class="card"><h3>لوحة مالك المنصة</h3>' +
-      '<p>مالك المنصة: <strong dir="ltr">' + OWNER_EMAIL + '</strong> — مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات.</p>' +
-      '<p>الدخول الحقيقي الآمن عبر Firebase عند ربطه؛ لا كلمة مرور مالك في الكود ولا حساب وهمي. حتى الربط، هذه اللوحة محلية على هذا الجهاز فقط لعرض طلبات الطرازات والدعم وإدارة أسعار الباقات، ولا تصل لبيانات مشتركين سحابية.</p>' +
-      '<label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" placeholder="' + OWNER_EMAIL + '" autocomplete="off">' +
-      '<p><button class="btn" id="ownerOpen">فتح لوحة مالك المنصة</button></p><div id="ownerPanel"></div></div>';
-  }
-  function bindOwnerCard(box) {
-    var b = box.querySelector("#ownerOpen"); if (!b) return;
-    b.onclick = function () {
-      var email = box.querySelector("#ownerEmail").value.trim().toLowerCase();
-      if (email !== OWNER_EMAIL) return toast("هذا البريد ليس بريد مالك المنصة؛ اللوحة للمالك فقط.");
-      renderOwnerPanel(box.querySelector("#ownerPanel"));
-      toast("فُتحت لوحة مالك المنصة محليًا. الدخول السحابي الآمن ينتظر ربط Firebase.");
-    };
-  }
   function renderOwnerPanel(panel) {
     var plans = platformPlans();
     var subs = (state.account && state.account.email.toLowerCase() !== OWNER_EMAIL) ? [state.account] : [];
@@ -355,22 +467,21 @@
         '<p>تجربة مجانية 14 يومًا كاملة أولًا. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
         '<p><button class="btn" id="accCreate">إنشاء الحساب وبدء التجربة المجانية</button></p>' +
-        '</div>' + ownerCardHtml();
+        '</div><div class="notice">مالك المنصة؟ حسابك منفصل تمامًا: اضغط «دخول مالك المنصة» في الشريط العلوي.</div>';
       bindEyes(box);
-      bindOwnerCard(box);
       $("#accCreate").onclick = function () {
         var mobile = C.normalizeSaudiMobile($("#accMobile").value);
         if (!$("#accName").value.trim()) return toast("اسم المستخدم إلزامي؛ أدخله من فضلك.");
         if (!mobile) return toast("رقم الجوال غير صحيح؛ أدخل رقمًا سعوديًا يبدأ بـ05.");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("#accEmail").value)) return toast("البريد الإلكتروني غير صحيح.");
         if ($("#accEmail").value.trim().toLowerCase() === OWNER_EMAIL)
-          return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. استخدم لوحة مالك المنصة أسفل.");
+          show("owner"); return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. دخولك من «دخول مالك المنصة».");
         if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
         var chosen = platformPlans().filter(function (pl) { return pl.id === $("#accPlan").value; })[0] || platformPlans()[1];
         state.account = { name: $("#accName").value.trim(), mobile: mobile, email: $("#accEmail").value.trim(),
           marketingConsent: $("#accMarketing").checked,
           passHash: hash($("#accPass").value), trialStart: Date.now(), plan: "تجربة مجانية 14 يومًا" };
-        store.set("account", state.account);
+        store.set("account", state.account); subscriberSession = true;
         addSubRequest("طلب اشتراك", chosen);
         toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا، وطلب باقة " + chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
         renderAccount();
@@ -422,10 +533,9 @@
       store.set("internalMail", mail); renderAccount();
       toast("أُرسلت رسالتك لمالك المنصة بالبريد الداخلي.");
     };
-    box.innerHTML += ownerCardHtml(); bindOwnerCard(box);
     $("#accLogout").onclick = function () {
       confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة.", function () {
-        state.systemUser = null; show("home"); toast("خرجت من حساب الاشتراك.");
+        state.systemUser = null; subscriberSession = false; show("home"); toast("خرجت من حساب الاشتراك.");
       });
     };
   }
@@ -449,7 +559,8 @@
   function renderSystem() {
     var box = $("#systemBox");
     if (!state.account && !state.demo) {
-      box.innerHTML = '<div class="notice warn">ادخل حساب الاشتراك أولًا، ثم عد هنا لدخول النظام. لا دخول تجريبي؛ اللوحة لشبكتك الحقيقية فقط.</div>';
+      box.innerHTML = '<div class="notice warn">ادخل من «دخول المشترك» أولًا، ثم عد هنا لدخول النظام. لا دخول تجريبي؛ اللوحة لشبكتك الحقيقية فقط.</div><p><button class="btn" data-go="login">دخول المشترك</button></p>';
+      box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
       return;
     }
     box.innerHTML = '<div class="card"><h3>من يدخل الآن؟</h3>' + ROLES.map(function (r) {

@@ -1,19 +1,48 @@
 rules_version = '2';
-// NetPro v2 - ready for Firebase Spark when accounts go live.
-// Owner of platform is not a subscriber and cannot read tenant data here.
+// NetPro - ready for Firebase Spark when accounts go live.
+// Platform owner account: halshuhiyb@gmail.com (created in system data,
+// role platform_owner, never a subscriber). No password in code: first
+// entry sets his own password (Firebase Auth when linked).
+// Owner manages plans/requests/support but cannot read tenant network data.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function isPlatformOwner() {
+      return signedIn() && request.auth.token.email == 'halshuhiyb@gmail.com';
+    }
     function isTenant(tenantId) { return signedIn() && request.auth.uid == tenantId; }
+    // Platform-owner account record (owner only)
+    match /platform/owner {
+      allow read, write: if isPlatformOwner();
+    }
+    match /platform/{document=**} {
+      allow read, write: if isPlatformOwner();
+    }
+    // Subscriber network data: tenant only, owner excluded
     match /tenants/{tenantId} {
       allow read, write: if isTenant(tenantId);
       match /{document=**} {
         allow read, write: if isTenant(tenantId);
       }
     }
+    // Subscription / upgrade / renew requests: subscriber creates own,
+    // platform owner reads and approves/rejects
+    match /subscriptionRequests/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid
+        && request.auth.token.email != 'halshuhiyb@gmail.com';
+      allow read, update: if isPlatformOwner()
+        || (signedIn() && resource.data.tenantId == request.auth.uid);
+    }
     match /supportRequests/{id} {
       allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
-      allow read, update: if signedIn() && resource.data.tenantId == request.auth.uid;
+      allow read, update: if isPlatformOwner()
+        || (signedIn() && resource.data.tenantId == request.auth.uid);
+    }
+    match /internalMail/{id} {
+      allow create: if signedIn();
+      allow read, update: if isPlatformOwner()
+        || (signedIn() && (resource.data.fromUid == request.auth.uid
+                           || resource.data.toUid == request.auth.uid));
     }
     match /{document=**} { allow read, write: if false; }
   }

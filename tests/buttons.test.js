@@ -45,12 +45,12 @@ for (const t of ["renderSupportForm(v.cap)", "نتيجة تحديث الحالة
   "تم تغيير الثيم", "ctaDash", "ctaDns", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.0.0") && js.includes("toastOk"));
+assert(html.includes("3.1.0") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +
   downloadLinks.length + " download links, every one bound with visible feedback");
 
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"), "no demo entry in UI");
-assert(src.includes("halshuhiyb@gmail.com") && src.includes("ownerOpen") && src.includes("plansSave"), "owner panel present");
+assert(src.includes("halshuhiyb@gmail.com") && src.includes("ownerLogin") && src.includes("ownerSetPass") && src.includes("plansSave"), "owner panel present");
 console.log("NETPRO NO-DEMO OWNER UI TESTS PASSED");
