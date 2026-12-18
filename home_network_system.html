@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نت برو (NetPro) — نظام ضبط شبكة الإنترنت المنزلية وتخطيط البناء</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- QRCode.js for Wi-Fi QR Code Generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- Arabic Font (Cairo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * { font-family: 'Cairo', system-ui, -apple-system, sans-serif; }
+    body {
+      background-color: #020617;
+      background-image:
+        radial-gradient(at 0% 0%, rgba(14, 165, 233, 0.14) 0px, transparent 50%),
+        radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.12) 0px, transparent 50%);
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(51, 65, 85, 0.7);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .tab-active {
+      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+      color: #ffffff !important;
+      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.35);
+    }
+    .gold-card {
+      background: linear-gradient(145deg, rgba(245, 158, 11, 0.14) 0%, rgba(15, 23, 42, 0.9) 100%);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      box-shadow: 0 10px 30px rgba(245, 158, 11, 0.12);
+    }
+    .silver-card {
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.14) 0%, rgba(15, 23, 42, 0.9) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 10px 30px rgba(56, 189, 248, 0.12);
+    }
+    .pro-locked-blur {
+      filter: blur(5px);
+      pointer-events: none;
+      user-select: none;
+      opacity: 0.45;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    #wifi-qr-box img, #wifi-qr-box canvas { margin: 0 auto; border-radius: 12px; }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div onclick="switchTab('home')" class="flex items-center gap-3 cursor-pointer">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/25">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">نت برو <span class="text-sky-400">NetPro</span></h1>
+          <p class="text-[11px] text-slate-400">النظام الشامل لضبط الشبكة المنزلية وتخطيط البناء</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div id="live-status-badge" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/90 border border-slate-700 text-xs">
+          <span id="net-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="net-status-text" class="text-slate-300">متصل بالإنترنت</span>
+        </div>
+
+        <button onclick="openPlanPreviewModal()" class="px-3.5 py-2 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/35 text-xs font-bold transition flex items-center gap-1.5">
+          <span>🧪</span><span>معاينة الباقات</span>
+        </button>
+
+        <button onclick="handleAccountClick()" id="header-plan-btn" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-xs font-bold transition flex items-center gap-2">
+          <span id="header-plan-icon">🎁</span>
+          <span id="header-plan-text">تجربة مجانية 14 يوم</span>
+        </button>
+
+        <button onclick="runQuickPingTest()" class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold transition flex items-center gap-2">
+          <span>⚡</span><span class="hidden md:inline">فحص سريع للبنق</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Trial Expired Top Alert Banner -->
+  <div id="expired-banner" class="hidden bg-gradient-to-l from-rose-600/90 to-amber-600/90 text-white px-4 py-2.5 text-center text-xs sm:text-sm font-bold">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-3">
+      <span>⏳ انتهت فترة التجربة المجانية (14 يوم). يرجى الترقية لإحدى الباقات لمواصلة استخدام كامل خدمات النظام المتقدمة.</span>
+      <button onclick="openUpgradeModal()" class="px-3.5 py-1 rounded-lg bg-white text-rose-700 hover:bg-slate-100 text-xs font-extrabold transition shadow">ترقية الباقة الآن 👑</button>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 space-y-6">
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-900/90 border border-slate-800">
+      <button onclick="switchTab('home')" id="tab-home" class="tab-btn tab-active flex-1 min-w-[115px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>🏠</span> الرئيسية
+      </button>
+      <button onclick="switchTab('isp')" id="tab-isp" class="tab-btn text-slate-400 hover:text-white flex-1 min-w-[115px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>📡</span> المشغلين
+      </button>
+      <button onclick="switchTab('devices')" id="tab-devices" class="tab-btn text-slate-400 hover:text-white flex-1 min-w-[115px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>📱</span> المودم والأجهزة
+      </button>
+      <button onclick="switchTab('diagnostics')" id="tab-diagnostics" class="tab-btn text-slate-400 hover:text-white flex-1 min-w-[125px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>🩺</span> المودم والواي فاي والمواقع
+      </button>
+      <button onclick="switchTab('ping')" id="tab-ping" class="tab-btn text-slate-400 hover:text-white flex-1 min-w-[115px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>⚡</span> البنق والألعاب
+      </button>
+      <button onclick="switchTab('building')" id="tab-building" class="tab-btn text-slate-400 hover:text-white flex-1 min-w-[115px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>🏗️</span> البناء <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">PRO</span>
+      </button>
+      <button onclick="switchTab('qos')" id="tab-qos" class="tab-btn text-slate-400 hover:text-white flex-1 min-w-[115px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>📊</span> السرعة <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">PRO</span>
+      </button>
+      <button onclick="switchTab('script')" id="tab-script" class="tab-btn text-slate-400 hover:text-white flex-1 min-w-[115px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5">
+        <span>🛠️</span> الضبط <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">PRO</span>
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 0: HOME SCREEN & PRICING ==================== -->
+    <section id="panel-home" class="tab-panel space-y-8">
+      <div class="relative overflow-hidden rounded-3xl border border-sky-500/25 bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/80 p-6 sm:p-10 shadow-2xl">
+        <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-bold">
+              <span>✨</span> إعدادات إرشادية لمشغلين ومودمات شائعة؛ التحكم الفعلي يثبت لكل طراز على حدة
+            </div>
+            <h2 class="text-2xl sm:text-4xl font-extrabold text-white leading-tight">
+              افهم شبكة منزلك وبنائك واضبطها بوعي <span class="text-transparent bg-clip-text bg-gradient-to-l from-sky-400 to-emerald-400">باحترافية وسرعة</span>
+            </h2>
+            <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
+              ابدأ باستخدام الخدمات المجانية فوراً (تشخيص الألياف، باركود الواي فاي، إعدادات DNS للرقابة العائلية، ومراقب البنق)، أو سجّل الآن للحصول على <strong class="text-amber-300">تجربة مجانية شاملة لمدة 14 يوماً</strong>.
+            </p>
+
+            <div id="hero-cta-guest" class="flex flex-wrap gap-3 pt-2">
+              <button onclick="openRegisterModal()" class="px-6 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-sm font-extrabold shadow-lg shadow-sky-500/25 transition flex items-center gap-2">
+                <span>🎁</span> ابدأ تجربتك المجانية (14 يوم)
+              </button>
+              <button onclick="switchTab('diagnostics')" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-sm font-bold transition">
+                🩺 إدارة المودم والواي فاي والمواقع ←
+              </button>
+              <a href="https://github.com/halshuhib/netpro/archive/refs/heads/main.zip" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold transition">⬇️ تنزيل الوسيط المحلي لويندوز</a>
+            </div>
+
+            <div id="hero-cta-active" class="hidden flex-wrap items-center gap-3 pt-2">
+              <div class="px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-sm font-bold flex items-center gap-2">
+                <span>✅</span>
+                <span id="hero-active-status">التجربة المجانية مفعلة — متبقي 14 يوم</span>
+              </div>
+              <button onclick="openUpgradeModal()" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold transition">عرض باقات الترقية 👑</button>
+            </div>
+
+            <div id="hero-cta-expired" class="hidden flex-wrap items-center gap-3 pt-2">
+              <div class="px-4 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-sm font-bold flex items-center gap-2">
+                <span>⏳</span><span>انتهت فترة التجربة المجانية (14 يوم)</span>
+              </div>
+              <button onclick="openUpgradeModal()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-sm font-extrabold shadow-lg transition">الترقية الآن 👑</button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5">
+            <div class="glass-card rounded-2xl p-5 space-y-4 border-sky-500/20">
+              <div class="flex items-center justify-between border-b border-slate-700/70 pb-3">
+                <span class="text-sm font-bold text-white">حالة المعاينة المحلية</span>
+                <span id="home-status-pill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300">حساب مجاني</span>
+              </div>
+              <div class="space-y-2.5 text-xs text-slate-300">
+                <div class="flex items-center justify-between gap-2">
+                  <span>المشغلين، فحص الألياف والمنافذ، باركود Wi-Fi، وحظر المواقع</span>
+                  <span class="text-emerald-400 font-bold shrink-0">✓ مجاني</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span>مراقب البنق المستمر بالرسم البياني + DNS</span>
+                  <span class="text-emerald-400 font-bold shrink-0">✓ مجاني</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span>محلل إشارة 5G، أمان الواي فاي، وسكربت ويندوز</span>
+                  <span id="chk-script" class="text-amber-400 font-bold shrink-0">🔒 الأساسية / 14 يوم</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span>مخطط تغطية البناء وموزع السرعة (QoS)</span>
+                  <span id="chk-building" class="text-amber-400 font-bold shrink-0">🔒 الفضية / 14 يوم</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span>أوامر MikroTik والتقرير الهندسي الشامل</span>
+                  <span id="chk-vip" class="text-amber-400 font-bold shrink-0">👑 الذهبية / 14 يوم</span>
+                </div>
+              </div>
+              <div class="pt-2 border-t border-slate-700/70 flex items-center justify-between gap-2">
+                <span id="trial-days-counter" class="text-xs text-slate-400">سجل الآن واحصل على 14 يوم مجاناً</span>
+                <button onclick="openAccountModal()" class="text-xs text-sky-400 hover:text-sky-300 font-bold underline">إدارة الحساب</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Access Cards to New Features -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div onclick="switchTab('diagnostics')" class="glass-card rounded-2xl p-5 hover:border-emerald-500/50 transition cursor-pointer space-y-2.5">
+          <span class="w-10 h-10 rounded-xl bg-emerald-500/15 text-xl flex items-center justify-center">🩺</span>
+          <h4 class="text-sm font-bold text-white">صحة الألياف والمنافذ</h4>
+          <p class="text-xs text-slate-400">قراءة إشارة الألياف (dBm) وفحص منافذ الكيبل (1000Mbps / 100Mbps).</p>
+        </div>
+        <div onclick="switchTab('diagnostics')" class="glass-card rounded-2xl p-5 hover:border-sky-500/50 transition cursor-pointer space-y-2.5">
+          <span class="w-10 h-10 rounded-xl bg-sky-500/15 text-xl flex items-center justify-center">📲</span>
+          <h4 class="text-sm font-bold text-white">باركود الواي فاي (QR)</h4>
+          <p class="text-xs text-slate-400">توليد وطباعة باركود للاتصال السريع لشبكة المنزل والضيوف.</p>
+        </div>
+        <div onclick="switchTab('diagnostics')" class="glass-card rounded-2xl p-5 hover:border-rose-500/50 transition cursor-pointer space-y-2.5">
+          <span class="w-10 h-10 rounded-xl bg-rose-500/15 text-xl flex items-center justify-center">🛡️</span>
+          <h4 class="text-sm font-bold text-white">إعدادات DNS للرقابة العائلية</h4>
+          <p class="text-xs text-slate-400">حماية العائلة وحظر تيك توك، روبلوكس، يوتيوب، والمواقع الضارة.</p>
+        </div>
+        <div onclick="switchTab('ping')" class="glass-card rounded-2xl p-5 hover:border-amber-500/50 transition cursor-pointer space-y-2.5">
+          <span class="w-10 h-10 rounded-xl bg-amber-500/15 text-xl flex items-center justify-center">📈</span>
+          <h4 class="text-sm font-bold text-white">مراقب البنق المباشر</h4>
+          <p class="text-xs text-slate-400">رسم بياني حي لاستقرار البنق نحو سيرفرات الألعاب والإنترنت.</p>
+        </div>
+      </div>
+
+      <!-- Pricing Plans Section -->
+      <div id="pricing-section" class="space-y-5 pt-2">
+        <div class="text-center max-w-2xl mx-auto space-y-2">
+          <span class="px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 text-xs font-bold border border-sky-500/30">خطط الاشتراك بعد التجربة المجانية</span>
+          <h3 class="text-2xl sm:text-3xl font-extrabold text-white">اختر الباقة المناسبة لشبكة منزلك</h3>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+          <div class="glass-card rounded-3xl p-6 flex flex-col justify-between space-y-6">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between">
+                <h4 class="text-lg font-extrabold text-white">الباقة الأساسية</h4>
+                <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">Basic</span>
+              </div>
+              <div class="flex items-baseline gap-1">
+                <span class="text-3xl font-extrabold text-white">29</span>
+                <span class="text-sm text-slate-400">ر.س / شهرياً</span>
+              </div>
+              <ul class="space-y-2 text-xs text-slate-300 pt-2 border-t border-slate-800">
+                <li>✓ جميع الخدمات المجانية والتشخيص وحظر المواقع</li>
+                <li>✓ محلل إشارة أبراج 5G/4G (RSRP / SINR)</li>
+                <li>✓ أداة الضبط التلقائي لويندوز وأمان الواي فاي</li>
+              </ul>
+            </div>
+            <button onclick="selectPlan('basic')" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold border border-slate-700 transition">اشترك في الأساسية</button>
+          </div>
+
+          <div class="silver-card rounded-3xl p-6 flex flex-col justify-between space-y-6 relative">
+            <div class="absolute -top-3 left-6 px-3 py-1 rounded-full bg-sky-500 text-white text-[11px] font-extrabold shadow-lg">الأكثر طلباً للمنازل والفلل</div>
+            <div class="space-y-4">
+              <div class="flex items-center justify-between">
+                <h4 class="text-lg font-extrabold text-white">الباقة الفضية</h4>
+                <span class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs font-bold">Silver</span>
+              </div>
+              <div class="flex items-baseline gap-1">
+                <span class="text-3xl font-extrabold text-sky-400">59</span>
+                <span class="text-sm text-slate-300">ر.س / شهرياً</span>
+              </div>
+              <ul class="space-y-2 text-xs text-slate-200 pt-2 border-t border-sky-500/20">
+                <li>✓ جميع مميزات الباقة الأساسية بالكامل</li>
+                <li>✓ مخطط تغطية البناء الذكي (حساب نقاط Mesh)</li>
+                <li>✓ موزع السرعة الذكي (QoS) لمنع ارتفاع البنق</li>
+              </ul>
+            </div>
+            <button onclick="selectPlan('silver')" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-extrabold shadow-lg transition">اشترك في الفضية</button>
+          </div>
+
+          <div class="gold-card rounded-3xl p-6 flex flex-col justify-between space-y-6 relative">
+            <div class="absolute -top-3 left-6 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-[11px] font-extrabold shadow-lg">👑 شاملة VIP</div>
+            <div class="space-y-4">
+              <div class="flex items-center justify-between">
+                <h4 class="text-lg font-extrabold text-amber-300">الباقة الذهبية</h4>
+                <span class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-bold">Gold VIP</span>
+              </div>
+              <div class="flex items-baseline gap-1">
+                <span class="text-3xl font-extrabold text-amber-400">99</span>
+                <span class="text-sm text-slate-300">ر.س / شهرياً</span>
+              </div>
+              <ul class="space-y-2 text-xs text-slate-100 pt-2 border-t border-amber-500/25">
+                <li>✓ جميع مميزات الباقة الفضية بلا حدود</li>
+                <li>✓ مولد أوامر راوترات MikroTik (RouterOS)</li>
+                <li>✓ تصدير التقرير الهندسي الشامل للمبنى والشبكة</li>
+              </ul>
+            </div>
+            <button onclick="selectPlan('gold')" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-sm font-extrabold shadow-lg transition">اشترك في الذهبية 👑</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 1: ISP & MODEMS ==================== -->
+    <section id="panel-isp" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-white">1. اختر مشغل الإنترنت</h2>
+            <p class="text-xs text-slate-400 mt-0.5">يدعم جميع شركات الاتصالات بالمملكة والمشغلين الآخرين</p>
+          </div>
+          <div id="isp-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+
+          <div class="space-y-2 pt-2 border-t border-slate-800">
+            <label class="block text-xs font-bold text-slate-300">2. نوع الاشتراك</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setConnType('5g')" id="conn-5g" class="py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-sky-500/20 border-sky-500 text-sky-300">📶 لاسلكي (5G / 4G)</button>
+              <button onclick="setConnType('fiber')" id="conn-fiber" class="py-2.5 px-3 rounded-xl text-xs font-bold border transition bg-slate-900 border-slate-700 text-slate-400 hover:text-white">🌐 ألياف بصرية (FTTH)</button>
+            </div>
+          </div>
+
+          <div class="space-y-2 pt-2 border-t border-slate-800">
+            <label class="block text-xs font-bold text-slate-300">3. نوع المودم / الراوتر للدخول السريع</label>
+            <select id="modem-select" onchange="updateModemInfo()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500">
+              <option value="huawei_lg8245x6">Huawei Fiber (LG8245X6-10 / HG8245X6-10 / HG8145X6)</option>
+              <option value="huawei_5g">Huawei 5G/4G (H155 / H158 / CPE Pro 2 / B535)</option>
+              <option value="zte">ZTE (MC888 / MC801A / F670L)</option>
+              <option value="nokia">Nokia (FastMile 5G / G-2425G-A)</option>
+              <option value="tplink">TP-Link (Deco / Archer / NX510v)</option>
+              <option value="asus">ASUS (ROG / RT-AX / ZenWiFi)</option>
+              <option value="mikrotik">MikroTik (hAP / RB / Chateau)</option>
+            </select>
+            <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs">
+              <div class="flex-1 min-w-0">
+                <span class="text-slate-400 block mb-1">عنوان صفحة المودم (قابل للتعديل):</span>
+                <input id="modem-ip-input" type="text" dir="ltr" value="http://192.168.1.1" oninput="syncCustomModemIp()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-sky-400 font-mono font-bold text-xs focus:outline-none focus:border-sky-500" />
+              </div>
+              <a id="modem-open-link" href="http://192.168.1.1" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold transition shrink-0 self-end">فتح المودم ↗</a>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span class="text-slate-400">عناوين بديلة:</span>
+              <button type="button" onclick="setModemIp('http://192.168.1.1')" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-sky-600/40 text-sky-300 border border-slate-700 font-mono" dir="ltr">192.168.1.1</button>
+              <button type="button" onclick="setModemIp('http://192.168.100.1')" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-sky-600/40 text-slate-300 border border-slate-700 font-mono" dir="ltr">192.168.100.1</button>
+              <button type="button" onclick="setModemIp('http://192.168.8.1')" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-sky-600/40 text-slate-300 border border-slate-700 font-mono" dir="ltr">192.168.8.1</button>
+              <button type="button" onclick="setModemIp('http://192.168.0.1')" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-sky-600/40 text-slate-300 border border-slate-700 font-mono" dir="ltr">192.168.0.1</button>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800/80 text-[11px] text-slate-300 leading-relaxed space-y-1">
+              <div class="flex items-center justify-between">
+                <span id="modem-specs-badge" class="text-emerald-400 font-bold">Wi-Fi 6 (AX3000) • 4GE LAN + 1GE WAN</span>
+                <span class="text-slate-500">معلومات المودم</span>
+              </div>
+              <p id="modem-tip-text"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col justify-between space-y-5">
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <h2 id="isp-detail-title" class="text-lg font-extrabold text-white">إعدادات STC — 5G / 4G</h2>
+                <p class="text-xs text-slate-400">الإعدادات المثالية لأفضل ثبات سرعة وأقل بنق</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">موصى بها</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <span class="text-[11px] text-slate-400">نقطة الوصول (APN) / نوع الربط</span>
+                <div class="flex items-center justify-between gap-2">
+                  <code id="cfg-apn" class="text-sm font-mono font-bold text-sky-400" dir="ltr">jawalnet.com.sa</code>
+                  <button onclick="copyText(document.getElementById('cfg-apn').innerText, 'تم نسخ APN!')" class="text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">نسخ</button>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <span class="text-[11px] text-slate-400">قيمة MTU المثالية</span>
+                <div class="flex items-center justify-between gap-2">
+                  <code id="cfg-mtu" class="text-sm font-mono font-bold text-emerald-400" dir="ltr">1420 - 1450</code>
+                  <button onclick="copyText(document.getElementById('cfg-mtu').innerText, 'تم نسخ MTU!')" class="text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">نسخ</button>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <span class="text-[11px] text-slate-400">الترددات الأفضل / VLAN ID</span>
+                <p id="cfg-bands" class="text-xs sm:text-sm font-bold text-amber-300" dir="ltr"></p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <span class="text-[11px] text-slate-400">بروتوكول الاتصال (IP Type)</span>
+                <p id="cfg-ip" class="text-xs sm:text-sm font-bold text-purple-300" dir="ltr"></p>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-sky-950/35 border border-sky-800/40 space-y-1.5">
+              <p class="text-xs font-bold text-sky-300">💡 توصية فنية خاصة بهذا المشغل:</p>
+              <p id="cfg-tip" class="text-xs text-slate-300 leading-relaxed"></p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-800">
+            <button onclick="copyAllIspSettings()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">📋 نسخ جميع الإعدادات</button>
+            <button onclick="switchTab('script')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold transition">⚙️ توليد سكربت الضبط التلقائي ←</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PRO TOOL: 5G/4G Tower Signal Analyzer -->
+      <div class="relative rounded-2xl overflow-hidden">
+        <div id="gate-signal-content" class="glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-white flex items-center gap-2"><span>📶</span> محلل جودة إشارة أبراج 5G / 4G (توجيه المودم)</h3>
+              <p class="text-xs text-slate-400">أدخل قراءات RSRP و SINR من صفحة المودم لمعرفة أفضل مكان لوضع الراوتر داخل البناء</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">الأساسية +</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+            <div>
+              <label class="block text-xs text-slate-300 mb-1.5">قوة الإشارة RSRP (dBm): <span id="sig-rsrp-val" class="text-sky-400 font-mono font-bold">-88 dBm</span></label>
+              <input type="range" id="sig-rsrp" min="-125" max="-65" value="-88" oninput="calcSignalQuality()" class="w-full accent-sky-500">
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1.5">نقاء الإشارة SINR (dB): <span id="sig-sinr-val" class="text-emerald-400 font-mono font-bold">14 dB</span></label>
+              <input type="range" id="sig-sinr" min="-5" max="30" value="14" oninput="calcSignalQuality()" class="w-full accent-emerald-500">
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+              <p class="text-xs text-slate-400">التقييم والتوصية:</p>
+              <p id="sig-result-title" class="text-sm font-extrabold text-emerald-400">إشارة جيدة جداً ومستقرة</p>
+              <p id="sig-result-tip" class="text-[11px] text-slate-300 leading-relaxed"></p>
+            </div>
+          </div>
+        </div>
+        <div id="gate-signal-overlay" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 text-center space-y-2.5">
+          <span class="text-2xl">🔒</span>
+          <p class="text-sm font-bold text-white">محلل إشارة أبراج 5G متاح في التجربة المجانية والباقة الأساسية فما فوق</p>
+          <button onclick="openGateAction()" class="gate-cta-btn px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition">ابدأ التجربة المجانية 14 يوم 🎁</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 1.5: HOME MODEMS & CONNECTED DEVICES ==================== -->
+    <section id="panel-devices" class="tab-panel hidden space-y-6">
+      <div class="rounded-3xl border border-sky-500/25 bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/60 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              البوابة: <span id="active-gateway-label" class="font-mono" dir="ltr">192.168.1.1</span>
+            </div>
+            <div id="agent-status-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span>الوسيط غير مقترن — لا بيانات حية</span>
+            </div>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">ضبط إدارة المودم والواي فاي والأجهزة المتصلة</h2>
+          <p class="text-xs text-slate-400">ركّز على إدارة المودم والواي فاي والمواقع وسرعة الأجهزة دون حظرها. الأجهزة للعرض والسرعة فقط، وكل تغيير فعلي مشروط بدعم الطراز وإثباته حيًا.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="openAgentModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-lg transition flex items-center gap-1.5">
+            <span>🔌</span> ربط الوسيط الفعلي (Python)
+          </button>
+          <button onclick="scanHomeNetwork()" id="btn-scan-network" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-xs font-extrabold shadow-lg transition flex items-center gap-1.5">
+            <span>🔄</span> فحص الشبكة الآن
+          </button>
+          <button onclick="openAddModemModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+            <span>➕</span> إضافة مودم / مقوي
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="glass-card rounded-2xl p-4 space-y-1"><span class="text-xs text-slate-400">أجهزة المودم والمقويات</span><p id="dev-stat-modems" class="text-2xl font-extrabold text-sky-400">0</p></div>
+        <div class="glass-card rounded-2xl p-4 space-y-1"><span class="text-xs text-slate-400">الأجهزة المتصلة حالياً</span><p id="dev-stat-online" class="text-2xl font-extrabold text-emerald-400">0</p></div>
+        <div class="glass-card rounded-2xl p-4 space-y-1"><span class="text-xs text-slate-400">شبكات Wi-Fi المقروءة</span><p id="dev-stat-wifi" class="text-2xl font-extrabold text-amber-400">--</p></div>
+        <div class="glass-card rounded-2xl p-4 space-y-1"><span class="text-xs text-slate-400">حظر الأجهزة</span><p class="text-lg font-extrabold text-slate-300">غير مستخدم</p></div>
+      </div>
+
+      <div class="space-y-3">
+        <h3 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2"><span>📡</span> أجهزة المودم والمقويات في المنزل</h3>
+        <div id="home-modems-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2"><span>📱</span> المودم والأجهزة المتصلة بالشبكة المنزلية</h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <input type="text" id="dev-search-input" oninput="renderConnectedDevices()" placeholder="بحث باسم الجهاز أو IP أو MAC..." class="flex-1 sm:w-56 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+            <select id="dev-filter-net" onchange="renderConnectedDevices()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              <option value="all">جميع الشبكات</option>
+              <option value="5GHz">شبكة 5GHz</option>
+              <option value="2.4GHz">شبكة 2.4GHz</option>
+              <option value="LAN">كيبل LAN</option>
+              <option value="Guest">شبكة الضيوف</option>
+                          </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-right text-xs border-collapse min-w-[760px]">
+            <thead>
+              <tr class="border-b border-slate-700/80 text-slate-400">
+                <th class="py-3 px-3">الجهاز والموقع</th>
+                <th class="py-3 px-3">الشبكة والمودم المتصل به</th>
+                <th class="py-3 px-3">عنوان IP / MAC</th>
+                <th class="py-3 px-3">حد السرعة الحالي / الفعلي</th>
+                <th class="py-3 px-3 text-center">الحالة</th>
+                <th class="py-3 px-3 text-center">سرعة الجهاز</th>
+              </tr>
+            </thead>
+            <tbody id="connected-devices-tbody" class="divide-y divide-slate-800/80 text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: DIAGNOSTICS, LAN PORTS, QR & CONTENT BLOCKING ==================== -->
+    <section id="panel-diagnostics" class="tab-panel hidden space-y-6">
+
+      <!-- 1) Fiber Optical Health & Modem System Status -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-white flex items-center gap-2"><span>🩺</span> صحة خط الألياف وحالة المودم (Optical & System)</h2>
+              <p id="diag-source-note" class="text-xs text-slate-400 mt-0.5">قراءة قوة إشارة الألياف (RX Power) وحرارة المودم واستهلاك المعالج والذاكرة</p>
+            </div>
+            <button onclick="fetchModemDiagnostics()" id="btn-fetch-diag" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition flex items-center gap-1.5">
+              <span>🔄</span> قراءة حية من المودم
+            </button>
+          </div>
+
+          <!-- Optical Power Interactive Slider / Display -->
+          <div class="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-300">قوة إشارة الألياف المستلمة (RX Optical Power):</span>
+              <span id="opt-rx-badge" class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-700/60 text-slate-200 border border-slate-600">لا توجد قراءة حية بعد</span>
+            </div>
+            <div class="flex items-center gap-4">
+              <span id="opt-rx-val" class="text-2xl font-mono font-extrabold text-sky-400 shrink-0" dir="ltr">-- dBm</span>
+              <input type="range" id="opt-rx-slider" min="-35" max="-5" step="0.1" value="-20" oninput="evaluateOpticalHealth()" class="w-full accent-sky-500">
+            </div>
+            <div class="flex justify-between text-[10px] text-slate-500 font-mono" dir="ltr">
+              <span>-35 dBm (انقطاع/تلف سلك)</span>
+              <span>-25..-8 dBm (النطاق المثالي)</span>
+              <span>-5 dBm (قوي جداً)</span>
+            </div>
+            <p id="opt-rx-advice" class="text-xs text-slate-300 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
+              حرّك المؤشر يدويًا لمحاكاة قراءة تعرفها، أو اقترن بالوسيط واقرأ من المودم. القيمة اليدوية محاكاة وليست قياسًا حيًا.
+            </p>
+          </div>
+
+          <!-- System Metrics Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+              <span class="text-[11px] text-slate-400 block">إرسال الألياف (TX)</span>
+              <span id="opt-tx-val" class="text-sm font-mono font-extrabold text-emerald-400" dir="ltr">-- dBm</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+              <span class="text-[11px] text-slate-400 block">حرارة المودم</span>
+              <span id="opt-temp-val" class="text-sm font-mono font-extrabold text-amber-300" dir="ltr">-- °C</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+              <span class="text-[11px] text-slate-400 block">المعالج (CPU)</span>
+              <span id="sys-cpu-val" class="text-sm font-mono font-extrabold text-sky-400" dir="ltr">--%</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+              <span class="text-[11px] text-slate-400 block">الذاكرة (RAM)</span>
+              <span id="sys-ram-val" class="text-sm font-mono font-extrabold text-purple-400" dir="ltr">--%</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 bg-slate-900/60 px-3.5 py-2.5 rounded-xl border border-slate-800">
+            <span>⏱️ مدة تشغيل المودم (Uptime): <strong id="sys-uptime-val" class="text-white">--</strong></span>
+            <span class="text-[11px] text-sky-400">المؤشر اليدوي محاكاة تعليمية فقط حتى تصل قراءة حية</span>
+          </div>
+        </div>
+
+        <!-- 2) LAN1 - LAN4 Gigabit Port Speed Checker -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="border-b border-slate-800 pb-3">
+              <h2 class="text-lg font-extrabold text-white flex items-center gap-2"><span>🔌</span> فاحص سرعة منافذ الكيبل (LAN1 - LAN4)</h2>
+              <p class="text-xs text-slate-400 mt-0.5">يكشف فوراً إذا كان أحد الكيابل يخنق السرعة عند 100Mbps بدلاً من 1000Mbps</p>
+            </div>
+
+            <div id="lan-ports-grid" class="grid grid-cols-2 gap-3">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div id="lan-ports-alert" class="p-3.5 rounded-xl bg-amber-950/35 border border-amber-600/40 text-xs text-amber-200 leading-relaxed">
+            لا توجد قراءة منافذ حية بعد. اقترن بالوسيط وسجّل الدخول للمودم؛ لن تُعرض سرعات افتراضية.
+          </div>
+        </div>
+      </div>
+
+      <!-- Wi-Fi management and schedule: capability-gated, no fake writes -->
+      <div class="glass-card rounded-2xl p-5 sm:p-6 space-y-5 border-sky-500/30">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-white">📶 إدارة الواي فاي وأوقات عمله</h2>
+            <p class="text-xs text-slate-400 mt-0.5">قراءة الشبكتين والموسعات عند دعم الطراز. تغيير الاسم أو كلمة المرور أو القناة/النطاق أو الجدولة لا يُنفذ إلا بعد إثبات دعم الطراز حيًا؛ كلمة مرور المودم محلية فقط ولا تُعاد كلمة مرور Wi-Fi من الوسيط.</p>
+          </div>
+          <button onclick="fetchWifiSettings()" id="btn-fetch-wifi" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">قراءة إعدادات Wi-Fi</button>
+        </div>
+        <div id="wifi-capability-note" class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 text-xs text-slate-300">لم تُقرأ إعدادات Wi-Fi بعد. اقترن بالوسيط وسجّل الدخول للمودم؛ إن لم يدعم الطراز القراءة أو الجدولة سيصرّح النظام بذلك.</div>
+        <div id="wifi-networks-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        <form onsubmit="submitWifiSettings(event)" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><label class="block text-xs text-slate-300 mb-1">الشبكة / SSID المستهدفة</label><input id="wifi-target-ssid" dir="ltr" placeholder="SSID" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono"></div>
+          <div><label class="block text-xs text-slate-300 mb-1">اسم شبكة جديد (اختياري)</label><input id="wifi-new-ssid" dir="ltr" maxlength="32" placeholder="New SSID" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono"></div>
+          <div><label class="block text-xs text-slate-300 mb-1">كلمة مرور Wi-Fi جديدة (اختيارية، لا تُحفظ)</label><input id="wifi-new-password" type="password" dir="ltr" autocomplete="new-password" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-mono"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs text-slate-300 mb-1">النطاق</label><select id="wifi-band" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"><option value="">دون تغيير</option><option value="2.4GHz">2.4GHz</option><option value="5GHz">5GHz</option></select></div>
+            <div><label class="block text-xs text-slate-300 mb-1">القناة</label><input id="wifi-channel" type="number" min="1" max="165" placeholder="تلقائي" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+          </div>
+          <div class="md:col-span-2 flex flex-wrap gap-2">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">حفظ إعدادات Wi-Fi بعد التأكيد</button>
+            <button type="button" onclick="restoreWifiForm()" class="px-5 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold">↩️ عودة للقيم المقروءة</button>
+          </div>
+        </form>
+        <form onsubmit="submitWifiSchedule(event)" class="space-y-4 border-t border-slate-800 pt-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-extrabold text-white">⏰ أوقات عمل الواي فاي لكل SSID</h3>
+            <span id="wifi-schedule-status" class="text-xs text-slate-300">الحالة الحالية: -- • الموعد التالي: --</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2" id="wifi-days">
+            <label class="p-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-center"><input type="checkbox" value="sun" class="accent-sky-500"> الأحد</label>
+            <label class="p-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-center"><input type="checkbox" value="mon" class="accent-sky-500"> الاثنين</label>
+            <label class="p-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-center"><input type="checkbox" value="tue" class="accent-sky-500"> الثلاثاء</label>
+            <label class="p-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-center"><input type="checkbox" value="wed" class="accent-sky-500"> الأربعاء</label>
+            <label class="p-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-center"><input type="checkbox" value="thu" class="accent-sky-500"> الخميس</label>
+            <label class="p-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-center"><input type="checkbox" value="fri" class="accent-sky-500"> الجمعة</label>
+            <label class="p-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-center"><input type="checkbox" value="sat" class="accent-sky-500"> السبت</label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label class="block text-xs text-slate-300 mb-1">وقت التشغيل</label><input id="wifi-on-time" type="time" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+            <div><label class="block text-xs text-slate-300 mb-1">وقت الإيقاف</label><input id="wifi-off-time" type="time" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+            <div><label class="block text-xs text-slate-300 mb-1">استثناء مؤقت حتى</label><input id="wifi-exception-until" type="datetime-local" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">حفظ الجدولة بعد التأكيد</button>
+            <button type="button" onclick="disableWifiSchedule()" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">إيقاف الجدولة وعودة للتشغيل الدائم</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 3) Wi-Fi QR Code Generator (Main & Guest) -->
+      <div class="glass-card rounded-2xl p-5 sm:p-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="border-b border-slate-800 pb-3">
+              <h2 class="text-lg font-extrabold text-white flex items-center gap-2"><span>📲</span> مولّد باركود الواي فاي (Wi-Fi QR Code) للبيت والضيوف</h2>
+              <p class="text-xs text-slate-400 mt-0.5">أنشئ باركود جاهز للمسح بكاميرا الجوال للاتصال الفوري بشبكة المنزل أو الضيوف بدون إملاء كلمة المرور</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">اسم شبكة الواي فاي (SSID)</label>
+                <input type="text" id="qr-ssid" value="" placeholder="اسم شبكتك" dir="ltr" oninput="generateWifiQr()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-sky-500">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">كلمة مرور الواي فاي</label>
+                <input type="text" id="qr-pass" value="" placeholder="كلمة مرور شبكتك" autocomplete="off" dir="ltr" oninput="generateWifiQr()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-emerald-400 font-mono focus:outline-none focus:border-sky-500">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1">نوع التشفير</label>
+                <select id="qr-enc" onchange="generateWifiQr()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white">
+                  <option value="WPA" selected>WPA / WPA2 / WPA3 (الأكثر شيوعاً)</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">شبكة مفتوحة (بدون كلمة مرور)</option>
+                </select>
+              </div>
+              <div class="flex items-end gap-2">
+                <button type="button" onclick="loadQrPreset('main')" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold transition">شبكة المنزل</button>
+                <button type="button" onclick="loadQrPreset('guest')" class="flex-1 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition">شبكة الضيوف</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2.5 pt-1">
+              <button onclick="downloadWifiQrCard()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold transition shadow-lg">⬇️ تحميل صورة الباركود (PNG)</button>
+              <button onclick="printWifiQr()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition">🖨️ طباعة بطاقة المجلس والضيوف</button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 flex flex-col items-center justify-center">
+            <div class="p-5 rounded-3xl bg-white text-slate-900 text-center space-y-3 shadow-2xl w-full max-w-[260px]">
+              <div class="text-xs font-extrabold text-sky-700">📶 امسح الكود للاتصال بالواي فاي</div>
+              <div id="wifi-qr-box" class="flex items-center justify-center min-h-[176px]"></div>
+              <div class="pt-1 border-t border-slate-200">
+                <div id="qr-card-ssid" class="text-sm font-extrabold text-slate-900 font-mono" dir="ltr">--</div>
+                <div class="text-[11px] text-slate-500">مدعوم لـ iPhone و Android</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4) WEBSITE & APP BLOCKING (PARENTAL CONTROL & DNS FILTERING) -->
+      <div class="glass-card rounded-2xl p-5 sm:p-6 space-y-5 border-rose-500/30">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2"><span>🛡️</span> إدارة وإعدادات DNS للرقابة العائلية (الرقابة العائلية الشاملة)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">إعدادات DNS إرشادية قد تساعد على الرقابة العائلية، لكنها ليست حظرًا شاملًا مضمونًا لكل تطبيق أو جهاز أو شبكة</p>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">DNS Filtering + Custom Blocklist</span>
+        </div>
+
+        <!-- Level 1: Ready Family DNS Presets for Modem -->
+        <div class="space-y-2.5">
+          <h3 class="text-sm font-bold text-white">1. خيارات DNS عائلية تُضبط يدويًا في المودم، وتختلف نتيجتها حسب الطراز والمشغل:</h3>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-emerald-400">Cloudflare Family</span>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">إباحية + فيروسات</span>
+              </div>
+              <code class="block text-xs font-mono text-white bg-slate-950 p-2 rounded-lg" dir="ltr">Primary: 1.1.1.3 | Sec: 1.0.0.3</code>
+              <button onclick="copyText('1.1.1.3\n1.0.0.3', 'تم نسخ DNS حماية العائلة Cloudflare!')" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-white text-[11px] font-bold transition">نسخ لتطبيقه في المودم</button>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-sky-400">AdGuard Family DNS</span>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300">إباحية + إعلانات + بحث آمن</span>
+              </div>
+              <code class="block text-xs font-mono text-white bg-slate-950 p-2 rounded-lg" dir="ltr">Primary: 94.140.14.15 | Sec: 94.140.15.16</code>
+              <button onclick="copyText('94.140.14.15\n94.140.15.16', 'تم نسخ DNS حماية العائلة AdGuard!')" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-sky-600 text-white text-[11px] font-bold transition">نسخ لتطبيقه في المودم</button>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-amber-400">NextDNS (حظر تطبيقات مخصص)</span>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">تيك توك / يوتيوب / روبلوكس</span>
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">أنشئ حساباً مجانياً في <code class="text-amber-300">nextdns.io</code> واختر التطبيقات بضغطة زر ثم ضع الـ DNS في المودم.</p>
+              <a href="https://my.nextdns.io" target="_blank" rel="noopener noreferrer" class="block text-center w-full py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 text-[11px] font-bold transition">فتح NextDNS المجاني ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Level 2: Interactive App & Website Blocker Builder -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-2 border-t border-slate-800">
+          <div class="lg:col-span-6 space-y-3">
+            <h3 class="text-sm font-bold text-white">2. اختر التطبيقات والمواقع المراد حظرها:</h3>
+            <div id="app-block-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <!-- Populated by JS -->
+            </div>
+
+            <div class="pt-2 space-y-1.5">
+              <label class="block text-xs text-slate-300">إضافة مواقع مخصصة للحظر (موقع في كل سطر):</label>
+              <textarea id="custom-block-domains" rows="3" dir="ltr" oninput="updateBlocklistOutput()" placeholder="example.com&#10;badsite.net" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-rose-500"></textarea>
+              <label class="block text-xs text-slate-300 pt-2">قائمة سماح دائمة (تُستبعد من الحظر، موقع في كل سطر):</label>
+              <textarea id="custom-allow-domains" rows="2" dir="ltr" oninput="updateBlocklistOutput()" placeholder="school.edu.sa" class="w-full bg-slate-900 border border-emerald-700/60 rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"></textarea>
+              <label class="flex items-start gap-2 text-[11px] leading-relaxed text-slate-300 pt-2"><input id="website-consent" type="checkbox" class="accent-amber-500 mt-0.5"> أوافق على تجهيز قائمة إدارة مواقع لمنزلي، وأفهم أنها لا تُطبق على المودم تلقائيًا ولا تضمن حظر كل تطبيق؛ التطبيق اليدوي أو عبر خدمة DNS بموافقتي، والاستعادة بإزالة القائمة أو إعادة DNS للتلقائي.</label>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 space-y-3 flex flex-col justify-between">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">قائمة النطاقات الجاهزة للتطبيق (<span id="block-domain-count" class="text-rose-400">0</span> نطاق):</h3>
+                <select id="block-export-format" onchange="updateBlocklistOutput()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-[11px] text-white">
+                  <option value="domains">قائمة نطاقات (للمودم / AdGuard)</option>
+                  <option value="windows">سكربت حظر فوري لويندوز (.bat)</option>
+                  <option value="mikrotik">أوامر حظر لراوتر MikroTik</option>
+                </select>
+              </div>
+              <pre id="blocklist-preview" dir="ltr" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-[11px] font-mono text-rose-300 overflow-x-auto max-h-[210px] leading-relaxed"></pre>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button onclick="copyBlocklistWithConsent()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition">📋 نسخ القائمة</button>
+              <button onclick="downloadBlocklistFile()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold transition shadow-lg">⬇️ تحميل ملف الحظر</button>
+              <button onclick="restoreWebsiteLists()" class="flex-1 py-2.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold transition">↩️ استعادة: مسح القوائم</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: PING, LIVE MONITOR CHART & DNS ==================== -->
+    <section id="panel-ping" class="tab-panel hidden space-y-6">
+
+      <!-- Continuous Ping Monitor with Real-Time Stability Chart -->
+      <div class="glass-card rounded-2xl p-5 sm:p-6 space-y-4 border-sky-500/30">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-lg font-extrabold text-white flex items-center gap-2"><span>📈</span> مراقب البنق المستمر للسيرفرات (مع رسم بياني حي للاستقرار)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">يراقب استجابة اتصالك لحظياً ويكشف التذبذب (Lag Spikes) — يعمل بـ ICMP حقيقي عند ربط الوسيط المحلي</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="monitor-server-select" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              <option value="1.1.1.1|Cloudflare العالمي (ألعاب)">🇸🇦 Cloudflare السريع (1.1.1.1)</option>
+              <option value="8.8.8.8|Google DNS">🌐 Google DNS (8.8.8.8)</option>
+              <option value="dynamodb.me-south-1.amazonaws.com|سيرفر الألعاب (البحرين / الخليج)">🎮 سيرفر الخليج — البحرين (ME-South)</option>
+              <option value="dynamodb.eu-central-1.amazonaws.com|سيرفر الألعاب الأوروبي (فرانكفورت)">🇪🇺 سيرفر أوروبا — فرانكفورت (EU)</option>
+            </select>
+            <button onclick="togglePingMonitor()" id="btn-toggle-monitor" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs font-extrabold transition shadow-lg">
+              ▶️ بدء المراقبة المستمرة
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+            <span class="text-[11px] text-slate-400 block">البنق الحالي</span>
+            <span id="mon-curr" class="text-xl font-mono font-extrabold text-sky-400" dir="ltr">-- ms</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+            <span class="text-[11px] text-slate-400 block">المتوسط (Avg)</span>
+            <span id="mon-avg" class="text-xl font-mono font-extrabold text-emerald-400" dir="ltr">-- ms</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+            <span class="text-[11px] text-slate-400 block">أقل / أعلى بنق</span>
+            <span id="mon-minmax" class="text-sm font-mono font-extrabold text-amber-300" dir="ltr">-- / -- ms</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+            <span class="text-[11px] text-slate-400 block">استقرار الخط (Jitter)</span>
+            <span id="mon-jitter" class="text-xl font-mono font-extrabold text-purple-400" dir="ltr">-- ms</span>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3">
+          <canvas id="ping-chart-canvas" height="170" class="w-full block"></canvas>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Quick Ping Tester -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col justify-between space-y-5">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-lg font-bold text-white">فاحص الاستجابة السريع</h2>
+              <span id="ping-quality-badge" class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 text-xs font-bold">جاهز للفحص</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+              <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 text-center space-y-1">
+                <span class="text-xs text-slate-400">متوسط البنق</span>
+                <p id="ping-value" class="text-3xl font-extrabold text-sky-400 font-mono" dir="ltr">-- ms</p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 text-center space-y-1">
+                <span class="text-xs text-slate-400">التذبذب (Jitter)</span>
+                <p id="jitter-value" class="text-3xl font-extrabold text-emerald-400 font-mono" dir="ltr">-- ms</p>
+              </div>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="ping-bar" class="h-full bg-gradient-to-l from-emerald-400 to-sky-500 transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <button onclick="runQuickPingTest()" id="btn-run-ping" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-sm font-extrabold shadow-lg transition">⚡ بدء فحص البنق الآن</button>
+        </div>
+
+        <!-- Best DNS Servers -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-white">أسرع خوادم DNS للألعاب والحماية</h2>
+              <p class="text-xs text-slate-400">انقر لنسخ العناوين وإضافتها في إعدادات الراوتر أو البلايستيشن / الكمبيوتر</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-bold">مجاني</span>
+          </div>
+          <div id="dns-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+      </div>
+
+      <!-- NAT & MTU Guide -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <h3 class="text-base font-bold text-white flex items-center gap-2"><span>🎮</span> خطوات فتح الـ NAT للألعاب (Open / Type 2)</h3>
+          <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
+            <li><strong class="text-sky-400">1.</strong> فعّل خيار <strong class="text-white">UPnP</strong> من إعدادات الشبكة المتقدمة داخل المودم.</li>
+            <li><strong class="text-sky-400">2.</strong> ثبّت عنوان IP داخلي لجهاز الألعاب ثم أضفه في خانة <strong class="text-amber-300">DMZ</strong>.</li>
+            <li><strong class="text-sky-400">3.</strong> في اشتراكات 5G، غيّر نوع IP في الـ APN إلى <strong class="text-emerald-300">IPv4 فقط</strong> عند مواجهة NAT Type 3.</li>
+            <li><strong class="text-sky-400">4.</strong> استخدم كيبل <strong class="text-white">Cat6</strong> مباشر من المودم لجهاز الألعاب.</li>
+          </ul>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <h3 class="text-base font-bold text-white flex items-center gap-2"><span>📐</span> حاسبة قيمة MTU السريعة</h3>
+          <select id="mtu-calc-select" onchange="updateMtuCalc()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white">
+            <option value="fiber_pppoe">ألياف بصرية (STC / موبايلي / سلام — PPPoE)</option>
+            <option value="5g_sa">شبكات 5G / 4G (شرائح البيانات والراوترات اللاسلكية)</option>
+            <option value="direct">اتصال مباشر بدون PPPoE (DHCP / Ethernet)</option>
+            <option value="vpn">استخدام اتصال مع VPN</option>
+          </select>
+          <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[11px] text-slate-400 block">القيمة الموصى بها:</span>
+              <span id="mtu-calc-result" class="text-lg font-mono font-extrabold text-emerald-400" dir="ltr">1492</span>
+            </div>
+            <span id="mtu-calc-note" class="text-xs text-slate-300 max-w-[230px]"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: BUILDING COVERAGE PLANNER ==================== -->
+    <section id="panel-building" class="tab-panel hidden space-y-6 relative">
+      <div id="gate-building-overlay" class="hidden rounded-2xl border border-amber-500/40 bg-slate-900/95 p-8 text-center space-y-4 shadow-2xl">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-3xl">🏗️</div>
+        <h3 class="text-xl font-extrabold text-white">خدمة تخطيط تغطية البناء الذكي (PRO)</h3>
+        <p class="text-sm text-slate-300 max-w-lg mx-auto">متاحة بالكامل خلال التجربة المجانية 14 يوم أو لمشتركي الباقة الفضية والذهبية.</p>
+        <button onclick="openGateAction()" class="gate-cta-btn px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-sm font-extrabold transition shadow-lg">🎁 تفعيل التجربة المجانية 14 يوم</button>
+      </div>
+
+      <div id="gate-building-content" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4">
+          <h2 class="text-lg font-bold text-white">بيانات المبنى / المنزل</h2>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1.5">مساحة الدور الواحد (م²): <span id="b-area-val" class="text-sky-400 font-bold">250 م²</span></label>
+            <input type="range" id="b-area" min="60" max="800" step="10" value="250" oninput="calcBuildingPlan()" class="w-full accent-sky-500">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1.5">عدد الأدوار</label>
+            <select id="b-floors" onchange="calcBuildingPlan()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
+              <option value="1">دور واحد</option>
+              <option value="2" selected>دورين (فيلا / دوبلكس)</option>
+              <option value="3">3 أدوار</option>
+              <option value="4">4 أدوار فأكثر</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1.5">نوع الجدران والعوازل</label>
+            <select id="b-walls" onchange="calcBuildingPlan()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
+              <option value="light">جدران خفيفة</option>
+              <option value="medium" selected>بلوك أسمنتي قياسي</option>
+              <option value="heavy">خرسانة مسلحة سميكة + عازل</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1.5">تأسيس كيابل شبكة (Cat6)؟</label>
+            <select id="b-cables" onchange="calcBuildingPlan()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
+              <option value="yes" selected>نعم، يوجد تأسيس كيابل شبكة</option>
+              <option value="no">لا، التوصيل لاسلكي بالكامل</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col justify-between space-y-5">
+          <div class="space-y-4">
+            <h2 class="text-lg font-extrabold text-white border-b border-slate-800 pb-3">المخطط الهندسي الموصى به للتغطية</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <span class="text-xs text-slate-400">عدد نقاط التوزيع المطلوبة</span>
+                <p id="res-nodes" class="text-2xl font-extrabold text-sky-400"></p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <span class="text-xs text-slate-400">أفضل تقنية للربط</span>
+                <p id="res-topology" class="text-sm font-extrabold text-emerald-400"></p>
+              </div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+              <h4 class="text-xs font-bold text-white">توصيات التوزيع داخل البناء:</h4>
+              <ul id="res-tips" class="space-y-1.5 text-xs text-slate-300 list-disc list-inside"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: QoS BANDWIDTH & WIFI SECURITY ==================== -->
+    <section id="panel-qos" class="tab-panel hidden space-y-6 relative">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="relative rounded-2xl overflow-hidden">
+          <div id="gate-qos-content" class="glass-card rounded-2xl p-5 space-y-5 h-full">
+            <h2 class="text-lg font-bold text-white">حاسبة توزيع السرعة والأولويات (QoS)</h2>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1.5">سرعة التحميل (Mbps)</label>
+                <input type="number" id="qos-down" value="300" min="10" max="10000" oninput="calcQoS()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1.5">سرعة الرفع (Mbps)</label>
+                <input type="number" id="qos-up" value="80" min="2" max="5000" oninput="calcQoS()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono">
+              </div>
+            </div>
+            <select id="qos-mode" onchange="calcQoS()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
+              <option value="gaming">أولوية قصوى للألعاب (Gaming)</option>
+              <option value="balanced" selected>توزيع متوازن للعائلة</option>
+              <option value="work">أولوية للاجتماعات والعمل</option>
+            </select>
+            <div id="qos-results" class="space-y-3 pt-2"></div>
+          </div>
+          <div id="gate-qos-overlay" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6 text-center space-y-3">
+            <span class="text-3xl">📊</span>
+            <h3 class="text-base font-extrabold text-white">موزع السرعة الذكي (QoS)</h3>
+            <button onclick="openGateAction()" class="gate-cta-btn px-5 py-2.5 rounded-xl bg-sky-500 text-slate-950 text-xs font-extrabold">🎁 تفعيل التجربة المجانية 14 يوم</button>
+          </div>
+        </div>
+
+        <div class="relative rounded-2xl overflow-hidden">
+          <div id="gate-sec-content" class="glass-card rounded-2xl p-5 flex flex-col justify-between space-y-5 h-full">
+            <div class="space-y-4">
+              <h2 class="text-lg font-bold text-white">ضبط أمان الواي فاي وتوليد كلمة مرور قوية</h2>
+              <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs text-slate-400">كلمة المرور المقترحة (WPA2/WPA3):</span>
+                  <button onclick="generateWifiPassword()" class="text-xs text-sky-400 hover:text-sky-300 font-bold">🔄 توليد جديدة</button>
+                </div>
+                <div class="flex items-center justify-between gap-2 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                  <code id="wifi-pass-output" class="text-base font-mono font-bold text-emerald-400 tracking-wider" dir="ltr">NetPro#2026!Ksa</code>
+                  <button onclick="copyText(document.getElementById('wifi-pass-output').innerText, 'تم نسخ كلمة المرور!')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-sky-600 text-xs text-white font-semibold">نسخ</button>
+                </div>
+              </div>
+              <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
+                <li>✓ تعطيل ميزة <strong class="text-white">WPS</strong> نهائياً من إعدادات المودم.</li>
+                <li>✓ استخدام تشفير <strong class="text-sky-300">WPA2-PSK (AES)</strong> أو <strong class="text-sky-300">WPA3</strong>.</li>
+                <li>✓ إنشاء شبكة ضيوف معزولة (<strong class="text-white">Guest Network</strong>).</li>
+              </ul>
+            </div>
+          </div>
+          <div id="gate-sec-overlay" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6 text-center space-y-3">
+            <span class="text-3xl">🛡️</span>
+            <h3 class="text-base font-extrabold text-white">فاحص أمان الواي فاي ومولد كلمات المرور</h3>
+            <button onclick="openGateAction()" class="gate-cta-btn px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">🎁 تفعيل التجربة المجانية 14 يوم</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: AUTO SCRIPT GENERATOR & VIP TOOLS ==================== -->
+    <section id="panel-script" class="tab-panel hidden space-y-6 relative">
+      <div id="gate-script-overlay" class="hidden rounded-2xl border border-amber-500/40 bg-slate-900/95 p-8 text-center space-y-4 shadow-2xl">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-3xl">🛠️</div>
+        <h3 class="text-xl font-extrabold text-white">أداة الضبط التلقائي (Windows & Router Scripts)</h3>
+        <button onclick="openGateAction()" class="gate-cta-btn px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-sm font-extrabold">🎁 تفعيل التجربة المجانية 14 يوم</button>
+      </div>
+
+      <div id="gate-script-content" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="glass-card rounded-2xl p-5 space-y-4">
+          <h2 class="text-lg font-bold text-white">تخصيص ملف الضبط (Windows)</h2>
+          <select id="script-dns" onchange="generateScript(); generateMikrotikScript();" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="1.1.1.1,1.0.0.1">Cloudflare (1.1.1.1) — الأسرع للألعاب</option>
+            <option value="8.8.8.8,8.8.4.4">Google DNS (8.8.8.8)</option>
+            <option value="1.1.1.3,1.0.0.3">Cloudflare Family — حماية العائلة</option>
+            <option value="94.140.14.15,94.140.15.16">AdGuard Family — حماية وحجب إعلانات</option>
+          </select>
+          <div class="space-y-2 text-xs text-slate-200">
+            <label class="flex items-center gap-2"><input type="checkbox" id="opt-flush" checked onchange="generateScript()" class="accent-sky-500"><span>تنظيف كاش DNS و Winsock</span></label>
+            <label class="flex items-center gap-2"><input type="checkbox" id="opt-tcp" checked onchange="generateScript()" class="accent-sky-500"><span>تحسين TCP/IP لتقليل البنق</span></label>
+            <label class="flex items-center gap-2"><input type="checkbox" id="opt-power" checked onchange="generateScript()" class="accent-sky-500"><span>أداء عالي لكرت الشبكة</span></label>
+          </div>
+          <button onclick="downloadBatScript()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-extrabold shadow-lg">⬇️ تحميل ملف NetPro_Optimizer.bat</button>
+        </div>
+
+        <div class="lg:col-span-2 glass-card rounded-2xl p-5">
+          <pre id="script-preview" dir="ltr" class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed max-h-[260px]"></pre>
+        </div>
+      </div>
+
+      <div class="relative rounded-2xl overflow-hidden">
+        <div id="gate-vip-content" class="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/25 pb-3">
+            <h3 class="text-lg font-extrabold text-amber-300">👑 أدوات المحترفين الحصرية (الباقة الذهبية VIP)</h3>
+            <button onclick="downloadFullReport()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs font-extrabold shadow-lg">📄 تصدير التقرير الهندسي الشامل (.txt)</button>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            <div class="space-y-3">
+              <input type="text" id="mt-wan" value="ether1" oninput="generateMikrotikScript()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+              <input type="text" id="mt-lan" value="192.168.88.0/24" oninput="generateMikrotikScript()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+              <button onclick="copyText(document.getElementById('mt-script-preview').innerText, 'تم نسخ أوامر MikroTik!')" class="w-full py-2.5 rounded-xl bg-slate-800 text-amber-300 border border-amber-500/30 text-xs font-bold">📋 نسخ أوامر MikroTik</button>
+            </div>
+            <div class="lg:col-span-2">
+              <pre id="mt-script-preview" dir="ltr" class="bg-slate-950 border border-amber-500/25 rounded-xl p-4 text-[11px] font-mono text-amber-200 overflow-x-auto leading-relaxed max-h-[220px]"></pre>
+            </div>
+          </div>
+        </div>
+        <div id="gate-vip-overlay" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6 text-center space-y-3">
+          <span class="text-3xl">👑</span>
+          <h3 class="text-base font-extrabold text-amber-300">أدوات المحترفين الحصرية (MikroTik + التقرير الهندسي)</h3>
+          <button onclick="openGateAction()" class="gate-cta-btn px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs font-extrabold">👑 الترقية للباقة الذهبية أو تجربة 14 يوم</button>
+        </div>
+      </div>
+    </section>
+</main>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Modal 1: Registration -->
+  <div id="modal-register" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl p-6 space-y-5 border-sky-500/30 shadow-2xl relative">
+      <button onclick="closeModal('modal-register')" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center text-sm">✕</button>
+      <div class="text-center space-y-1">
+        <h3 class="text-xl font-extrabold text-white">🎁 تسجيل التجربة المجانية (14 يوم)</h3>
+        <p class="text-xs text-slate-400">معاينة محلية فقط الآن؛ التسجيل الحقيقي سيُربط لاحقًا بقاعدة بيانات معزولة</p>
+      </div>
+      <form onsubmit="submitRegistration(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">الاسم الكامل <span class="text-rose-400">*</span></label>
+          <input type="text" id="reg-name" required placeholder="مثال: عبدالله محمد" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">رقم الجوال <span class="text-rose-400">*</span></label>
+          <input type="tel" id="reg-phone" required inputmode="numeric" maxlength="14" dir="ltr" placeholder="05xxxxxxxx" oninput="clearPhoneError()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono text-left">
+          <p id="reg-phone-error" class="hidden text-[11px] text-rose-400 mt-1">يرجى إدخال رقم جوال صحيح يبدأ بـ 05 ومكون من 10 أرقام</p>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">البريد الإلكتروني (اختياري)</label>
+          <input type="email" id="reg-email" dir="ltr" placeholder="name@example.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white text-left">
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-sm font-extrabold shadow-lg">التسجيل الحقيقي غير مربوط بعد</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Upgrade -->
+  <div id="modal-upgrade" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="glass-card w-full max-w-3xl rounded-3xl p-6 space-y-5 border-amber-500/35 shadow-2xl relative my-auto">
+      <button onclick="closeModal('modal-upgrade')" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
+      <div class="text-center space-y-1">
+        <span id="upgrade-modal-badge" class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">👑 ترقية الاشتراك</span>
+        <h3 id="upgrade-modal-title" class="text-xl font-extrabold text-white">الباقات المعروضة خطة مقترحة؛ الدفع والتفعيل غير مربوطين بعد</h3>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="p-4 rounded-2xl bg-slate-900/90 border border-slate-700 flex flex-col justify-between space-y-4">
+          <div><h4 class="font-extrabold text-white">الباقة الأساسية</h4><p class="text-2xl font-extrabold text-white">29 <span class="text-xs font-normal text-slate-400">ر.س/شهر</span></p></div>
+          <button onclick="selectPlan('basic')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">اختيار الأساسية</button>
+        </div>
+        <div class="silver-card p-4 rounded-2xl flex flex-col justify-between space-y-4">
+          <div><h4 class="font-extrabold text-white">الباقة الفضية</h4><p class="text-2xl font-extrabold text-sky-400">59 <span class="text-xs font-normal text-slate-300">ر.س/شهر</span></p></div>
+          <button onclick="selectPlan('silver')" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">اختيار الفضية</button>
+        </div>
+        <div class="gold-card p-4 rounded-2xl flex flex-col justify-between space-y-4">
+          <div><h4 class="font-extrabold text-amber-300">الباقة الذهبية VIP</h4><p class="text-2xl font-extrabold text-amber-400">99 <span class="text-xs font-normal text-slate-300">ر.س/شهر</span></p></div>
+          <button onclick="selectPlan('gold')" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs font-extrabold">اختيار الذهبية 👑</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Account -->
+  <div id="modal-account" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl p-6 space-y-5 border-slate-700 shadow-2xl relative">
+      <button onclick="closeModal('modal-account')" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
+      <div class="space-y-1">
+        <h3 class="text-lg font-extrabold text-white">إدارة الحساب والاشتراك</h3>
+        <p id="acc-user-info" class="text-xs text-slate-400"></p>
+      </div>
+      <div class="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2 text-xs">
+        <div class="flex justify-between"><span class="text-slate-400">الباقة الحالية:</span><span id="acc-plan-name" class="font-bold text-sky-400"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">حالة التجربة:</span><span id="acc-trial-status" class="font-bold text-slate-200"></span></div>
+      </div>
+      <div class="space-y-2.5">
+        <button onclick="closeModal('modal-account'); openUpgradeModal();" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">ترقية الباقة 👑</button>
+        <button id="btn-sim-expire" onclick="simulateTrialExpiry()" class="w-full py-2.5 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30 text-xs font-bold">⏱️ محاكاة انتهاء الـ 14 يوم</button>
+        <button onclick="resetAccount()" class="w-full py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">تسجيل الخروج</button>
+      </div>
+    </div>
+  </div>
+  <!-- Modal 4: Safe local plan preview (no accounts) -->
+  <div id="modal-plan-preview" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="glass-card w-full max-w-3xl rounded-3xl p-6 space-y-5 border-purple-500/35 shadow-2xl relative my-auto">
+      <button onclick="closeModal('modal-plan-preview')" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
+      <div class="text-center space-y-1">
+        <h3 class="text-xl font-extrabold text-white">🧪 معاينة محلية للباقات</h3>
+        <p class="text-xs text-slate-400">لاختبار شكل الواجهة وصلاحيات كل باقة على هذا الجهاز فقط. ليست حسابات، ولا اشتراكًا حقيقيًا، ولا تفعيلًا أو دفعًا، وتزول عند إعادة تحميل الصفحة.</p>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+        <button onclick="previewPlan('free')" class="p-4 rounded-2xl bg-slate-900/90 border border-slate-700 text-right"><span class="block text-sm font-extrabold text-white">🎁 زائر</span><span class="text-[11px] text-slate-400">الخدمات المجانية فقط</span></button>
+        <button onclick="previewPlan('trial')" class="p-4 rounded-2xl bg-slate-900/90 border border-emerald-500/35 text-right"><span class="block text-sm font-extrabold text-white">✨ تجربة 14 يوم</span><span class="text-[11px] text-slate-400">معاينة فتح الخدمات</span></button>
+        <button onclick="previewPlan('expired')" class="p-4 rounded-2xl bg-slate-900/90 border border-rose-500/35 text-right"><span class="block text-sm font-extrabold text-white">⏳ تجربة منتهية</span><span class="text-[11px] text-slate-400">معاينة شاشة الترقية</span></button>
+        <button onclick="previewPlan('basic')" class="p-4 rounded-2xl bg-slate-900/90 border border-slate-700 text-right"><span class="block text-sm font-extrabold text-white">🥉 الأساسية</span><span class="text-[11px] text-slate-400">معاينة صلاحيات الأساسية</span></button>
+        <button onclick="previewPlan('silver')" class="p-4 rounded-2xl bg-slate-900/90 border border-sky-500/35 text-right"><span class="block text-sm font-extrabold text-white">🥈 الفضية</span><span class="text-[11px] text-slate-400">معاينة صلاحيات الفضية</span></button>
+        <button onclick="previewPlan('gold')" class="p-4 rounded-2xl bg-slate-900/90 border border-amber-500/40 text-right"><span class="block text-sm font-extrabold text-white">👑 الذهبية VIP</span><span class="text-[11px] text-slate-400">معاينة كامل الواجهة</span></button>
+      </div>
+      <div class="rounded-2xl border border-rose-500/30 bg-rose-950/20 p-4 space-y-3">
+        <h4 class="text-sm font-extrabold text-white">🛡️ لوحة مالك المنصة — قيد الربط</h4>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-center">
+          <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3"><span class="text-[11px] text-slate-400 block">إجمالي الحسابات</span><strong class="text-white">--</strong></div>
+          <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3"><span class="text-[11px] text-slate-400 block">تجربة نشطة</span><strong class="text-white">--</strong></div>
+          <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3"><span class="text-[11px] text-slate-400 block">مشتركون مدفوعون</span><strong class="text-white">--</strong></div>
+          <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3"><span class="text-[11px] text-slate-400 block">الإيراد الشهري</span><strong class="text-white">--</strong></div>
+        </div>
+        <p class="text-[11px] leading-relaxed text-slate-400">لا توجد حسابات أو إيرادات حقيقية بعد. ستظهر هنا فقط بعد ربط قاعدة بيانات معزولة ودخول مالك المنصة الحقيقي واعتماد الاشتراكات؛ لا صلاحية أدمن محلية في الواجهة.</p>
+      </div>
+      <button onclick="previewPlan('free')" class="w-full py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-extrabold">إنهاء المعاينة والعودة لزائر</button>
+    </div>
+  </div>
+
+<!-- Modal 5: Device speed / QoS (no device blocking) -->
+  <div id="modal-device-speed" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="glass-card w-full max-w-lg rounded-3xl p-6 space-y-5 border-sky-500/35 shadow-2xl relative my-auto">
+      <button onclick="closeModal('modal-device-speed')" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
+      <div class="space-y-1">
+        <h3 id="speed-title" class="text-lg font-extrabold text-white">سرعة الجهاز / المجموعة</h3>
+        <p id="speed-sub" class="text-xs text-slate-400 font-mono" dir="ltr"></p>
+        <p class="text-[11px] leading-relaxed text-slate-400">زيادة وتقليل السرعة دون حظر الجهاز. لا يُنفذ حد فعلي إلا عند دعم المودم وإثباته حيًا؛ إن لم يدعم الطراز سيصرّح النظام ويعرض بدائل مثل أولوية الشبكة أو جدول Wi-Fi دون وعد وهمي.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-center">
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-3"><span class="text-[11px] text-slate-400 block">الحد الحالي</span><strong id="speed-current" class="text-white">--</strong></div>
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-3"><span class="text-[11px] text-slate-400 block">السرعة الفعلية</span><strong id="speed-actual" class="text-white">--</strong></div>
+      </div>
+      <form onsubmit="submitDeviceSpeed(event)" class="space-y-4">
+        <input type="hidden" id="speed-device-id">
+        <div><label class="block text-xs text-slate-300 mb-1">النطاق</label><select id="speed-scope" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white"><option value="device">هذا الجهاز فقط</option><option value="group">مجموعة أجهزة الشبكة نفسها</option><option value="ssid">كل أجهزة SSID</option></select></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs text-slate-300 mb-1">حد التنزيل Mbps</label><input id="speed-download" type="number" min="1" max="10000" placeholder="مثال: 50" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+          <div><label class="block text-xs text-slate-300 mb-1">حد الرفع Mbps</label><input id="speed-upload" type="number" min="1" max="10000" placeholder="مثال: 10" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+        </div>
+        <div><label class="block text-xs text-slate-300 mb-1">أولوية QoS</label><select id="speed-priority" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white"><option value="normal">عادية</option><option value="high">عالية</option><option value="gaming">ألعاب / اجتماعات</option><option value="low">منخفضة</option></select></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs text-slate-300 mb-1">جدول السرعة: من</label><input id="speed-from" type="time" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+          <div><label class="block text-xs text-slate-300 mb-1">إلى</label><input id="speed-to" type="time" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"></div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
+          <button type="button" onclick="copyCurrentDeviceMac()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-sky-300 text-xs font-bold">📋 نسخ MAC</button>
+          <button type="button" onclick="cancelDeviceSpeedLimit()" class="px-3.5 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold">إلغاء الحد وعودة للسرعة الكاملة</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold">حفظ السرعة بعد التأكيد</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 6: Add Modem -->
+  <div id="modal-add-modem" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl p-6 space-y-5 border-sky-500/30 shadow-2xl relative">
+      <button onclick="closeModal('modal-add-modem')" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
+      <h3 class="text-lg font-extrabold text-white">إضافة مودم أو مقوي جديد</h3>
+      <form onsubmit="submitAddModem(event)" class="space-y-3.5">
+        <input type="text" id="am-name" required placeholder="اسم الجهاز ومكانه" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+        <div class="grid grid-cols-2 gap-3">
+          <input type="text" id="am-model" required placeholder="الموديل" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+          <input type="text" id="am-ip" required dir="ltr" placeholder="192.168.1.3" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+        </div>
+        <input type="text" id="am-ssid" required dir="ltr" placeholder="Home_Fiber_5G" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 text-white text-xs font-extrabold">إضافة للشبكة ✓</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 7: Local Python Agent -->
+  <div id="modal-agent" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="glass-card w-full max-w-xl rounded-3xl p-6 space-y-5 border-emerald-500/35 shadow-2xl relative my-auto">
+      <button onclick="closeModal('modal-agent')" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center text-sm">✕</button>
+      <div class="space-y-1">
+        <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">🔌 التحكم والتشخيص الحي</span>
+        <h3 class="text-xl font-extrabold text-white">ربط الوسيط المحلي (NetPro Python Agent)</h3>
+      </div>
+      <form onsubmit="connectLocalAgent(event)" class="space-y-3.5">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs text-slate-300 mb-1">عنوان الوسيط المحلي</label><input type="text" id="ag-url" value="" dir="ltr" required readonly aria-readonly="true" title="يأخذ النظام منفذ الوسيط تلقائيًا من عنوان الصفحة" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-sky-400 font-mono"><p id="ag-url-note" class="mt-1 text-[11px] leading-relaxed text-slate-400">سيظهر هنا عنوان الوسيط الصحيح تلقائيًا؛ لا تغيّر المنفذ يدويًا.</p></div>
+          <div><label class="block text-xs text-slate-300 mb-1">عنوان المودم</label><input type="text" id="ag-modem-ip" value="192.168.1.1" dir="ltr" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs text-slate-300 mb-1">اسم المستخدم</label><input type="text" id="ag-user" value="user" dir="ltr" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"></div>
+          <div><label class="block text-xs text-slate-300 mb-1">كلمة مرور المودم</label><input type="password" id="ag-pass" placeholder="••••••••" dir="ltr" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"></div>
+        </div>
+        <div><label class="block text-xs text-slate-300 mb-1">رمز الاقتران لمرة واحدة</label><input type="text" id="ag-pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="الرمز الظاهر في نافذة الوسيط" dir="ltr" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"></div>
+        <p class="text-[11px] leading-relaxed text-slate-400">من GitHub Pages: نزّل الوسيط المحلي وشغّل <span dir="ltr">start_netpro.bat</span> ثم أدخل رمز الاقتران. <a class="text-sky-400 underline" href="https://github.com/halshuhib/netpro/archive/refs/heads/main.zip">تنزيل حزمة الوسيط من GitHub</a>. شغّل الوسيط أولًا ثم أدخل رمزه لمرة واحدة. كلمة مرور المودم تُرسل للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا؛ لا تُحفظ في المتصفح أو السحابة، وزر الفصل يمسحها.</p>
+        <div id="ag-feedback" class="hidden p-3 rounded-xl text-xs font-bold"></div>
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+          <div class="flex flex-wrap gap-2"><button type="button" onclick="disconnectLocalAgent()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">فصل جلسة المودم ومسح كلمة المرور</button><button type="button" onclick="stopLocalAgent()" class="px-3.5 py-2 rounded-xl bg-rose-600/20 text-rose-300 border border-rose-500/40 text-xs font-bold">إيقاف الوسيط</button></div>
+          <button type="submit" id="btn-ag-connect" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-extrabold shadow-lg">⚡ اتصال وجلب البيانات الحقيقية</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast-box" class="fixed bottom-5 left-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900 border border-sky-500/40 text-white text-xs sm:text-sm font-bold shadow-2xl">
+    <span class="text-sky-400">✓</span><span id="toast-msg">تمت العملية بنجاح</span>
+  </div>
+
+  <footer class="border-t border-slate-800/80 bg-slate-950/70 py-5 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <span>© 2026 نت برو (NetPro) — نظام ضبط شبكات الإنترنت المنزلية والمباني</span>
+      <span>التحكم الفعلي يختلف حسب طراز المودم وبرنامجه ويثبت بالاختبار الحي</span>
+    </div>
+  </footer>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    const ISP_DATA = {
+      stc: { name: 'STC (إس تي سي)', badge: 'الأوسع تغطية', '5g': { apn: 'jawalnet.com.sa', mtu: '1420 - 1450', bands: '5G: n78 | 4G: B1 + B3 + B40', ip: 'IPv4 & IPv6', tip: 'ثبّت تردد n78 مع دمج B3+B1، واستخدم IPv4 فقط عند مشاكل NAT.' }, fiber: { apn: 'PPPoE (@stc.net.sa)', mtu: '1492', bands: 'VLAN ID: 10', ip: 'IPv4 & IPv6', tip: 'استخدم منفذ LAN1 المباشر عند ربط نظام Mesh خارجي.' } },
+      zain: { name: 'زين (Zain)', badge: '5G سريع', '5g': { apn: 'zain', mtu: '1420', bands: '5G: n78 / n41 | 4G: B3 + B1', ip: 'IPv4 Only للألعاب', tip: 'أنشئ APN باسم zain واجعل البروتوكول IPv4 فقط لفتح الـ NAT.' }, fiber: { apn: 'PPPoE / DHCP', mtu: '1492', bands: 'VLAN ID: 10 أو 881', ip: 'IPv4 & IPv6', tip: 'مع مودم LG8245X6-10 استخدم DNS 1.1.1.1 أو 1.1.1.3 لحماية العائلة.' } },
+      mobily: { name: 'موبايلي (Mobily)', badge: 'ألياف و 5G', '5g': { apn: 'web2 / web1', mtu: '1440', bands: '5G: n78 / n41 | 4G: B3 + B1', ip: 'IPv4 & IPv6', tip: 'استخدم web2 للشرائح المفوترة للحصول على أقل بنق.' }, fiber: { apn: 'PPPoE (@mobily.com.sa)', mtu: '1492', bands: 'VLAN ID: 10 / 300', ip: 'IPv4 & IPv6', tip: 'بنق ممتاز للسيرفرات الأوروبية والخليجية.' } },
+      salam: { name: 'سلام (Salam)', badge: 'بنق منخفض', '5g': { apn: 'salam', mtu: '1420', bands: '5G: n78', ip: 'IPv4 & IPv6', tip: 'فعّل وضع NSA+SA في المودم.' }, fiber: { apn: 'DHCP / PPPoE', mtu: '1492 - 1500', bands: 'VLAN ID: 10', ip: 'IPv4 & IPv6', tip: 'استقرار عالي جداً للألعاب.' } },
+      go: { name: 'جو / جود (GO)', badge: 'باقات منزلية', '5g': { apn: 'go.com.sa', mtu: '1420', bands: '5G: n78 | 4G: B3 + B1', ip: 'IPv4 & IPv6', tip: 'وجّه المودم نحو أقرب برج.' }, fiber: { apn: 'PPPoE / DHCP', mtu: '1492', bands: 'VLAN ID: 10', ip: 'IPv4 & IPv6', tip: 'استخدم كيبل Cat6 لأجهزة الألعاب.' } },
+      other: { name: 'مشغل آخر', badge: 'إعدادات عامة', '5g': { apn: 'internet', mtu: '1420', bands: 'Auto 5G/4G', ip: 'IPv4 & IPv6', tip: 'إعدادات قياسية لأي مشغل آخر.' }, fiber: { apn: 'PPPoE / DHCP', mtu: '1492', bands: 'Auto', ip: 'IPv4 & IPv6', tip: 'فعّل UPnP و QoS داخل الراوتر.' } }
+    };
+
+    const MODEM_DETAILS = {
+      huawei_lg8245x6: { ip: 'http://192.168.1.1', specs: 'Wi-Fi 6 (AX3000) • 4GE LAN + 1GE WAN + USB 3.0', tip: 'مودم ألياف هواوي LG8245X6-10 (زين/الألياف) يعمل غالباً على 192.168.1.1، واسم المستخدم الافتراضي user وكلمة المرور أسفل الجهاز.' },
+      huawei_5g: { ip: 'http://192.168.8.1', specs: '5G NSA/SA • Wi-Fi 6', tip: 'ثبّت تردد n78 وضع المودم قرب نافذة مواجهة للبرج.' },
+      zte: { ip: 'http://192.168.0.1', specs: '5G / Fiber • Wi-Fi 6', tip: 'فعّل UPnP من إعدادات الأمان لفتح الـ NAT.' },
+      nokia: { ip: 'http://192.168.1.1', specs: 'Fiber ONT / FastMile 5G', tip: 'افصل شبكة 5GHz عن 2.4GHz لأفضل ثبات.' },
+      tplink: { ip: 'http://192.168.0.1', specs: 'Mesh / Wi-Fi 6/6E', tip: 'فعّل QoS للألعاب مباشرة من تطبيق Deco أو Tether.' },
+      asus: { ip: 'http://192.168.50.1', specs: 'Gaming Router • Adaptive QoS', tip: 'استخدم AP Mode عند ربطه خلف مودم الألياف.' },
+      mikrotik: { ip: 'http://192.168.88.1', specs: 'RouterOS • Advanced QoS', tip: 'استخدم تبويب الضبط لتوليد أوامر FastTrack وحظر المواقع.' }
+    };
+
+    const DNS_SERVERS = [
+      { name: 'Cloudflare (الأسرع للألعاب)', primary: '1.1.1.1', secondary: '1.0.0.1', tag: 'ألعاب ⚡' },
+      { name: 'Google Public DNS', primary: '8.8.8.8', secondary: '8.8.4.4', tag: 'ثبات عالي' },
+      { name: 'Cloudflare Family (حماية العائلة)', primary: '1.1.1.3', secondary: '1.0.0.3', tag: 'حظر إباحية 🛡️' },
+      { name: 'AdGuard Family (عائلة + إعلانات)', primary: '94.140.14.15', secondary: '94.140.15.16', tag: 'عائلي + نظيف' },
+      { name: 'OpenDNS FamilyShield', primary: '208.67.222.123', secondary: '208.67.220.123', tag: 'حماية أطفال' },
+      { name: 'Quad9 Security', primary: '9.9.9.9', secondary: '149.112.112.112', tag: 'ضد الفيروسات' }
+    ];
+
+    // App & Website Blocking Catalog
+    const APP_BLOCK_CATALOG = [
+      { id: 'tiktok', name: 'تيك توك (TikTok)', icon: '🎵', checked: true, domains: ['tiktok.com', 'www.tiktok.com', 'tiktokv.com', 'tiktokcdn.com', 'musical.ly', 'byteoversea.com'] },
+      { id: 'roblox', name: 'روبلوكس (Roblox)', icon: '🧱', checked: true, domains: ['roblox.com', 'www.roblox.com', 'rbxcdn.com', 'roblox.qq.com', 'setup.rbxcdn.com'] },
+      { id: 'youtube', name: 'يوتيوب (YouTube)', icon: '▶️', checked: false, domains: ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'googlevideo.com'] },
+      { id: 'snapchat', name: 'سناب شات (Snapchat)', icon: '👻', checked: false, domains: ['snapchat.com', 'www.snapchat.com', 'sc-cdn.net', 'snap-dev.net', 'snapads.com'] },
+      { id: 'instagram', name: 'إنستغرام (Instagram)', icon: '📸', checked: false, domains: ['instagram.com', 'www.instagram.com', 'cdninstagram.com', 'i.instagram.com'] },
+      { id: 'pubg', name: 'ببجي (PUBG Mobile)', icon: '🎯', checked: false, domains: ['pubgmobile.com', 'igamecj.com', 'gcloudsdk.com', 'proximabeta.com'] },
+      { id: 'fortnite', name: 'فورتنايت (Fortnite)', icon: '🎮', checked: false, domains: ['epicgames.com', 'fortnite.com', 'ol.epicgames.com', 'epicgames.dev'] },
+      { id: 'netflix', name: 'نتفلكس (Netflix)', icon: '🎬', checked: false, domains: ['netflix.com', 'www.netflix.com', 'nflxvideo.net', 'nflximg.net'] },
+      { id: 'ads', name: 'إعلانات وتجسس (Ads)', icon: '🚫', checked: true, domains: ['doubleclick.net', 'googlesyndication.com', 'googleadservices.com', 'ads.tiktok.com', 'analytics.google.com'] }
+    ];
+
+    let selectedIspId = 'stc';
+    let selectedConnType = '5g';
+
+    // ==================== SUBSCRIPTION STATE ====================
+    const STORAGE_KEY = 'netpro_user_state_v2';
+    let userState = { registered: false, name: '', phone: '', contact: '', plan: 'free', trialStart: null, preview: false };
+    const PLAN_LABELS = {
+      free: { name: 'زائر (خدمات مجانية)', icon: '🎁', btnText: 'تجربة مجانية 14 يوم' },
+      trial: { name: 'التجربة المجانية (14 يوم)', icon: '✨', btnText: 'تجربة مجانية' },
+      expired: { name: 'انتهت التجربة - ترقية', icon: '⏳', btnText: 'انتهت التجربة (ترقية)' },
+      basic: { name: 'الباقة الأساسية (Basic)', icon: '🥉', btnText: 'الباقة الأساسية' },
+      silver: { name: 'الباقة الفضية (Silver)', icon: '🥈', btnText: 'الباقة الفضية' },
+      gold: { name: 'الباقة الذهبية (Gold VIP)', icon: '👑', btnText: 'الباقة الذهبية 👑' },
+    };
+
+    function loadUserState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) { const parsed = JSON.parse(saved); if (parsed && !parsed.preview && ['free','trial','expired','basic','silver','gold'].includes(parsed.plan)) userState = { ...parsed, preview: false }; }
+      } catch (e) {}
+    }
+    function saveUserState() { try { if (!userState.preview) localStorage.setItem(STORAGE_KEY, JSON.stringify(userState)); } catch (e) {} }
+    function getTrialDaysLeft() {
+      if (userState.plan !== 'trial' || !userState.trialStart) return 0;
+      return Math.max(0, 14 - Math.floor((Date.now() - userState.trialStart) / 86400000));
+    }
+    function hasAccess(level) {
+      const p = userState.plan;
+      if (p === 'trial' || p === 'gold') return true;
+      if (p === 'silver' && (level === 'basic' || level === 'silver')) return true;
+      if (p === 'basic' && level === 'basic') return true;
+      return false;
+    }
+    function applyGate(contentId, overlayId, unlocked, blurMode) {
+      const c = document.getElementById(contentId), o = document.getElementById(overlayId);
+      if (!c || !o) return;
+      if (unlocked) { o.classList.add('hidden'); c.classList.remove('hidden', 'pro-locked-blur'); }
+      else { o.classList.remove('hidden'); if (blurMode) { c.classList.remove('hidden'); c.classList.add('pro-locked-blur'); } else { c.classList.add('hidden'); } }
+    }
+    function updateSubscriptionUI() {
+      const p = userState.plan, daysLeft = getTrialDaysLeft();
+      document.getElementById('header-plan-icon').innerText = PLAN_LABELS[p].icon;
+      document.getElementById('header-plan-text').innerText = userState.preview ? `معاينة محلية: ${PLAN_LABELS[p].btnText}` : (p === 'trial' ? `تجربة مجانية (${daysLeft} يوم)` : PLAN_LABELS[p].btnText);
+      document.getElementById('expired-banner').classList.toggle('hidden', p !== 'expired');
+
+
+      document.getElementById('hero-cta-guest').classList.toggle('hidden', p !== 'free');
+      document.getElementById('hero-cta-guest').classList.toggle('flex', p === 'free');
+      const isAct = ['trial', 'basic', 'silver', 'gold'].includes(p);
+      document.getElementById('hero-cta-active').classList.toggle('hidden', !isAct);
+      document.getElementById('hero-cta-active').classList.toggle('flex', isAct);
+      if (isAct) document.getElementById('hero-active-status').innerText = userState.preview ? `معاينة محلية فقط: ${PLAN_LABELS[p].name} — ليست حسابًا أو اشتراكًا حقيقيًا` : (p === 'trial' ? `أهلاً ${userState.name} — متبقي ${daysLeft} يوم` : `حالة محلية سابقة: ${PLAN_LABELS[p].name} — ليست اشتراكًا موثقًا بعد`);
+      document.getElementById('hero-cta-expired').classList.toggle('hidden', p !== 'expired');
+      document.getElementById('hero-cta-expired').classList.toggle('flex', p === 'expired');
+
+      document.getElementById('home-status-pill').innerText = userState.preview ? `معاينة: ${PLAN_LABELS[p].name}` : PLAN_LABELS[p].name;
+      const setChk = (id, ok, lbl) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerText = ok ? '✓ مفتوح ومفعل' : `🔒 ${lbl} / 14 يوم`;
+        el.className = ok ? 'text-emerald-400 font-bold shrink-0' : 'text-amber-400 font-bold shrink-0';
+      };
+      setChk('chk-script', hasAccess('basic'), 'الأساسية');
+      setChk('chk-building', hasAccess('silver'), 'الفضية');
+      setChk('chk-vip', hasAccess('gold'), 'الذهبية VIP');
+
+      applyGate('gate-signal-content', 'gate-signal-overlay', hasAccess('basic'), true);
+      applyGate('gate-sec-content', 'gate-sec-overlay', hasAccess('basic'), true);
+      applyGate('gate-script-content', 'gate-script-overlay', hasAccess('basic'), false);
+      applyGate('gate-building-content', 'gate-building-overlay', hasAccess('silver'), false);
+      applyGate('gate-qos-content', 'gate-qos-overlay', hasAccess('silver'), true);
+      applyGate('gate-vip-content', 'gate-vip-overlay', hasAccess('gold'), true);
+    }
+
+    // ==================== MODALS & NAVIGATION ====================
+    function openModal(id) { const m = document.getElementById(id); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } }
+    function closeModal(id) { const m = document.getElementById(id); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } }
+    function openRegisterModal() { openModal('modal-register'); }
+    function openUpgradeModal() { openModal('modal-upgrade'); }
+    function openAccountModal() {
+      document.getElementById('acc-user-info').innerText = userState.preview ? 'معاينة محلية للواجهة فقط؛ لا حساب ولا اشتراك حقيقي' : (userState.registered ? `${userState.name} (${userState.phone || userState.contact})` : 'أنت تتصفح كزائر حالياً');
+      document.getElementById('acc-plan-name').innerText = userState.preview ? `معاينة: ${PLAN_LABELS[userState.plan].name}` : PLAN_LABELS[userState.plan].name;
+      document.getElementById('acc-trial-status').innerText = userState.plan === 'trial' ? `متبقي ${getTrialDaysLeft()} يوم` : PLAN_LABELS[userState.plan].name;
+      openModal('modal-account');
+    }
+    function openPlanPreviewModal() { openModal('modal-plan-preview'); }
+    function previewPlan(plan) {
+      if (!['free','trial','expired','basic','silver','gold'].includes(plan)) return;
+      userState = { registered: false, name: '', phone: '', contact: '', plan, trialStart: plan === 'trial' ? Date.now() : null, preview: plan !== 'free' };
+      closeModal('modal-plan-preview'); updateSubscriptionUI();
+      showToast(plan === 'free' ? 'انتهت المعاينة المحلية وعدت زائرًا.' : `معاينة محلية فقط: ${PLAN_LABELS[plan].name} — ليست حسابًا أو اشتراكًا حقيقيًا.`);
+      if (plan === 'expired') openUpgradeModal();
+    }
+    function clearPhoneError() { document.getElementById('reg-phone-error')?.classList.add('hidden'); }
+    function normalizeSaudiMobile(value) {
+      let phone = String(value || '').replace(/[\s\-()]/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+      if (phone.startsWith('+966')) phone = '0' + phone.slice(4);
+      else if (phone.startsWith('00966')) phone = '0' + phone.slice(5);
+      else if (phone.startsWith('966')) phone = '0' + phone.slice(3);
+      return /^05\d{8}$/.test(phone) ? phone : '';
+    }
+    function submitRegistration(e) {
+      e.preventDefault();
+      const phone = normalizeSaudiMobile(document.getElementById('reg-phone').value);
+      if (!phone) { document.getElementById('reg-phone-error').classList.remove('hidden'); document.getElementById('reg-phone').focus(); return; }
+      clearPhoneError();
+      e.target.reset();
+      showToast('رقم الجوال صحيح الصيغة، لكن التسجيل والاشتراكات لم تُربط بقاعدة بيانات بعد؛ لم يُحفظ اسمك أو جوالك ولم تُفعّل تجربة وهمية.');
+    }
+    function handleAccountClick() { userState.plan === 'free' ? openRegisterModal() : userState.plan === 'expired' ? openUpgradeModal() : openAccountModal(); }
+    function openGateAction() { userState.plan === 'free' ? openRegisterModal() : openUpgradeModal(); }
+    function selectPlan(k) { showToast('الدفع وتفعيل الباقات لم يُربطا بعد؛ لم يتغير اشتراكك ولم يُطلب منك دفع الآن.'); }
+    function simulateTrialExpiry() { userState.plan = 'expired'; userState.preview = true; closeModal('modal-account'); updateSubscriptionUI(); openUpgradeModal(); }
+    function resetAccount() { userState = { registered: false, name: '', phone: '', contact: '', plan: 'free', trialStart: null, preview: false }; saveUserState(); closeModal('modal-account'); updateSubscriptionUI(); }
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`panel-${tabId}`)?.classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('tab-active'); b.classList.add('text-slate-400'); });
+      const active = document.getElementById(`tab-${tabId}`);
+      if (active) { active.classList.add('tab-active'); active.classList.remove('text-slate-400'); }
+      if (tabId === 'ping') drawPingChart();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ==================== NEW FEATURE 1 & 2: OPTICAL HEALTH & LAN PORTS ====================
+    let currentLanPorts = [];
+
+    function evaluateOpticalHealth() {
+      const rx = parseFloat(document.getElementById('opt-rx-slider').value);
+      document.getElementById('opt-rx-val').innerText = `${rx.toFixed(1)} dBm`;
+      const badge = document.getElementById('opt-rx-badge');
+      const advice = document.getElementById('opt-rx-advice');
+
+      if (rx >= -25.0 && rx <= -8.0) {
+        badge.innerText = 'ممتازة ومستقرة 🟢';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        advice.innerText = 'تقييم للقيمة المعروضة: إشارة الألياف ضمن النطاق الذهبي (-8 إلى -25 dBm). خط الألياف سليم 100% ولا يوجد فقدان ضوئي.';
+      } else if (rx < -25.0 && rx >= -27.5) {
+        badge.innerText = 'ضعيفة نسبياً 🟡';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        advice.innerText = 'توجد خسارة بسيطة في سلك الألياف. تأكد من عدم انثناء السلك الأصفر الواصل للمودم ونظّف رأس التوصيل.';
+      } else if (rx < -27.5) {
+        badge.innerText = 'حرجة / تلف سلك 🔴';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+        advice.innerText = 'الإشارة ضعيفة جداً (أقل من -27.5 dBm) وستسبب تقطيعاً وارتفاعاً في البنق. يُنصح برفع بلاغ صيانة لمشغل الألياف لفحص السلك واللحام.';
+      } else {
+        badge.innerText = 'قوية جداً (Overload) 🟡';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        advice.innerText = 'الإشارة أعلى من المعتاد (-8 dBm)؛ في حال حدوث تقطيع قد تحتاج مخفف إشارة (Attenuator) من فني المشغل.';
+      }
+    }
+
+    function renderLanPorts() {
+      const grid = document.getElementById('lan-ports-grid');
+      const alertBox = document.getElementById('lan-ports-alert');
+      if (!grid) return;
+
+      const slowPorts = [];
+      grid.innerHTML = currentLanPorts.length ? currentLanPorts.map(p => {
+        const isGig = p.speed >= 1000;
+        const isSlow = p.speed > 0 && p.speed < 1000;
+        if (isSlow) slowPorts.push(p.port);
+        const cls = isGig
+          ? 'bg-emerald-500/10 border-emerald-500/40'
+          : isSlow
+          ? 'bg-amber-500/10 border-amber-500/45'
+          : 'bg-slate-900/80 border-slate-800 opacity-65';
+        const speedTxt = isGig ? '1000 Mbps ⚡' : isSlow ? `${p.speed} Mbps ⚠️` : 'غير متصل';
+        const speedCol = isGig ? 'text-emerald-400' : isSlow ? 'text-amber-300' : 'text-slate-500';
+
+        return `
+          <div class="p-3.5 rounded-xl border ${cls} space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-white font-mono">${p.port}</span>
+              <span class="w-2.5 h-2.5 rounded-full ${isGig ? 'bg-emerald-400' : isSlow ? 'bg-amber-400 animate-pulse' : 'bg-slate-600'}"></span>
+            </div>
+            <div class="text-sm font-mono font-extrabold ${speedCol}" dir="ltr">${speedTxt}</div>
+            <div class="text-[10px] text-slate-400">${isGig ? 'جيجابت كامل (مثالي)' : isSlow ? 'كيبل بطيء أو تالف' : 'منفذ فارغ'}</div>
+          </div>
+        `;
+      }).join('') : '<div class="col-span-2 p-4 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300">لا توجد قراءة منافذ حية بعد.</div>';
+
+      if (slowPorts.length > 0) {
+        alertBox.className = 'p-3.5 rounded-xl bg-amber-950/35 border border-amber-600/40 text-xs text-amber-200 leading-relaxed';
+        alertBox.innerHTML = `⚠️ <strong>تنبيه (${slowPorts.join('، ')}):</strong> يعمل بسرعة 100Mbps فقط! استبدل الكيبل بنوع <strong>Cat6</strong> أو تأكد من كبس الرأس للحصول على سرعة 1000Mbps الكاملة.`;
+      } else if (currentLanPorts.length) {
+        alertBox.className = 'p-3.5 rounded-xl bg-emerald-950/35 border border-emerald-600/40 text-xs text-emerald-200 leading-relaxed';
+        alertBox.innerHTML = `✅ بحسب القراءة الحية، لا يوجد منفذ نشط بطيء ظاهر الآن.`;
+      } else {
+        alertBox.className = 'p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 text-xs text-slate-300 leading-relaxed';
+        alertBox.innerHTML = 'لا توجد قراءة منافذ حية بعد؛ اقترن بالوسيط وسجّل الدخول للمودم.';
+      }
+    }
+
+    async function fetchModemDiagnostics() {
+      const btn = document.getElementById('btn-fetch-diag');
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳</span> جاري القراءة...';
+      try {
+        const res = await agentFetch('/api/modem/diagnostics');
+        const data = await res.json();
+        if (data.ok) {
+          document.getElementById('diag-source-note').innerText = data.source_note;
+          if (data.optical) {
+            if (data.optical.rx_power != null) document.getElementById('opt-rx-slider').value = data.optical.rx_power;
+            document.getElementById('opt-tx-val').innerText = data.optical.tx_power == null ? '-- dBm' : `${data.optical.tx_power > 0 ? '+' : ''}${data.optical.tx_power} dBm`;
+            document.getElementById('opt-temp-val').innerText = data.optical.temperature == null ? '-- °C' : `${data.optical.temperature} °C`;
+            if (data.optical.rx_power != null) evaluateOpticalHealth();
+          }
+          if (data.system) {
+            document.getElementById('sys-cpu-val').innerText = data.system.cpu_usage == null ? '--%' : `${data.system.cpu_usage}%`;
+            document.getElementById('sys-ram-val').innerText = data.system.ram_usage == null ? '--%' : `${data.system.ram_usage}%`;
+            document.getElementById('sys-uptime-val').innerText = data.system.uptime || '--';
+          }
+          if (Array.isArray(data.lan_ports)) {
+            currentLanPorts = data.lan_ports;
+            renderLanPorts();
+          }
+          showToast(data.live ? 'تم جلب قراءات المودم الحية بنجاح! ✅' : 'تم تحديث المؤشرات (اربط كلمة مرور المودم للبيانات الحية)');
+        }
+      } catch (e) {
+        showToast('الوسيط المحلي غير متصل — يمكنك تحريك المؤشر يدوياً لتحليل قراءة الألياف.');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>🔄</span> قراءة حية من المودم';
+      }
+    }
+
+    // ==================== NEW FEATURE 3: WI-FI QR CODE GENERATOR ====================
+    function generateWifiQr() {
+      const ssid = document.getElementById('qr-ssid').value.trim();
+      const pass = document.getElementById('qr-pass').value;
+      const enc = document.getElementById('qr-enc').value;
+      const box = document.getElementById('wifi-qr-box');
+      document.getElementById('qr-card-ssid').innerText = ssid || '--'; if (!ssid) { box.innerHTML = '<p class="text-xs text-slate-600 p-4">أدخل اسم الشبكة أولًا.</p>'; return; }
+
+      const esc = s => s.replace(/([\\;,:"])/g, '\\$1');
+      const payload = enc === 'nopass'
+        ? `WIFI:T:nopass;S:${esc(ssid)};;`
+        : `WIFI:T:${enc};S:${esc(ssid)};P:${esc(pass)};;`;
+
+      box.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(box, { text: payload, width: 176, height: 176, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+      } else {
+        box.innerHTML = `<p class="text-xs text-rose-600 p-4">يتطلب اتصال إنترنت لتحميل مكتبة الباركود.</p>`;
+      }
+    }
+
+    function loadQrPreset(type) {
+      const ssid = document.getElementById('qr-ssid');
+      ssid.value = '';
+      document.getElementById('qr-pass').value = '';
+      generateWifiQr();
+      ssid.focus();
+      showToast(type === 'guest' ? 'أدخل اسم شبكة الضيوف وكلمة مرورها بنفسك؛ لا توجد بيانات افتراضية.' : 'أدخل اسم شبكة المنزل وكلمة مرورها بنفسك؛ لا توجد بيانات افتراضية.');
+    }
+
+    function downloadWifiQrCard() {
+      const canvas = document.querySelector('#wifi-qr-box canvas');
+      const img = document.querySelector('#wifi-qr-box img');
+      const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
+      if (!dataUrl) { showToast('تعذر تصدير الصورة.'); return; }
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `WiFi_QR_${document.getElementById('qr-ssid').value || 'NetPro'}.png`;
+      a.click();
+      showToast('تم تحميل صورة باركود الواي فاي بنجاح! 📲');
+    }
+
+    function printWifiQr() {
+      const ssid = document.getElementById('qr-ssid').value;
+      const canvas = document.querySelector('#wifi-qr-box canvas');
+      const img = document.querySelector('#wifi-qr-box img');
+      const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+      const w = window.open('', '_blank', 'width=420,height=520');
+      w.document.write(`<html dir="rtl"><body style="font-family:sans-serif;text-align:center;padding:30px;"><h2>📶 مرحباً بكم — اتصال سريع بالواي فاي</h2><img src="${dataUrl}" style="width:220px;height:220px;margin:15px auto;"/><h3 style="font-family:monospace;">${ssid}</h3><p>وجّه كاميرا الجوال على الباركود للاتصال فوراً</p></body></html>`);
+      w.document.close();
+      w.print();
+    }
+
+    // ==================== NEW FEATURE 4: WEBSITE & APP BLOCKER ====================
+    function renderAppBlockGrid() {
+      const grid = document.getElementById('app-block-grid');
+      if (!grid) return;
+      grid.innerHTML = APP_BLOCK_CATALOG.map(app => `
+        <label class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${app.checked ? 'bg-rose-500/15 border-rose-500/45 text-white' : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600'}">
+          <input type="checkbox" ${app.checked ? 'checked' : ''} onchange="toggleAppBlock('${app.id}')" class="accent-rose-500 w-4 h-4 rounded">
+          <span class="text-sm">${app.icon}</span>
+          <span class="text-[11px] font-bold truncate">${app.name}</span>
+        </label>
+      `).join('');
+      updateBlocklistOutput();
+    }
+
+    function toggleAppBlock(appId) {
+      const item = APP_BLOCK_CATALOG.find(a => a.id === appId);
+      if (item) item.checked = !item.checked;
+      renderAppBlockGrid();
+    }
+
+    function updateBlocklistOutput() {
+      const domains = new Set();
+      APP_BLOCK_CATALOG.filter(a => a.checked).forEach(a => a.domains.forEach(d => domains.add(d)));
+      const cleanDomain = line => line.trim().toLowerCase().replace(/^https?:\/\//i, '').split('/')[0].replace(/^www\./, '');
+      const customRaw = document.getElementById('custom-block-domains')?.value || '';
+      customRaw.split(/\r?\n/).forEach(line => {
+        const clean = cleanDomain(line);
+        if (clean && clean.includes('.')) domains.add(clean);
+      });
+      const allowRaw = document.getElementById('custom-allow-domains')?.value || '';
+      allowRaw.split(/\r?\n/).forEach(line => {
+        const clean = cleanDomain(line);
+        if (clean) { domains.delete(clean); domains.delete('www.' + clean); }
+      });
+
+      const list = Array.from(domains);
+      document.getElementById('block-domain-count').innerText = list.length;
+      const fmt = document.getElementById('block-export-format').value;
+      const preview = document.getElementById('blocklist-preview');
+
+      if (list.length === 0) {
+        preview.innerText = '# اختر تطبيقاً أو أضف موقعاً لتوليد قائمة الحظر...';
+        return;
+      }
+
+      if (fmt === 'domains') {
+        preview.innerText = list.join('\n');
+      } else if (fmt === 'windows') {
+        const lines = [
+          '@echo off',
+          'title NetPro Website & App Blocker',
+          'echo Adding selected domains to Windows Hosts file...',
+          ...list.map(d => `echo 0.0.0.0 ${d} >> %SystemRoot%\\System32\\drivers\\etc\\hosts`),
+          'ipconfig /flushdns',
+          'echo Done! Selected apps and websites are now blocked on this PC.',
+          'pause'
+        ];
+        preview.innerText = lines.join('\n');
+      } else {
+        const lines = [
+          '# NetPro MikroTik DNS Static Blocker',
+          ...list.map(d => `/ip dns static add name="${d}" address=0.0.0.0 comment="NetPro-Block"`),
+          '/ip dns cache flush'
+        ];
+        preview.innerText = lines.join('\n');
+      }
+    }
+
+    function websiteConsentOk() {
+      if (document.getElementById('website-consent')?.checked) return true;
+      showToast('فعّل موافقة إدارة المواقع أولًا؛ لن تُنسخ أو تُحمّل قائمة دون موافقة.');
+      return false;
+    }
+    function copyBlocklistWithConsent() {
+      if (!websiteConsentOk()) return;
+      if (!confirm('تحذير: هذه قائمة إدارة مواقع جاهزة للتطبيق اليدوي أو DNS، وليست تطبيقًا تلقائيًا على المودم ولا حظر أجهزة. هل تريد نسخها؟')) return;
+      copyText(document.getElementById('blocklist-preview').innerText, 'تم نسخ قائمة إدارة المواقع بعد الموافقة والتأكيد.');
+    }
+    function restoreWebsiteLists() {
+      if (!confirm('استعادة إدارة المواقع: سيُمسح اختيار التطبيقات والمواقع المخصصة وقائمة السماح من هذه الصفحة. إن طبقت DNS يدويًا في المودم أعد DNS إلى التلقائي هناك. هل تريد المتابعة؟')) return;
+      APP_BLOCK_CATALOG.forEach(a => { a.checked = false; });
+      document.getElementById('custom-block-domains').value = '';
+      document.getElementById('custom-allow-domains').value = '';
+      document.getElementById('website-consent').checked = false;
+      renderAppBlockGrid();
+      showToast('استُعيدت قوائم المواقع فارغة في الصفحة؛ أعد DNS المودم للتلقائي إن كنت غيّرته يدويًا.');
+    }
+    function downloadBlocklistFile() {
+      if (!websiteConsentOk()) return;
+      if (!confirm('تحذير: تحميل قائمة إدارة مواقع لا يطبقها تلقائيًا على المودم ولا يحظر أجهزة. هل تريد التحميل؟')) return;
+      const fmt = document.getElementById('block-export-format').value;
+      const content = document.getElementById('blocklist-preview').innerText;
+      const ext = fmt === 'windows' ? 'NetPro_Blocker.bat' : fmt === 'mikrotik' ? 'NetPro_MikroTik_Block.rsc' : 'NetPro_Blocklist.txt';
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = ext; a.click();
+      URL.revokeObjectURL(url);
+      showToast(`تم تحميل ملف الحظر (${ext}) بنجاح! 🛡️`);
+    }
+
+    // ==================== NEW FEATURE 5: CONTINUOUS PING MONITOR & CHART ====================
+    let monitorRunning = false;
+    let monitorTimer = null;
+    let pingHistory = [];
+
+    function togglePingMonitor() {
+      const btn = document.getElementById('btn-toggle-monitor');
+      if (monitorRunning) {
+        monitorRunning = false;
+        clearInterval(monitorTimer);
+        btn.innerText = '▶️ بدء المراقبة المستمرة';
+        btn.className = 'px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs font-extrabold transition shadow-lg';
+        showToast('تم إيقاف مراقب البنق المستمر.');
+      } else {
+        monitorRunning = true;
+        pingHistory = [];
+        btn.innerText = '⏹️ إيقاف المراقبة';
+        btn.className = 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold transition shadow-lg';
+        runMonitorSample();
+        monitorTimer = setInterval(runMonitorSample, 1300);
+      }
+    }
+
+    async function runMonitorSample() {
+      if (!monitorRunning) return;
+      const rawSel = document.getElementById('monitor-server-select').value;
+      const host = rawSel.split('|')[0];
+      let ms = -1;
+
+      if (agentState.connected) {
+        try {
+          const res = await agentFetch(`/api/ping?host=${encodeURIComponent(host)}`);
+          const data = await res.json();
+          if (data.ok && data.ms >= 0) ms = data.ms;
+        } catch (e) {}
+      }
+
+      if (ms < 0) {
+        const start = performance.now();
+        try {
+          await fetch(`https://${host === '1.1.1.1' ? '1.1.1.1/cdn-cgi/trace' : host}`, { mode: 'no-cors', cache: 'no-store' });
+        } catch (e) {}
+        ms = Math.max(8, Math.round(performance.now() - start));
+      }
+
+      pingHistory.push(ms);
+      if (pingHistory.length > 35) pingHistory.shift();
+
+      const min = Math.min(...pingHistory);
+      const max = Math.max(...pingHistory);
+      const avg = Math.round(pingHistory.reduce((a, b) => a + b, 0) / pingHistory.length);
+      let jitter = 0;
+      if (pingHistory.length > 1) {
+        let diffs = 0;
+        for (let i = 1; i < pingHistory.length; i++) diffs += Math.abs(pingHistory[i] - pingHistory[i - 1]);
+        jitter = Math.round(diffs / (pingHistory.length - 1));
+      }
+
+      document.getElementById('mon-curr').innerText = `${ms} ms`;
+      document.getElementById('mon-avg').innerText = `${avg} ms`;
+      document.getElementById('mon-minmax').innerText = `${min} / ${max} ms`;
+      document.getElementById('mon-jitter').innerText = `${jitter} ms`;
+      drawPingChart();
+    }
+
+    function drawPingChart() {
+      const canvas = document.getElementById('ping-chart-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+
+      canvas.width = rect.width * dpr;
+      canvas.height = 170 * dpr;
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width, H = 170;
+      ctx.clearRect(0, 0, W, H);
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const y = (H / 4) * i;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      if (pingHistory.length === 0) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 12px Cairo, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('اضغط "بدء المراقبة المستمرة" لرسم استقرار البنق لحظياً...', W / 2, H / 2);
+        return;
+      }
+
+      const maxVal = Math.max(80, ...pingHistory) * 1.15;
+      const stepX = W / Math.max(1, 34);
+
+      // Area Fill
+      ctx.beginPath();
+      pingHistory.forEach((val, idx) => {
+        const x = idx * stepX;
+        const y = H - (val / maxVal) * (H - 22) - 10;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      const lastX = (pingHistory.length - 1) * stepX;
+      ctx.lineTo(lastX, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Points
+      pingHistory.forEach((val, idx) => {
+        const x = idx * stepX;
+        const y = H - (val / maxVal) * (H - 22) - 10;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = val <= 45 ? '#34d399' : val <= 90 ? '#fbbf24' : '#fb7185';
+        ctx.fill();
+      });
+    }
+
+    // ==================== ISP, PING, BUILDING, QoS, SCRIPTS ====================
+    function renderIspGrid() {
+      document.getElementById('isp-grid').innerHTML = Object.keys(ISP_DATA).map(id => `
+        <button onclick="selectIsp('${id}')" class="p-3 rounded-xl border text-right transition ${id === selectedIspId ? 'bg-sky-500/20 border-sky-500 text-white' : 'bg-slate-900/80 border-slate-800 text-slate-300'}">
+          <div class="text-xs font-extrabold">${ISP_DATA[id].name}</div>
+          <div class="text-[10px] text-slate-400">${ISP_DATA[id].badge}</div>
+        </button>
+      `).join('');
+    }
+    function selectIsp(id) { selectedIspId = id; renderIspGrid(); updateIspDetails(); }
+    function setConnType(t) {
+      selectedConnType = t;
+      document.getElementById('conn-5g').className = t === '5g' ? 'py-2.5 px-3 rounded-xl text-xs font-bold border bg-sky-500/20 border-sky-500 text-sky-300' : 'py-2.5 px-3 rounded-xl text-xs font-bold border bg-slate-900 border-slate-700 text-slate-400';
+      document.getElementById('conn-fiber').className = t === 'fiber' ? 'py-2.5 px-3 rounded-xl text-xs font-bold border bg-sky-500/20 border-sky-500 text-sky-300' : 'py-2.5 px-3 rounded-xl text-xs font-bold border bg-slate-900 border-slate-700 text-slate-400';
+      updateIspDetails();
+    }
+    function updateIspDetails() {
+      const isp = ISP_DATA[selectedIspId], cfg = isp[selectedConnType];
+      document.getElementById('isp-detail-title').innerText = `إعدادات ${isp.name} — ${selectedConnType === '5g' ? '5G / 4G' : 'ألياف بصرية'}`;
+      document.getElementById('cfg-apn').innerText = cfg.apn;
+      document.getElementById('cfg-mtu').innerText = cfg.mtu;
+      document.getElementById('cfg-bands').innerText = cfg.bands;
+      document.getElementById('cfg-ip').innerText = cfg.ip;
+      document.getElementById('cfg-tip').innerText = cfg.tip;
+    }
+    function updateModemInfo() {
+      const d = MODEM_DETAILS[document.getElementById('modem-select').value] || MODEM_DETAILS.huawei_lg8245x6;
+      setModemIp(d.ip, true);
+      document.getElementById('modem-specs-badge').innerText = d.specs;
+      document.getElementById('modem-tip-text').innerText = d.tip;
+    }
+    function setModemIp(u, silent) { document.getElementById('modem-ip-input').value = u; document.getElementById('modem-open-link').href = u; if (!silent) showToast(`تم تعيين الرابط ${u}`); }
+    function syncCustomModemIp() { let v = document.getElementById('modem-ip-input').value.trim(); if (v && !/^https?:\/\//i.test(v)) v = 'http://' + v; document.getElementById('modem-open-link').href = v || 'http://192.168.1.1'; }
+    function copyAllIspSettings() { const c = ISP_DATA[selectedIspId][selectedConnType]; copyText(`APN: ${c.apn}\nMTU: ${c.mtu}\nBands: ${c.bands}`, 'تم نسخ الإعدادات!'); }
+
+    function calcSignalQuality() {
+      const rsrp = parseInt(document.getElementById('sig-rsrp').value, 10), sinr = parseInt(document.getElementById('sig-sinr').value, 10);
+      document.getElementById('sig-rsrp-val').innerText = `${rsrp} dBm`;
+      document.getElementById('sig-sinr-val').innerText = `${sinr} dB`;
+      const t = document.getElementById('sig-result-title'), tip = document.getElementById('sig-result-tip');
+      if (rsrp >= -85 && sinr >= 15) { t.innerText = 'إشارة ممتازة جداً'; t.className = 'text-sm font-extrabold text-emerald-400'; tip.innerText = 'موقع الراوتر مثالي لأقصى سرعة 5G.'; }
+      else if (rsrp >= -98 && sinr >= 8) { t.innerText = 'إشارة جيدة ومستقرة'; t.className = 'text-sm font-extrabold text-sky-400'; tip.innerText = 'يمكن تحسينها بتوجيه المودم نحو النافذة.'; }
+      else { t.innerText = 'إشارة ضعيفة — تحتاج تغيير موقع'; t.className = 'text-sm font-extrabold text-rose-400'; tip.innerText = 'انقل المودم لمكان مرتفع قرب نافذة مواجهة للبرج.'; }
+    }
+
+    function renderDnsList() {
+      document.getElementById('dns-list').innerHTML = DNS_SERVERS.map(d => `
+        <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-white">${d.name}</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 font-bold">${d.tag}</span></div>
+          <div class="flex items-center justify-between gap-2 bg-slate-950/80 px-3 py-2 rounded-lg"><code class="text-xs font-mono text-emerald-400" dir="ltr">${d.primary} / ${d.secondary}</code><button onclick="copyText('${d.primary}\\n${d.secondary}', 'تم نسخ DNS!')" class="text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-sky-600 text-white">نسخ</button></div>
+        </div>
+      `).join('');
+    }
+
+    async function runQuickPingTest() {
+      switchTab('ping');
+      const btn = document.getElementById('btn-run-ping');
+      btn.disabled = true; btn.innerText = '⏳ جاري الفحص...';
+      const samples = [];
+      for (let i = 0; i < 4; i++) {
+        const s = performance.now();
+        try { await fetch('https://1.1.1.1/cdn-cgi/trace', { mode: 'no-cors', cache: 'no-store' }); } catch (e) {}
+        samples.push(Math.max(8, Math.round(performance.now() - s)));
+      }
+      const avg = Math.round(samples.reduce((a, b) => a + b, 0) / samples.length);
+      const jit = Math.max(1, Math.max(...samples) - Math.min(...samples));
+      document.getElementById('ping-value').innerText = `${avg} ms`;
+      document.getElementById('jitter-value').innerText = `${jit} ms`;
+      document.getElementById('ping-bar').style.width = `${Math.max(15, Math.min(100, 100 - avg / 2))}%`;
+      document.getElementById('ping-quality-badge').innerText = avg <= 45 ? 'ممتاز 🟢' : avg <= 90 ? 'جيد 🟡' : 'مرتفع 🔴';
+      btn.disabled = false; btn.innerText = '⚡ إعادة فحص البنق';
+    }
+
+    function updateMtuCalc() {
+      const m = { fiber_pppoe: ['1492', 'مثالي للألياف البصرية (PPPoE).'], '5g_sa': ['1420', 'يمنع تقطيع الحزم في 5G/4G.'], direct: ['1500', 'القياسي للاتصال المباشر.'], vpn: ['1380', 'مناسب عند استخدام VPN.'] };
+      const v = document.getElementById('mtu-calc-select').value;
+      document.getElementById('mtu-calc-result').innerText = m[v][0];
+      document.getElementById('mtu-calc-note').innerText = m[v][1];
+    }
+
+    function calcBuildingPlan() {
+      const area = parseInt(document.getElementById('b-area').value, 10), floors = parseInt(document.getElementById('b-floors').value, 10);
+      const walls = document.getElementById('b-walls').value, cables = document.getElementById('b-cables').value;
+      document.getElementById('b-area-val').innerText = `${area} م²`;
+      const cov = walls === 'light' ? 140 : walls === 'medium' ? 105 : 75;
+      const perFloor = Math.max(1, Math.ceil(area / cov));
+      document.getElementById('res-nodes').innerText = `${perFloor * floors} نقاط توزيع (${perFloor} لكل دور)`;
+      document.getElementById('res-topology').innerText = cables === 'yes' ? 'Mesh / Access Points بربط سلكي Cat6' : 'نظام Tri-Band Mesh Wi-Fi 6/6E لاسلكي';
+      document.getElementById('res-tips').innerHTML = `<li>ضع المودم الرئيسي في منتصف الدور الأول.</li><li>وحّد اسم الشبكة وكلمة المرور في جميع المقويات.</li>`;
+    }
+
+    function calcQoS() {
+      const d = Math.max(10, parseInt(document.getElementById('qos-down').value, 10) || 100);
+      const u = Math.max(2, parseInt(document.getElementById('qos-up').value, 10) || 20);
+      const sd = Math.round(d * 0.9), su = Math.round(u * 0.9);
+      document.getElementById('qos-results').innerHTML = `<div class="p-3.5 rounded-xl bg-sky-950/40 border border-sky-500/30 flex justify-between text-xs"><span class="text-sky-200 font-bold">الحد الموصى به في QoS:</span><span class="font-mono font-extrabold text-sky-400" dir="ltr">↓ ${sd} Mbps | ↑ ${su} Mbps</span></div>`;
+    }
+    function generateWifiPassword() {
+      const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#$!';
+      let p = ''; for (let i = 0; i < 14; i++) p += ch[Math.floor(Math.random() * ch.length)];
+      document.getElementById('wifi-pass-output').innerText = p;
+    }
+    function generateScript() {
+      const dns = document.getElementById('script-dns').value.split(',');
+      document.getElementById('script-preview').innerText = `@echo off\ntitle NetPro Optimizer\nipconfig /flushdns\nnetsh winsock reset\nnetsh int tcp set global autotuninglevel=normal\necho Recommended DNS: ${dns[0]} / ${dns[1]}\npause`;
+    }
+    function downloadBatScript() {
+      const blob = new Blob([document.getElementById('script-preview').innerText], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'NetPro_Optimizer.bat'; a.click();
+      showToast('تم تحميل NetPro_Optimizer.bat!');
+    }
+    function generateMikrotikScript() {
+      const dns = document.getElementById('script-dns').value.split(',');
+      const lan = document.getElementById('mt-lan').value;
+      document.getElementById('mt-script-preview').innerText = `/ip dns set servers=${dns[0]},${dns[1]} allow-remote-requests=yes\n/ip firewall filter add action=fasttrack-connection chain=forward connection-state=established,related hw-offload=yes\n/queue simple add name="NetPro-QoS" target=${lan} queue=pcq-upload-default/pcq-download-default`;
+    }
+    function downloadFullReport() {
+      const txt = `تقرير نت برو الهندسي الشامل\nالمشغل: ${ISP_DATA[selectedIspId].name}\nنقاط التوزيع: ${document.getElementById('res-nodes').innerText}`;
+      const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'NetPro_Report.txt'; a.click();
+      showToast('تم تحميل التقرير الهندسي!');
+    }
+
+    // ==================== HOME MODEMS, DEVICES & LOCAL AGENT ====================
+    let homeModems = [];
+    let connectedDevices = [];
+    // منفذ الوسيط قد يكون بديلًا إن كان 8765 مشغولًا. الصفحة التي يقدّمها
+    // الوسيط نفسه تحمل منفذه الصحيح في عنوانها، فتأخذه الواجهة تلقائيًا
+    // دون أن يغيّره العميل يدويًا. agentPort بديل عند فتح الواجهة من ملف/رابط.
+    function validAgentPort(value) {
+      const port = parseInt(value, 10);
+      return port >= 1024 && port <= 65535 ? port : 0;
+    }
+    const pageAgentPort = ['127.0.0.1', 'localhost'].includes(location.hostname) ? validAgentPort(location.port) : 0;
+    const agentPortParam = validAgentPort(new URLSearchParams(location.search).get('agentPort'));
+    const detectedAgentPort = pageAgentPort || agentPortParam || 8765;
+    const initialAgentUrl = `http://127.0.0.1:${detectedAgentPort}`;
+    const agentUrlLocked = Boolean(pageAgentPort);
+    let agentState = { connected: false, paired: false, url: initialAgentUrl, modemIp: '192.168.1.1', authMode: 'none', token: sessionStorage.getItem('netpro_agent_token') || '' };
+    function syncAgentUrlField() {
+      const input = document.getElementById('ag-url');
+      const note = document.getElementById('ag-url-note');
+      if (input) {
+        if (agentUrlLocked || !input.value) input.value = initialAgentUrl;
+        input.readOnly = agentUrlLocked;
+        input.setAttribute('aria-readonly', agentUrlLocked ? 'true' : 'false');
+      }
+      if (note) note.innerText = agentUrlLocked
+        ? `المنفذ الصحيح ${detectedAgentPort} مضبوط تلقائيًا من عنوان الصفحة؛ لا تغيّره يدويًا.`
+        : `من GitHub Pages يبقى الوسيط على جهازك: العنوان الافتراضي ${initialAgentUrl}. إن اختار المشغّل منفذًا بديلًا غيّر رقم المنفذ فقط ليطابق نافذة التشغيل؛ لا يُقبل إلا localhost.`;
+    }
+    function normalizeLocalAgentUrl(value) {
+      try {
+        const parsed = new URL(value);
+        if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(parsed.hostname) || !validAgentPort(parsed.port)) return '';
+        return `http://127.0.0.1:${parsed.port}`;
+      } catch (e) { return ''; }
+    }
+    syncAgentUrlField();
+    document.addEventListener('DOMContentLoaded', syncAgentUrlField);
+    function agentConnectionFailure(url, detail = '') {
+      let port = detectedAgentPort;
+      try { port = validAgentPort(new URL(url).port) || port; } catch (e) {}
+      const reason = detail ? `${detail} ` : '';
+      return new Error(`${reason}فشل الاقتران بالوسيط على المنفذ ${port} (${url}). الخطوة التالية: اترك نافذة التشغيل مفتوحة، وافتح صفحة NetPro التي فتحها المشغّل نفسه حتى يطابق عنوان الصفحة منفذ الوسيط، ثم أدخل رمز اقتران جديدًا من نافذة الوسيط خلال 5 دقائق واضغط الاتصال مجددًا.`);
+    }
+    async function agentFetch(path, options = {}) {
+      const headers = { ...(options.headers || {}) };
+      if (agentState.token) headers.Authorization = `Bearer ${agentState.token}`;
+      if (options.body) headers['Content-Type'] = 'application/json';
+      return fetch(`${agentState.url}${path}`, { ...options, headers });
+    }
+
+    function openAgentModal() { openModal('modal-agent'); }
+    function updateAgentBadge() {
+      const pill = document.getElementById('agent-status-pill');
+      document.getElementById('active-gateway-label').innerText = agentState.modemIp;
+      if (agentState.connected) {
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold';
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>يعمل الآن: مقترن بالوسيط المحلي 🟢</span>`;
+      } else {
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold';
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>الوسيط غير مقترن — لا بيانات حية</span>`;
+      }
+    }
+    async function connectLocalAgent(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-ag-connect');
+      if (btn.disabled) return;
+      const url = agentUrlLocked ? initialAgentUrl : normalizeLocalAgentUrl(document.getElementById('ag-url').value.trim());
+      syncAgentUrlField();
+      const ip = document.getElementById('ag-modem-ip').value.trim();
+      const username = document.getElementById('ag-user').value.trim();
+      const passInput = document.getElementById('ag-pass');
+      const password = passInput.value;
+      const codeInput = document.getElementById('ag-pair-code');
+      const fb = document.getElementById('ag-feedback');
+      if (!url || !ip || !username || (!agentState.token && !/^\d{6}$/.test(codeInput.value.trim()))) {
+        fb.className = 'p-3 rounded-xl text-xs font-bold bg-rose-500/15 text-rose-300';
+        fb.innerText = '⚠️ أدخل عنوان وسيط محلي صحيحًا على localhost وعنوان المودم واسم المستخدم ورمز اقتران من 6 أرقام من نافذة الوسيط.';
+        fb.classList.remove('hidden');
+        passInput.value = '';
+        return;
+      }
+      agentState.url = url;
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳</span> جاري الاقتران والاتصال...';
+      fb.classList.add('hidden');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      try {
+        if (!agentState.token) {
+          let pairRes;
+          try {
+            pairRes = await fetch(`${url}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: codeInput.value.trim() }), signal: controller.signal });
+          } catch (networkError) {
+            if (networkError && networkError.name === 'AbortError') throw agentConnectionFailure(url, 'انتهت مهلة الاقتران بالوسيط (8 ثوانٍ).');
+            throw agentConnectionFailure(url, 'لم تصل الواجهة إلى الوسيط.');
+          }
+          const pairData = await pairRes.json().catch(() => ({}));
+          if (!pairRes.ok || !pairData.token) throw agentConnectionFailure(url, pairData.message || 'رفض الوسيط رمز الاقتران.');
+          agentState.token = pairData.token;
+          sessionStorage.setItem('netpro_agent_token', agentState.token);
+          codeInput.value = '';
+        }
+        const res = await agentFetch('/api/modem/connect', { method: 'POST', body: JSON.stringify({ ip, username, password }), signal: controller.signal });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'تعذر الاتصال بالمودم.');
+        agentState = { ...agentState, connected: true, paired: true, url, modemIp: ip, authMode: data.auth_mode || 'arp_only' };
+        if (!homeModems.length) homeModems.push({ id: 'm-main', name: 'المودم الرئيسي', model: 'يُتحقق من الطراز حيًا', role: 'البوابة', ip, ssid: '--', wifiOn: false, online: true });
+        else homeModems[0].ip = ip;
+        updateAgentBadge(); renderHomeModems();
+        fb.className = 'p-3 rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-300';
+        fb.innerText = `✅ ${data.message}`; fb.classList.remove('hidden');
+        await fetchRealDevicesFromAgent();
+        setTimeout(() => closeModal('modal-agent'), 1000);
+      } catch (err) {
+        fb.className = 'p-3 rounded-xl text-xs font-bold bg-rose-500/15 text-rose-300';
+        fb.innerText = err && err.name === 'AbortError'
+          ? `❌ ${agentConnectionFailure(url, 'انتهت مهلة الاتصال بالوسيط (8 ثوانٍ).').message}`
+          : `❌ ${err.message || 'تعذر الاتصال بالوسيط المحلي. شغّل start_netpro.bat وأدخل رمز الاقتران.'}`;
+        fb.classList.remove('hidden');
+      } finally {
+        clearTimeout(timeoutId);
+        passInput.value = '';
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+    async function disconnectLocalAgent() {
+      try { if (agentState.token) await agentFetch('/api/modem/disconnect', { method: 'POST', body: '{}' }); } catch (e) {}
+      document.getElementById('ag-pass').value = '';
+      agentState.connected = false; agentState.authMode = 'none'; connectedDevices = [];
+      updateAgentBadge(); renderHomeModems(); renderConnectedDevices(); closeModal('modal-agent');
+      showToast('فُصلت جلسة المودم ومُسحت كلمة المرور من ذاكرة الوسيط.');
+    }
+    async function stopLocalAgent() {
+      if (!confirm('تحذير: سيتوقف الوسيط المحلي وتُمسح جلسة المودم وكلمة مروره من ذاكرته. هل تريد الإيقاف الآن؟')) return;
+      try { if (agentState.token) await agentFetch('/api/agent/stop', { method: 'POST', body: JSON.stringify({ confirm: true }) }); } catch (e) {}
+      sessionStorage.removeItem('netpro_agent_token');
+      agentState = { connected: false, paired: false, url: agentState.url, modemIp: agentState.modemIp, authMode: 'none', token: '' };
+      connectedDevices = []; updateAgentBadge(); renderConnectedDevices(); closeModal('modal-agent');
+      showToast('أُوقف الوسيط المحلي.');
+    }
+    async function fetchRealDevicesFromAgent() {
+      if (!agentState.connected) return false;
+      try {
+        const res = await agentFetch('/api/devices');
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.devices)) {
+          connectedDevices = data.devices;
+          renderHomeModems(); renderConnectedDevices();
+          showToast(data.devices.length ? `تم اكتشاف ${data.devices.length} جهاز من المسح المحلي 🟢` : 'اكتمل المسح ولم تظهر أجهزة إضافية.');
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    async function autoDetectLocalAgent() {
+      try {
+        const res = await agentFetch('/api/status');
+        const data = await res.json();
+        if (data.ok && data.paired) {
+          agentState.connected = !!data.modem_connected;
+          agentState.paired = true;
+          if (data.modem_ip) agentState.modemIp = data.modem_ip;
+          updateAgentBadge();
+          if (agentState.connected) await fetchRealDevicesFromAgent();
+        } else {
+          agentState.connected = false; agentState.paired = false; updateAgentBadge();
+        }
+      } catch (e) { agentState.connected = false; updateAgentBadge(); }
+    }
+    function renderHomeModems() {
+      document.getElementById('dev-stat-modems').innerText = homeModems.length;
+      document.getElementById('dev-stat-online').innerText = connectedDevices.length;
+      document.getElementById('home-modems-grid').innerHTML = homeModems.length ? homeModems.map(m => `
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <div class="flex justify-between"><div><h4 class="text-sm font-extrabold text-white">${m.name}</h4><p class="text-[11px] text-slate-400">${m.model}</p></div><span class="text-[10px] text-emerald-300 font-bold">● متصل</span></div>
+          <div class="flex justify-between text-xs bg-slate-900/90 p-2.5 rounded-xl font-mono"><span class="text-sky-400" dir="ltr">${m.ip}</span><span class="text-slate-300" dir="ltr">${m.ssid}</span></div>
+          <div class="flex gap-1.5">
+            <a href="http://${m.ip}" target="_blank" class="flex-1 text-center py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold">فتح المودم ↗</a>
+            <button onclick="rebootModem('${m.id}')" class="py-1.5 px-2.5 rounded-lg bg-amber-500/15 text-amber-300 text-[11px] font-bold">↻ إعادة تشغيل</button>
+          </div>
+        </div>
+      `).join('') : '<div class="glass-card rounded-2xl p-5 text-sm text-slate-300">لا توجد مودمات مسجلة بعد. اقترن بالوسيط أو أضف مودمًا يدويًا؛ لن تظهر بيانات افتراضية.</div>';
+    }
+    function renderConnectedDevices() {
+      const q = (document.getElementById('dev-search-input')?.value || '').toLowerCase();
+      const f = document.getElementById('dev-filter-net')?.value || 'all';
+      const list = connectedDevices.filter(d => (!q || d.name.toLowerCase().includes(q) || d.ip.includes(q) || d.mac.toLowerCase().includes(q)) && (f === 'all' || d.band === f));
+      document.getElementById('connected-devices-tbody').innerHTML = list.length ? list.map(d => `
+        <tr class="hover:bg-slate-800/35">
+          <td class="py-3 px-3 font-bold text-white">${d.icon} ${d.name}<div class="text-[10px] text-slate-400 font-normal">${d.room}</div></td>
+          <td class="py-3 px-3"><span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-bold">${d.band}</span> <span class="font-mono text-[11px]" dir="ltr">${d.network}</span></td>
+          <td class="py-3 px-3 font-mono text-[11px]" dir="ltr"><div class="text-sky-400 font-bold">${d.ip}</div><div class="text-slate-500">${d.mac}</div></td>
+          <td class="py-3 px-3 text-[11px]">${d.speedLimit ? `${d.speedLimit} Mbps` : '--'} / ${d.actualSpeed ? `${d.actualSpeed} Mbps` : '--'}</td>
+          <td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300">● ظاهر بالفحص</span></td>
+          <td class="py-3 px-3 text-center"><button onclick="openDeviceSpeedModal('${d.id}')" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold">سرعة الجهاز</button></td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" class="py-6 px-3 text-center text-slate-400">لا توجد أجهزة مكتشفة بعد. اقترن بالوسيط ثم افحص الشبكة.</td></tr>';
+    }
+    async function scanHomeNetwork() {
+      if (!agentState.connected) await autoDetectLocalAgent();
+      else await fetchRealDevicesFromAgent();
+    }
+    async function rebootModem(id) {
+      if (!agentState.connected || id !== 'm-main') { showToast('إعادة التشغيل غير متاحة حتى الاقتران بالوسيط وتسجيل الدخول للمودم.'); return; }
+      if (!confirm('تحذير: ستُعاد إعادة تشغيل المودم وينقطع الإنترنت مؤقتًا عن المنزل. هل تريد المتابعة؟')) return;
+      try {
+        const r = await agentFetch('/api/modem/reboot', { method: 'POST', body: JSON.stringify({ confirm: true }) });
+        const d = await r.json(); showToast(d.message || 'تعذر تنفيذ إعادة التشغيل.');
+      } catch (e) { showToast('تعذر الوصول للوسيط المحلي؛ لم يُرسل أمر إعادة التشغيل.'); }
+    }
+    let wifiNetworks = [];
+    let wifiWriteSupported = false;
+    let wifiScheduleSupported = false;
+    async function fetchWifiSettings() {
+      const btn = document.getElementById('btn-fetch-wifi');
+      const note = document.getElementById('wifi-capability-note');
+      btn.disabled = true; btn.innerText = '⏳ جاري قراءة Wi-Fi...';
+      try {
+        const res = await agentFetch('/api/modem/wifi');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'تعذر قراءة إعدادات Wi-Fi؛ اقترن بالوسيط أولًا.');
+        wifiNetworks = Array.isArray(data.networks) ? data.networks : [];
+        wifiWriteSupported = !!(data.capabilities && data.capabilities.write);
+        wifiScheduleSupported = !!(data.capabilities && data.capabilities.schedule);
+        document.getElementById('dev-stat-wifi').innerText = wifiNetworks.length || '--';
+        note.innerText = data.message || 'اكتمل فحص قدرات Wi-Fi.';
+        document.getElementById('wifi-networks-grid').innerHTML = wifiNetworks.length ? wifiNetworks.map(n => `
+          <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-1">
+            <div class="flex justify-between gap-2"><strong class="text-white font-mono" dir="ltr">${n.ssid || '--'}</strong><span class="text-[11px] text-sky-300">${n.band || '--'}</span></div>
+            <p class="text-[11px] text-slate-400">القناة: ${n.channel ?? '--'} • الحالة: ${n.enabled === true ? 'يعمل الآن' : n.enabled === false ? 'متوقف' : '--'} • الأمان: ${n.security || '--'} • كلمة المرور: لا تُعرض</p>
+            <button type="button" onclick="selectWifiNetwork('${String(n.ssid || '').replace(/'/g, '')}')" class="text-[11px] text-sky-400 underline">اختيار هذه الشبكة للضبط</button>
+          </div>`).join('') : '<div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 text-xs text-slate-300">لا شبكات Wi-Fi مقروءة بعد؛ قد لا يدعم الطراز القراءة أو حساب المودم يقيّدها.</div>';
+        const sched = data.schedule || {};
+        document.getElementById('wifi-schedule-status').innerText = `الحالة الحالية: ${sched.current || '--'} • الموعد التالي: ${sched.next || '--'} • دعم الجدولة: ${wifiScheduleSupported ? 'مثبت' : 'غير مثبت بعد'}`;
+        if (wifiNetworks[0]) selectWifiNetwork(wifiNetworks[0].ssid || '');
+      } catch (e) {
+        note.innerText = e.message || 'تعذر قراءة Wi-Fi.';
+      } finally {
+        btn.disabled = false; btn.innerText = 'قراءة إعدادات Wi-Fi';
+      }
+    }
+    function selectWifiNetwork(ssid) {
+      document.getElementById('wifi-target-ssid').value = ssid || '';
+      const n = wifiNetworks.find(x => x.ssid === ssid);
+      if (n) {
+        document.getElementById('wifi-band').value = n.band || '';
+        document.getElementById('wifi-channel').value = n.channel || '';
+      }
+    }
+    function restoreWifiForm() {
+      const ssid = document.getElementById('wifi-target-ssid').value;
+      document.getElementById('wifi-new-ssid').value = '';
+      document.getElementById('wifi-new-password').value = '';
+      selectWifiNetwork(ssid);
+      showToast('عادت حقول Wi-Fi للقيم المقروءة؛ لم يُرسل أي تغيير للمودم.');
+    }
+    async function submitWifiSettings(e) {
+      e.preventDefault();
+      const payload = {
+        target_ssid: document.getElementById('wifi-target-ssid').value.trim(),
+        new_ssid: document.getElementById('wifi-new-ssid').value.trim(),
+        new_password: document.getElementById('wifi-new-password').value,
+        band: document.getElementById('wifi-band').value,
+        channel: document.getElementById('wifi-channel').value,
+        confirm: true
+      };
+      if (!payload.target_ssid) { showToast('اختر شبكة Wi-Fi المستهدفة أولًا بعد قراءتها.'); return; }
+      if (!confirm(`تحذير: تغيير Wi-Fi للشبكة ${payload.target_ssid} قد يفصل الأجهزة مؤقتًا ويتطلب إعادة وصلها بالاسم أو كلمة المرور الجديدة. لن يُنفذ إلا إن كان دعم الطراز مثبتًا. هل تريد المتابعة؟`)) { document.getElementById('wifi-new-password').value = ''; return; }
+      try {
+        const res = await agentFetch('/api/modem/wifi/update', { method: 'POST', body: JSON.stringify(payload) });
+        const data = await res.json().catch(() => ({}));
+        showToast(data.message || (res.ok ? 'تم حفظ إعدادات Wi-Fi.' : 'لم يُنفذ تغيير Wi-Fi.'));
+        if (res.ok) await fetchWifiSettings();
+      } catch (err) { showToast('تعذر الوصول للوسيط؛ لم يُرسل تغيير Wi-Fi.'); }
+      finally { document.getElementById('wifi-new-password').value = ''; }
+    }
+    async function submitWifiSchedule(e) {
+      e.preventDefault();
+      const days = Array.from(document.querySelectorAll('#wifi-days input:checked')).map(x => x.value);
+      const payload = {
+        target_ssid: document.getElementById('wifi-target-ssid').value.trim(),
+        days,
+        on_time: document.getElementById('wifi-on-time').value,
+        off_time: document.getElementById('wifi-off-time').value,
+        exception_until: document.getElementById('wifi-exception-until').value,
+        enabled: true,
+        confirm: true
+      };
+      if (!payload.target_ssid || !days.length || !payload.on_time || !payload.off_time) { showToast('اختر الشبكة وأيام الجدولة ووقتي التشغيل والإيقاف.'); return; }
+      if (!confirm(`تحذير: جدولة Wi-Fi للشبكة ${payload.target_ssid} ستوقفها في الأوقات المحددة إن دعم الطراز ذلك. هل تريد الحفظ؟`)) return;
+      try {
+        const res = await agentFetch('/api/modem/wifi/schedule', { method: 'POST', body: JSON.stringify(payload) });
+        const data = await res.json().catch(() => ({}));
+        showToast(data.message || (res.ok ? 'تم حفظ جدولة Wi-Fi.' : 'لم تُنفذ جدولة Wi-Fi.'));
+        if (res.ok) await fetchWifiSettings();
+      } catch (err) { showToast('تعذر الوصول للوسيط؛ لم تُرسل جدولة Wi-Fi.'); }
+    }
+    async function disableWifiSchedule() {
+      const ssid = document.getElementById('wifi-target-ssid').value.trim();
+      if (!ssid) { showToast('اختر شبكة Wi-Fi أولًا.'); return; }
+      if (!confirm(`إيقاف جدولة Wi-Fi للشبكة ${ssid} وعودة للتشغيل الدائم إن دعم الطراز ذلك؟`)) return;
+      try {
+        const res = await agentFetch('/api/modem/wifi/schedule', { method: 'POST', body: JSON.stringify({ target_ssid: ssid, enabled: false, confirm: true }) });
+        const data = await res.json().catch(() => ({}));
+        showToast(data.message || (res.ok ? 'أُوقفت الجدولة وعادت الشبكة للتشغيل الدائم.' : 'لم يُنفذ إيقاف الجدولة.'));
+        if (res.ok) await fetchWifiSettings();
+      } catch (err) { showToast('تعذر الوصول للوسيط؛ لم يُرسل إيقاف الجدولة.'); }
+    }
+    function openDeviceSpeedModal(id) {
+      const d = connectedDevices.find(x => x.id === id); if (!d) return;
+      document.getElementById('speed-device-id').value = d.id;
+      document.getElementById('speed-title').innerText = `سرعة: ${d.name}`;
+      document.getElementById('speed-sub').innerText = `${d.ip} • ${d.mac} • ${d.network || '--'}`;
+      document.getElementById('speed-current').innerText = d.speedLimit ? `${d.speedLimit} Mbps` : '--';
+      document.getElementById('speed-actual').innerText = d.actualSpeed ? `${d.actualSpeed} Mbps` : '--';
+      openModal('modal-device-speed');
+    }
+    async function sendDeviceSpeed(payload, successText) {
+      try {
+        const res = await agentFetch('/api/devices/speed', { method: 'POST', body: JSON.stringify(payload) });
+        const data = await res.json().catch(() => ({}));
+        showToast(data.message || (res.ok ? successText : 'لم يُنفذ ضبط السرعة.'));
+        if (res.ok) closeModal('modal-device-speed');
+      } catch (err) { showToast('تعذر الوصول للوسيط؛ لم يُرسل ضبط السرعة. البدائل الصادقة: أولوية الشبكة من المودم أو جدول Wi-Fi عند دعمه.'); }
+    }
+    async function submitDeviceSpeed(e) {
+      e.preventDefault();
+      const d = connectedDevices.find(x => x.id === document.getElementById('speed-device-id').value);
+      if (!d) return;
+      const payload = {
+        device_id: d.id, mac: d.mac, ip: d.ip,
+        scope: document.getElementById('speed-scope').value,
+        download_mbps: Number(document.getElementById('speed-download').value || 0),
+        upload_mbps: Number(document.getElementById('speed-upload').value || 0),
+        priority: document.getElementById('speed-priority').value,
+        schedule_from: document.getElementById('speed-from').value,
+        schedule_to: document.getElementById('speed-to').value,
+        cancel_limit: false, confirm: true
+      };
+      if (!payload.download_mbps && !payload.upload_mbps) { showToast('أدخل حد تنزيل أو رفع واحدًا على الأقل.'); return; }
+      if (!confirm(`تحذير: ضبط سرعة ${d.name} دون حظره قد يبطئ تنزيله أو رفعه في الجدول المحدد، ولن يُنفذ إلا إن دعم المودم ذلك وثبت حيًا. هل تريد المتابعة؟`)) return;
+      await sendDeviceSpeed(payload, 'تم حفظ حد سرعة الجهاز.');
+    }
+    async function cancelDeviceSpeedLimit() {
+      const d = connectedDevices.find(x => x.id === document.getElementById('speed-device-id').value);
+      if (!d) return;
+      if (!confirm(`إلغاء حد سرعة ${d.name} وعودة للسرعة الكاملة إن دعم المودم ذلك؟`)) return;
+      await sendDeviceSpeed({ device_id: d.id, mac: d.mac, ip: d.ip, scope: document.getElementById('speed-scope').value, cancel_limit: true, confirm: true }, 'أُلغي حد السرعة وعاد الجهاز للسرعة الكاملة.');
+    }
+    function copyCurrentDeviceMac() { const d = connectedDevices.find(x => x.id === document.getElementById('speed-device-id').value); if (d) copyText(d.mac, `تم نسخ MAC: ${d.mac}`); }
+    function openAddModemModal() { openModal('modal-add-modem'); }
+    function submitAddModem(e) {
+      e.preventDefault();
+      homeModems.push({ id: 'm-' + Date.now(), name: document.getElementById('am-name').value, model: document.getElementById('am-model').value, role: 'مقوي إضافي', ip: document.getElementById('am-ip').value, ssid: document.getElementById('am-ssid').value, wifiOn: true, online: true });
+      e.target.reset(); closeModal('modal-add-modem'); renderHomeModems(); showToast('تمت إضافة المودم بنجاح!');
+    }
+
+    // ==================== UTILITIES & INIT ====================
+    function copyText(text, msg) {
+      const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); showToast(msg || 'تم النسخ!'); } catch (e) {}
+      document.body.removeChild(t);
+    }
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-msg').innerText = msg;
+      box.classList.remove('hidden'); box.classList.add('flex');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.classList.add('hidden'); box.classList.remove('flex'); }, 3200);
+    }
+
+    function init() {
+      loadUserState();
+      renderIspGrid(); renderDnsList(); updateIspDetails(); updateModemInfo();
+      updateAgentBadge(); renderHomeModems(); renderConnectedDevices();
+      renderLanPorts(); generateWifiQr(); renderAppBlockGrid();
+      updateMtuCalc(); calcSignalQuality(); calcBuildingPlan(); calcQoS();
+      generateWifiPassword(); generateScript(); generateMikrotikScript();
+      updateSubscriptionUI(); drawPingChart();
+      autoDetectLocalAgent();
+    }
+    window.onload = init;
+  </script>
+</body>
+</html>
