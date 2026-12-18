@@ -5,23 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=322">
+<link rel="stylesheet" href="assets/app.css?v=330">
 </head>
 <body data-theme="mint">
 <header class="top"><div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.2.2</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.3.0</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
     <button data-view="plans">الباقات</button>
-    <button data-view="subscribe">طلب اشتراك</button>
-    <button data-view="login">دخول المشترك</button>
-    <button data-view="owner" class="owner-nav">دخول مالك المنصة</button>
+    <span id="authUserChip" class="badge hidden" aria-live="polite"></span>
+    <button id="authBtn" class="owner-nav" type="button">دخول</button>
   </nav>
   <select id="themeSel" aria-label="الثيم" style="width:auto">
     <option value="mint">ثيم النعناع</option><option value="sky">ثيم السماء</option><option value="sand">ثيم الرمال</option>
   </select>
-</div></header>
+</div>
+<div class="wrap clockbar">
+  <span id="liveClock" aria-live="off">🕐 جارٍ ضبط الساعة بتوقيت الرياض…</span>
+  <button class="btn ghost" id="podcastBtn" type="button">🎙️ تك الخليج — أحدث حلقة</button>
+</div>
+<div class="wrap"><div id="podcastPlayer" class="card hidden" aria-live="polite"></div></div>
+</header>
 
 <main class="wrap">
 <div id="actionStatus" class="action-status hidden" role="status" aria-live="polite"></div>
@@ -33,7 +38,6 @@
     <div class="row" style="justify-content:center">
       <button class="btn" data-go="subscribe" style="font-size:20px;padding:16px 34px">طلب اشتراك — تجربة مجانية 14 يومًا</button>
       <button class="btn ghost" data-go="support">افحص دعم مودمك قبل الاشتراك</button>
-      <button class="btn warn" data-go="owner">دخول مالك المنصة</button>
     </div>
     <div id="agentLiveStatus" aria-live="polite"><div class="notice"><span class="spinner"></span> جارٍ اكتشاف الوسيط العامل في الخلفية…</div></div>
     <div class="row" style="justify-content:center"><button class="btn ghost" id="autoStartBtn" type="button">▶ تشغيل الوسيط تلقائيًا</button></div>
@@ -60,6 +64,22 @@
       <div id="diagHealth" aria-live="polite"></div>
       <div id="diagResult" aria-live="polite"></div>
     </details>
+  </div>
+  <h2>داش بورد فحص السرعة</h2>
+  <div class="card" id="homeSpeedCard">
+    <div class="row" style="align-items:center">
+      <div style="flex:2"><h3>🚀 فحص سرعة الإنترنت الحقيقي</h3>
+      <p>قياس فعلي من جهازك عبر الوسيط المحلي: تنزيل ورفع وبنق، برسم بياني ديناميكي وسجل آخر القياسات. دون قيم وهمية؛ ما لم يُقَس يظهر «--».</p></div>
+      <button class="btn" id="homeSpeedBtn" type="button" style="font-size:19px;padding:14px 30px">افحص السرعة الآن</button>
+    </div>
+    <div id="homeSpeedStatus" aria-live="polite"></div>
+    <div class="grid" id="homeSpeedCards">
+      <div class="card live-card"><h3>التنزيل</h3><div class="live-value" id="homeSpeedDown">--</div><p>Mbps</p></div>
+      <div class="card live-card"><h3>الرفع</h3><div class="live-value" id="homeSpeedUp">--</div><p>Mbps</p></div>
+      <div class="card live-card"><h3>البنق</h3><div class="live-value" id="homeSpeedPing">--</div><p>ms</p></div>
+    </div>
+    <div id="homeSpeedChart" aria-live="polite"><p>لا سجل سرعة بعد — اضغط «افحص السرعة الآن» لقياس حقيقي أول.</p></div>
+    <div id="homeSpeedHistory"></div>
   </div>
   <h2>خدمات مجانية فعلية — دون حساب ودون بطاقة</h2>
   <div class="grid">
@@ -93,7 +113,7 @@
   <div class="grid">
     <div class="card"><h3>1) افحص دعم مودمك</h3><p>مجاني ودون حساب ودون كلمة مرور: مدعوم ومثبت، أو معروف غير مدعوم، أو غير معروف بعد مع طلب إدراج بموافقتك.</p><p><button class="btn ghost" data-go="support">افحص دعم مودمك قبل الاشتراك</button></p></div>
     <div class="card"><h3>2) اطلب اشتراكك</h3><p>اسم مستخدم وجوال وبريد إلزامية، وتجربة مجانية 14 يومًا كاملة. الطلبات المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p><p><button class="btn" data-go="subscribe">طلب اشتراك ذاتي</button></p></div>
-    <div class="card"><h3>3) ادخل نظامك</h3><p>دخول اشتراك للإدارة والترقية والدعم، ثم دخول نظام لكل مختص بصلاحياته: مالك الشبكة، مسؤول الأسرة، أو مشاهدة فقط.</p><p><button class="btn ghost" data-go="login">دخول المشترك</button></p></div>
+    <div class="card"><h3>3) ادخل نظامك</h3><p>دخول اشتراك للإدارة والترقية والدعم، ثم دخول نظام لكل مختص بصلاحياته: مالك الشبكة، مسؤول الأسرة، أو مشاهدة فقط.</p><p><button class="btn ghost" data-go="auth">دخول</button></p></div>
   </div>
   <h2>لماذا نت برو؟</h2>
   <div class="grid">
@@ -131,16 +151,31 @@
   <div class="notice warn">الدفع تحويل بنكي أو محفظة برقم الجوال، والتفعيل باعتماد مالك المنصة بعد الاستلام. لا بوابات دفع ولا تجربة تطلب بطاقة.</div>
 </div>
 
+<!-- UNIFIED LOGIN -->
+<div id="view-auth" class="hidden">
+  <h2>دخول</h2>
+  <div id="authBox"><div class="card"><h3>دخول</h3>
+  <p>أدخل بريدك وكلمة مرورك؛ يميّز النظام مالك المنصة عن المشترك تلقائيًا بالبريد.</p>
+  <form id="authLoginForm" method="post" autocomplete="on">
+  <label>البريد الإلكتروني</label><input id="authEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حسابك">
+  <label>كلمة المرور</label><div class="pw"><input id="authPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="authPass" aria-label="إظهار كلمة المرور">👁</button></div>
+  <label class="remember"><input type="checkbox" id="authRemember" checked><span>تذكرني على هذا الجهاز<small>تبقى مسجلًا دون إعادة كلمة المرور. زر الخروج يمسح الجلسة.</small></span></label>
+  <p><button class="btn" id="authLoginBtn" type="submit">دخول</button>
+  <button class="btn ghost" id="authReset" type="button">نسيت كلمة المرور؟</button>
+  <button class="btn ghost" type="button" data-go="subscribe">مشترك جديد</button></p>
+  <div id="authResetStatus" aria-live="polite"></div></form></div></div>
+</div>
+
 <!-- SUBSCRIBE -->
 <div id="view-subscribe" class="hidden">
   <h2>طلب اشتراك</h2>
-  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=322#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=330#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=322#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=330#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -156,13 +191,13 @@
   <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
   <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=322#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=330#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=322#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=330#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -198,8 +233,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=322"></script>
-<script src="assets/cloud.js?v=322"></script>
-<script src="assets/app.js?v=322"></script>
+<script src="assets/core.js?v=330"></script>
+<script src="assets/cloud.js?v=330"></script>
+<script src="assets/app.js?v=330"></script>
 </body>
 </html>

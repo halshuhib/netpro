@@ -37,13 +37,22 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.2.2"));
+assert(html.includes("3.3.0"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
-assert.deepStrictEqual(nav, ["home:الرئيسية", "support:افحص دعم مودمك", "plans:الباقات",
-  "subscribe:طلب اشتراك", "login:دخول المشترك", "owner:دخول مالك المنصة"], "nav order: " + nav);
-assert(html.includes('class="owner-nav"'), "owner nav prominent");
+assert.deepStrictEqual(nav, ["home:الرئيسية", "support:افحص دعم مودمك", "plans:الباقات"],
+  "clean nav, single login button: " + nav);
+assert(html.includes('id="authBtn"') && html.includes('>دخول</button>'), "single login button");
+assert(!html.includes('data-view="login"') && !html.includes('data-view="owner"'), "no separate login buttons");
+for (const t of ["renderAuth()", "authLoginForm", "authEmail", "authPass", "authRemember",
+  "نسيت كلمة المرور؟", "مشترك جديد", "updateAuthButton", "signOutAll",
+  "يميّز النظام مالك المنصة عن المشترك تلقائيًا", "مالك المنصة", "خروج",
+  "liveClock", "Asia/Riyadh", "islamic-umalqura", "podcastBtn",
+  "تك الخليج — أحدث حلقة", "netguard-pro/podcast/latest.json", "podcastAudio",
+  "دون فتح صفحة جديدة", "setInterval(loadPodcastLatest", "homeSpeedBtn", "افحص السرعة الآن",
+  "داش بورد فحص السرعة", "homeSpeedChart", "speed-chart", "/api/speedtest", "سجل آخر القياسات"])
+  assert(src.includes(t), "unified login/clock/podcast missing: " + t);
 for (const t of ["platformOwner()", 'role: "platform_owner"', "حساب مالك المنصة منشأ",
   "أول دخول", "ownerSetPass", "ownerLogin", "ownerLogout", "renderOwner()",
   "renderLogin()", "loginBtn", "دخول المشترك", "لا توجد كلمة مرور جاهزة في الكود",

@@ -50,7 +50,7 @@
     return (el.getAttribute("aria-label") || el.textContent || "زر").replace(/\s+/g, " ").trim().slice(0, 70) || "زر";
   }
   function visibleView() {
-    var v = ["home", "support", "plans", "subscribe", "login", "owner", "system", "dash"].filter(function (x) {
+    var v = ["home", "support", "plans", "auth", "subscribe", "login", "owner", "system", "dash"].filter(function (x) {
       var e = $("#view-" + x); return e && !e.classList.contains("hidden");
     })[0] || "";
     var tab = document.querySelector("#dashTabs button.active");
@@ -89,6 +89,10 @@
       if (seq !== actionSeq) { clearInterval(timer); return; }
       var toastOpen = $("#toastModal").classList.contains("open");
       var toastText = $("#toastText").textContent;
+      if (el.id === "toastOk" && before.toast && !toastOpen)
+        return finish("ok", "أُغلقت رسالة النتيجة. تابع من القسم الظاهر.");
+      if ((el.id === "confirmNo" || el.id === "confirmYes") && before.confirm && !$("#confirmModal").classList.contains("open"))
+        return finish("ok", el.id === "confirmNo" ? "أُلغي الإجراء ولم يُنفذ شيء." : "تم تأكيد الإجراء؛ تابع النتيجة الظاهرة.");
       if (toastOpen && toastText && toastText !== before.toast)
         return finish(/تعذر|فشل|غير صحيح|أدخل|يلزم|لا |لم |انتهت|مرفوض|قيد الإثبات|لن ندّعي/.test(toastText) ? "fail" : "ok", toastText);
       if ($("#confirmModal").classList.contains("open") && !before.confirm)
@@ -118,8 +122,8 @@
   };
 
 
-  var VIEWS = ["home", "support", "plans", "subscribe", "login", "owner", "system", "dash"];
-  var VIEW_BOXES = { subscribe: "#accountBox", login: "#loginBox", owner: "#ownerBox",
+  var VIEWS = ["home", "support", "plans", "auth", "subscribe", "login", "owner", "system", "dash"];
+  var VIEW_BOXES = { auth: "#authBox", subscribe: "#accountBox", login: "#loginBox", owner: "#ownerBox",
                      system: "#systemBox", dash: "#tabBody" };
   function ensureViewContent(view) {
     var el = $("#view-" + view);
@@ -128,7 +132,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=322#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=330#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -140,6 +144,7 @@
     // Render BEFORE revealing: a render error can never leave a blank page,
     // because every dynamic section also ships a visible static fallback.
     try {
+      if (view === "auth") renderAuth();
       if (view === "subscribe") renderAccount();
       if (view === "login") renderLogin();
       if (view === "owner") renderOwner();
@@ -151,9 +156,10 @@
       if (el) el.classList.toggle("hidden", v !== view);
     });
     ensureViewContent(view);
-    var navView = (view === "system" || view === "dash") ? "login" : view;
+    var navView = (view === "system" || view === "dash" || view === "login" || view === "owner" || view === "subscribe") ? "auth" : view;
     document.querySelectorAll("#mainNav button").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.view === navView);
+      b.classList.toggle("active", b.dataset.view === navView ||
+        (b.id === "authBtn" && navView === "auth"));
     });
     try { history.replaceState(null, "", "#" + view); } catch (e) {}
     requestAnimationFrame(function () {
@@ -162,6 +168,7 @@
   }
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+  bindAuthButton();
   var theme = store.get("theme", "mint");
   document.body.dataset.theme = theme; $("#themeSel").value = theme;
   $("#themeSel").onchange = function () { document.body.dataset.theme = this.value; store.set("theme", this.value);
@@ -290,6 +297,274 @@
     var timer = setInterval(tick, 1000); tick();
   }
 
+
+
+  // ---- home speed dashboard: real agent measurement, dynamic chart ----
+  function homeSpeedHistory() { return store.get("homeSpeedHistory", []); }
+  function renderHomeSpeed(sample) {
+    var hist = homeSpeedHistory();
+    var last = sample || hist[hist.length - 1] || null;
+    var d = $("#homeSpeedDown"), u = $("#homeSpeedUp"), pg = $("#homeSpeedPing");
+    if (d) d.textContent = last ? last.down : "--";
+    if (u) u.textContent = last ? last.up : "--";
+    if (pg) pg.textContent = last && last.ping != null ? last.ping : "--";
+    var chart = $("#homeSpeedChart");
+    if (chart) {
+      if (!hist.length) chart.innerHTML = "<p>لا سجل سرعة بعد — اضغط «افحص السرعة الآن» لقياس حقيقي أول.</p>";
+      else {
+        var max = Math.max.apply(null, hist.map(function (x) { return Math.max(x.down || 0, x.up || 0); })) * 1.15 || 1;
+        var W = 640, H = 180;
+        function pts(key) {
+          if (hist.length === 1) return "0," + (H - 20 - (hist[0][key] || 0) / max * (H - 40)) +
+            " " + W + "," + (H - 20 - (hist[0][key] || 0) / max * (H - 40));
+          return hist.map(function (x, i) {
+            return (i / (hist.length - 1) * W) + "," + (H - 20 - (x[key] || 0) / max * (H - 40));
+          }).join(" ");
+        }
+        chart.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart speed-chart" role="img" ' +
+          'aria-label="رسم بياني ديناميكي لسرعة التنزيل والرفع">' +
+          '<polyline class="speed-line down" points="' + pts("down") + '" fill="none" stroke="var(--brand)" stroke-width="4"/>' +
+          '<polyline class="speed-line up" points="' + pts("up") + '" fill="none" stroke="var(--accent)" stroke-width="4"/>' +
+          hist.map(function (x, i) {
+            var cx = hist.length === 1 ? W / 2 : i / (hist.length - 1) * W;
+            return '<circle cx="' + cx + '" cy="' + (H - 20 - (x.down || 0) / max * (H - 40)) + '" r="5" fill="var(--brand)"/>';
+          }).join("") + "</svg>" +
+          '<p><span class="badge">تنزيل Mbps</span> <span class="badge demo">رفع Mbps</span> ' +
+          "آخر قياس حقيقي: " + esc(last.at || "--") + "</p>";
+      }
+    }
+    var histEl = $("#homeSpeedHistory");
+    if (histEl) histEl.innerHTML = hist.length
+      ? "<h4>سجل آخر القياسات</h4><ul>" + hist.slice(-5).reverse().map(function (x) {
+          return "<li>" + esc(x.at || "--") + " — تنزيل <strong>" + x.down + "</strong> Mbps، رفع <strong>" +
+            x.up + "</strong> Mbps، بنق <strong>" + (x.ping == null ? "--" : x.ping + "ms") + "</strong></li>";
+        }).join("") + "</ul>"
+      : "";
+  }
+  function bindHomeSpeed() {
+    var btn = $("#homeSpeedBtn"); if (!btn) return;
+    renderHomeSpeed(null);
+    btn.onclick = function () {
+      var status = $("#homeSpeedStatus");
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner light"></span> جارٍ فحص السرعة الحقيقي…';
+      if (status) status.innerHTML = '<div class="notice"><span class="spinner"></span> نشغّل الوسيط ونقترن به ثم نقيس التنزيل والرفع والبنق من جهازك؛ مهلة حتى 60 ثانية، لا تغلق الصفحة.</div>';
+      ensurePaired(status).then(function () { return agentPost("/api/speedtest", {}, 65000); })
+        .then(function (r) {
+          if (!r.ok) throw new Error(r.error || "تعذر قياس السرعة");
+          var sample = r.sample;
+          var hist = (r.speedHistory && r.speedHistory.length) ? r.speedHistory
+            : C.recordSpeed(homeSpeedHistory(), sample);
+          store.set("homeSpeedHistory", hist.slice(-30));
+          renderHomeSpeed(sample);
+          if (status) status.innerHTML = '<div class="notice">✅ اكتمل فحص السرعة الحقيقي: تنزيل <strong>' +
+            sample.down + ' Mbps</strong>، رفع <strong>' + sample.up + ' Mbps</strong>، بنق <strong>' +
+            (sample.ping == null ? "--" : sample.ping + "ms") + '</strong>.</div>';
+          toast("فحص السرعة الحقيقي: تنزيل " + sample.down + " Mbps، رفع " + sample.up + " Mbps.");
+        }).catch(function (e) {
+          if (status) status.innerHTML = '<div class="notice err">تعذر فحص السرعة: ' + esc(e.message) +
+            ' الخطوة التالية: تأكد من الإنترنت وأن الوسيط يعمل في الخلفية، ثم أعد المحاولة. لم نعرض أي قيمة وهمية.</div>';
+          toast("تعذر فحص السرعة: " + e.message);
+        }).then(function () {
+          btn.disabled = false; btn.textContent = "افحص السرعة الآن";
+        });
+    };
+  }
+  bindHomeSpeed();
+
+  // ---- live Riyadh clock + Tak Alkhaleej latest episode ----
+  function startClock() {
+    var el = $("#liveClock"); if (!el) return;
+    function tick() {
+      var now = new Date();
+      try {
+        var time = new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh",
+          hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(now);
+        var greg = new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh",
+          weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+        var hijri = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", { timeZone: "Asia/Riyadh",
+          day: "numeric", month: "long", year: "numeric" }).format(now);
+        el.textContent = "🕐 " + time + " بتوقيت الرياض — " + greg + " — " + hijri;
+      } catch (e) { el.textContent = now.toLocaleString("ar-SA"); }
+    }
+    tick(); setInterval(tick, 1000);
+  }
+  var PODCAST_LATEST_URL = "https://halshuhib.github.io/netguard-pro/podcast/latest.json";
+  var podcastEpisode = null;
+  function loadPodcastLatest() {
+    var btn = $("#podcastBtn"); if (!btn) return Promise.resolve(null);
+    return fetch(PODCAST_LATEST_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (ep) {
+        podcastEpisode = ep;
+        btn.textContent = "🎙️ تك الخليج — أحدث حلقة: " + (ep.title || "حلقة اليوم") +
+          (ep.date ? " (" + ep.date + ")" : "");
+        btn.title = "تشغيل أحدث حلقة داخليًا دون مغادرة الصفحة";
+        return ep;
+      }).catch(function () {
+        btn.textContent = "🎙️ تك الخليج — أحدث حلقة (تعذر جلبها الآن، اضغط للمحاولة)";
+        return null;
+      });
+  }
+  function bindPodcast() {
+    var btn = $("#podcastBtn"); if (!btn) return;
+    loadPodcastLatest();
+    setInterval(loadPodcastLatest, 15 * 60 * 1000);
+    btn.onclick = function () {
+      var box = $("#podcastPlayer");
+      var play = function (ep) {
+        if (!ep || !ep.audioUrl) return toast("تعذر جلب أحدث حلقة تك الخليج الآن؛ تحقق من الإنترنت ثم أعد المحاولة.");
+        box.classList.remove("hidden");
+        box.innerHTML = '<strong>🎙️ ' + esc(ep.title || "تك الخليج — أحدث حلقة") + '</strong>' +
+          (ep.date ? ' <span class="badge">' + esc(ep.date) + '</span>' : '') +
+          (ep.duration ? ' <span class="badge">' + esc(ep.duration) + '</span>' : '') +
+          '<audio id="podcastAudio" controls autoplay preload="metadata" style="width:100%;margin-top:8px" src="' +
+          esc(ep.audioUrl) + '"></audio><p>تُشغّل الحلقة داخليًا هنا دون فتح صفحة جديدة، ويتحدث الزر تلقائيًا عند صدور حلقة أحدث.</p>';
+        var audio = box.querySelector("#podcastAudio");
+        if (audio) audio.play().catch(function () {
+          toast("جهزت أحدث حلقة تك الخليج؛ اضغط زر التشغيل في المشغّل الظاهر.");
+        });
+        toast("تُشغّل الآن أحدث حلقة: " + (ep.title || "تك الخليج") + ".");
+      };
+      if (podcastEpisode) play(podcastEpisode);
+      else loadPodcastLatest().then(play);
+    };
+  }
+  startClock(); bindPodcast();
+
+  // ---- unified login: one «دخول» button, owner vs subscriber by email ----
+  function signedInRole() {
+    if (ownerSession && cloudUser && Cloud && Cloud.isOwner(cloudUser))
+      return { kind: "owner", label: "حسين — مالك المنصة" };
+    if (subscriberSession && state.account)
+      return { kind: "subscriber", label: state.account.name + " — مشترك" };
+    if (cloudUser && Cloud && Cloud.isOwner(cloudUser) && cloudUser.emailVerified)
+      return { kind: "owner", label: "حسين — مالك المنصة" };
+    return null;
+  }
+  function updateAuthButton() {
+    var btn = $("#authBtn"), chip = $("#authUserChip"); if (!btn) return;
+    var role = signedInRole();
+    btn.textContent = role ? "خروج" : "دخول";
+    btn.setAttribute("aria-label", role ? "خروج من الحساب" : "دخول");
+    if (chip) {
+      chip.textContent = role ? role.label : "";
+      chip.classList.toggle("hidden", !role);
+    }
+  }
+  function signOutAll() {
+    var done = function () {
+      ownerSession = false; subscriberSession = false;
+      state.account = null; cloudProfile = null; state.systemUser = null; cloudUser = null;
+      updateAuthButton(); show("home");
+      toast("خرجت ومُسحت جلستك من هذا الجهاز. زر «دخول» جاهز متى عدت.");
+    };
+    if (Cloud && Cloud.ready) Cloud.signOut().then(done).catch(done); else done();
+  }
+  function bindAuthButton() {
+    var btn = $("#authBtn"); if (!btn) return;
+    btn.onclick = function () {
+      if (signedInRole()) signOutAll(); else show("auth");
+    };
+    updateAuthButton();
+  }
+  function ownerSignInFlow(pw, remember) {
+    return Cloud.signIn(OWNER_EMAIL, pw, remember).then(function (u) {
+      if (!u.emailVerified) {
+        return Cloud.sendVerify(u).then(function () { return Cloud.signOut(); })
+          .then(function () { throw new Error("بريد مالك المنصة غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق إلى بريدك. وثّقه ثم سجّل دخولك."); });
+      }
+      ownerSession = true; cloudUser = u;
+      return Cloud.ensureOwnerRecord().catch(function () {})
+        .then(function () { return loadPricing(); })
+        .then(function (pricing) {
+          if (pricing && pricing.plans) return null;
+          return Cloud.savePricing({ plans: defaultPlans(), annualDiscountPercent: 0, trialDays: 14 })
+            .then(function () { return loadPricing(); });
+        }).catch(function () {})
+        .then(function () {
+          updateAuthButton(); show("owner");
+          toast("أهلًا حسين، دخلت لوحة مالك المنصة." + (remember ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
+        });
+    });
+  }
+  function renderAuth() {
+    var box = $("#authBox"); if (!box) return;
+    updateAuthButton();
+    var role = signedInRole();
+    if (role && role.kind === "owner") {
+      box.innerHTML = '<div class="card"><h3>أهلًا حسين ✅</h3>' +
+        '<p>أنت داخل بصفتك <strong>مالك المنصة الأساسي</strong> (' + OWNER_EMAIL + ').</p>' +
+        '<div class="row"><button class="btn" id="authGoOwner">لوحة مالك المنصة</button>' +
+        '<button class="btn ghost" id="authLogout">خروج</button></div></div>';
+      box.querySelector("#authGoOwner").onclick = function () { show("owner"); };
+      box.querySelector("#authLogout").onclick = signOutAll;
+      return;
+    }
+    if (role && role.kind === "subscriber") {
+      box.innerHTML = '<div class="card"><h3>أهلًا ' + esc(state.account.name) + ' ✅</h3>' +
+        '<p>أنت داخل حساب اشتراكك (' + esc(state.account.email) + ').</p>' +
+        '<div class="row"><button class="btn" id="authGoSystem">دخول نظام الشبكة</button>' +
+        '<button class="btn ghost" data-go="subscribe">حساب الاشتراك والترقية والدعم</button>' +
+        '<button class="btn ghost" id="authLogout">خروج</button></div></div>';
+      box.querySelector("#authGoSystem").onclick = function () { show("system"); };
+      box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+      box.querySelector("#authLogout").onclick = signOutAll;
+      return;
+    }
+    box.innerHTML = '<div class="card"><h3>دخول</h3>' +
+      '<p>أدخل بريدك وكلمة مرورك؛ يميّز النظام مالك المنصة عن المشترك تلقائيًا بالبريد.</p>' +
+      '<form id="authLoginForm" method="post" autocomplete="on">' +
+      '<label>البريد الإلكتروني</label><input id="authEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حسابك">' +
+      '<label>كلمة المرور</label><div class="pw"><input id="authPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="authPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+      rememberHtml("authRemember") +
+      '<p><button class="btn" id="authLoginBtn" type="submit">دخول</button> ' +
+      '<button class="btn ghost" id="authReset" type="button">نسيت كلمة المرور؟</button> ' +
+      '<button class="btn ghost" type="button" data-go="subscribe">مشترك جديد</button></p>' +
+      '<p id="authOwnerFirst" class="hidden">أول مرة لمالك المنصة؟ ' +
+      '<button class="btn ghost" id="authOwnerSetPass" type="button">ضبط كلمة المرور وتوثيق البريد</button></p>' +
+      '<div id="authResetStatus" aria-live="polite"></div></form></div>';
+    bindEyes(box); bindRemember(box, "authRemember");
+    box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+    var emailEl = box.querySelector("#authEmail");
+    emailEl.oninput = function () {
+      box.querySelector("#authOwnerFirst").classList.toggle("hidden",
+        emailEl.value.trim().toLowerCase() !== OWNER_EMAIL);
+    };
+    box.querySelector("#authReset").onclick = function () {
+      requestPasswordReset(emailEl.value, this, box.querySelector("#authResetStatus"));
+    };
+    box.querySelector("#authOwnerSetPass").onclick = function () {
+      var pw = box.querySelector("#authPass").value;
+      if (pw.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
+      Cloud.signUp(OWNER_EMAIL, pw, rememberValue(box, "authRemember"))
+        .then(function (u) { return Cloud.sendVerify(u); })
+        .then(function () { return Cloud.signOut(); })
+        .then(function () { toast("ضُبطت كلمة مرور مالك المنصة وأُرسل بريد التوثيق. وثّق بريدك ثم ادخل من زر «دخول»."); })
+        .catch(function (e) { toast(Cloud.errAr(e)); });
+    };
+    box.querySelector("#authLoginForm").onsubmit = function (ev) {
+      ev.preventDefault();
+      var email = emailEl.value.trim().toLowerCase();
+      var pw = box.querySelector("#authPass").value;
+      if (!email) return toast("أدخل بريدك الإلكتروني.");
+      if (!pw) return toast("أدخل كلمة المرور.");
+      var remember = rememberValue(box, "authRemember");
+      if (email === OWNER_EMAIL) {
+        ownerSignInFlow(pw, remember).catch(function (e) { toast(Cloud.errAr(e)); });
+        return;
+      }
+      Cloud.signIn(email, pw, remember)
+        .then(function (u) { cloudUser = u; return loadCloudProfile(u); })
+        .then(function () {
+          updateAuthButton(); renderAuth();
+          toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك." +
+            (remember ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
+        })
+        .catch(function (e) { toast(Cloud.errAr(e)); });
+    };
+  }
+
   // ---- platform owner: primary & sole, Firebase Auth, verified email ----
   var OWNER_EMAIL = "halshuhiyb@gmail.com";
   var ownerSession = false;
@@ -309,7 +584,7 @@
         '<div id="ownerPanel"><p><span class="spinner"></span> جارٍ تحميل بيانات المنصة من Firestore…</p></div></div>';
       renderOwnerPanel(box.querySelector("#ownerPanel"));
       box.querySelector("#ownerLogout").onclick = function () {
-        Cloud.signOut().then(function () { ownerSession = false; renderOwner(); toast("خرجت من لوحة مالك المنصة ومُسحت جلستك من هذا الجهاز."); });
+        Cloud.signOut().then(function () { ownerSession = false; cloudUser = null; updateAuthButton(); renderOwner(); toast("خرجت من لوحة مالك المنصة ومُسحت جلستك من هذا الجهاز."); });
       };
       return;
     }
@@ -358,7 +633,7 @@
           })
           .catch(function () {})
           .then(function () {
-            renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase." + (rememberValue(box, "ownerRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
+            updateAuthButton(); renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase." + (rememberValue(box, "ownerRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
           });
       }).catch(function (e) { toast(Cloud.errAr(e)); });
     };
@@ -380,8 +655,8 @@
       box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
       box.querySelector("#loginLogout").onclick = function () {
         Cloud.signOut().then(function () {
-          subscriberSession = false; state.account = null; cloudProfile = null; state.systemUser = null;
-          renderLogin(); toast("خرجت من حساب المشترك ومُسحت جلستك من هذا الجهاز وقُفل دخول النظام.");
+          subscriberSession = false; state.account = null; cloudProfile = null; state.systemUser = null; cloudUser = null;
+          updateAuthButton(); renderLogin(); toast("خرجت من حساب المشترك ومُسحت جلستك من هذا الجهاز وقُفل دخول النظام.");
         });
       };
       return;
@@ -403,10 +678,10 @@
     };
     box.querySelector("#loginBtn").onclick = function () {
       var email = box.querySelector("#loginEmail").value.trim().toLowerCase();
-      if (email === OWNER_EMAIL) { show("owner"); return toast("هذا بريد مالك المنصة؛ دخولك من «دخول مالك المنصة» لا من دخول المشترك."); }
+      if (email === OWNER_EMAIL) { show("auth"); return toast("هذا بريد مالك المنصة؛ ادخل من لوحة «دخول» الموحدة وسيتعرف النظام عليك تلقائيًا."); }
       Cloud.signIn(email, box.querySelector("#loginPass").value, rememberValue(box, "loginRemember"))
         .then(function (u) { return loadCloudProfile(u); })
-        .then(function () { renderLogin(); toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك السحابي." + (rememberValue(box, "loginRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط.")); })
+        .then(function () { updateAuthButton(); renderLogin(); toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك السحابي." + (rememberValue(box, "loginRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط.")); })
         .catch(function (e) { toast(Cloud.errAr(e)); });
     };
   }
@@ -852,7 +1127,7 @@
       confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة في حسابك السحابي.", function () {
         Cloud.signOut().then(function () {
           state.systemUser = null; subscriberSession = false; state.account = null; cloudProfile = null;
-          show("home"); toast("خرجت من حساب الاشتراك ومُسحت جلستك من هذا الجهاز.");
+          cloudUser = null; updateAuthButton(); show("home"); toast("خرجت من حساب الاشتراك ومُسحت جلستك من هذا الجهاز.");
         });
       });
     };
@@ -891,7 +1166,7 @@
   function renderSystem() {
     var box = $("#systemBox");
     if (!state.account && !state.demo) {
-      box.innerHTML = '<div class="notice warn">ادخل من «دخول المشترك» أولًا، ثم عد هنا لدخول النظام. لا دخول تجريبي؛ اللوحة لشبكتك الحقيقية فقط.</div><p><button class="btn" data-go="login">دخول المشترك</button></p>';
+      box.innerHTML = '<div class="notice warn">ادخل من زر «دخول» أولًا، ثم عد هنا لدخول النظام. لا دخول تجريبي؛ اللوحة لشبكتك الحقيقية فقط.</div><p><button class="btn" data-go="auth">دخول</button></p>';
       box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
       return;
     }
@@ -1997,14 +2272,18 @@
     loadPricing();
     Cloud.onAuth(function (u) {
       cloudUser = u;
-      if (!u) { ownerSession = false; return; }
+      if (!u) { ownerSession = false; subscriberSession = false; updateAuthButton(); return; }
       if (Cloud.isOwner(u)) {
         ownerSession = !!u.emailVerified;
+        updateAuthButton();
         if (visibleView().split("/")[0] === "owner") renderOwner();
+        if (visibleView().split("/")[0] === "auth") renderAuth();
         return;
       }
       if (!state.account) loadCloudProfile(u).then(function () {
+        updateAuthButton();
         var v = visibleView().split("/")[0];
+        if (v === "auth") renderAuth();
         if (v === "login") renderLogin();
         if (v === "subscribe") renderAccount();
       }).catch(function () {});

@@ -115,3 +115,9 @@ main>div[id^="view-"]{scroll-margin-top:150px}
 .owner-loading-note{color:var(--muted);font-size:15px}
 .locked-card{border:2px dashed var(--warn,#d97706);background:linear-gradient(180deg,#fffaf0,#fff)}
 .locked-card h3{color:#92400e}
+
+.clockbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 16px;font-weight:700}
+#authUserChip{white-space:nowrap}
+
+.speed-chart{width:100%;height:auto;background:var(--surface,#fff);border-radius:12px}
+.speed-line{stroke-linejoin:round;stroke-linecap:round;transition:all .6s ease}
