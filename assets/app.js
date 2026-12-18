@@ -159,7 +159,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=340#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=341#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -214,7 +214,7 @@
     return { all: all, used: all[key] || 0, limit: FREE_LIMITS[key] || 0 };
   }
   function freeCounterText(key) {
-    if (freeUnlimited()) return "اشتراكك يفتح هذه الخدمة دون حد يومي.";
+    if (freeUnlimited()) return ownerSession ? "مالك المنصة: كامل خدمات أعلى باقة دون حد يومي ودون اشتراك." : "اشتراكك يفتح هذه الخدمة دون حد يومي.";
     var u = freeUsage(key);
     return "المجاني اليوم: استخدمت " + u.used + " من " + u.limit + "، المتبقي " + Math.max(0, u.limit - u.used) + ".";
   }
@@ -587,9 +587,11 @@
     if (role && role.kind === "owner") {
       box.innerHTML = '<div class="card"><h3>أهلًا حسين ✅</h3>' +
         ownerPlanCardHtml() + '<p>أنت داخل بصفتك <strong>مالك المنصة الأساسي</strong> (' + OWNER_EMAIL + ').</p>' +
-        '<div class="row"><button class="btn" id="authGoOwner">لوحة مالك المنصة</button>' +
+        '<div class="row"><button class="btn" id="authGoSystemOwner">دخول نظام الشبكة — كل الخدمات</button>' +
+        '<button class="btn ghost" id="authGoOwner">إدارة البوابة</button>' +
         '<button class="btn ghost" id="authLogout">خروج</button></div></div>';
       box.querySelector("#authGoOwner").onclick = function () { show("owner"); };
+      box.querySelector("#authGoSystemOwner").onclick = function () { show("system"); }; bindGo(box);
       box.querySelector("#authLogout").onclick = signOutAll;
       return;
     }
@@ -674,7 +676,7 @@
         '(مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات، ولا يرى شبكات المشتركين).</p>' +
         '<div class="row"><button class="btn ghost" id="ownerLogout">خروج مالك المنصة</button></div>' +
         '<div id="ownerPanel"><p><span class="spinner"></span> جارٍ تحميل بيانات المنصة من Firestore…</p></div></div>';
-      renderOwnerPanel(box.querySelector("#ownerPanel"));
+      bindGo(box); renderOwnerPanel(box.querySelector("#ownerPanel"));
       box.querySelector("#ownerLogout").onclick = function () {
         Cloud.signOut().then(function () { ownerSession = false; cloudUser = null; updateAuthButton(); renderOwner(); toast("خرجت من لوحة مالك المنصة ومُسحت جلستك من هذا الجهاز."); });
       };
@@ -828,11 +830,21 @@
     if (!state.account) return null;
     return platformPlans().filter(function (pl) { return pl.id === state.account.planId; })[0] || null;
   }
+  function topPlan() {
+    return platformPlans().slice().sort(function (a, b) { return (+b.price || 0) - (+a.price || 0); })[0] || null;
+  }
   function ownerPlanCardHtml() {
+    var top = topPlan();
     return '<div class="card owner-plan-card"><h3>باقتي الحالية</h3>' +
       '<div class="price">مالك المنصة</div>' +
-      '<p><span class="badge">تعمل الآن</span> أنت مالك المنصة الأساسي؛ لا باقة اشتراك لك، ' +
-      'ولا تستطيع الاشتراك بأي باقة، ولا تدخل عدّ العملاء أو الإيرادات. لوحتك للإدارة فقط.</p></div>';
+      '<p><span class="badge">تعمل الآن</span> لك كامل مواصفات أعلى باقة' +
+      (top ? ' «' + esc(top.name) + '»' : '') + ' بجميع خدماتها دون حدود مجانية ودون اشتراك، ' +
+      'بالإضافة إلى إدارة البوابة. لا باقة اشتراك تشتريها، ولا تدخل عدّ العملاء أو الإيرادات، ولا ترى شبكات المشتركين.</p>' +
+      '<p><button class="btn" type="button" data-go="system">استخدم كل خدمات أعلى باقة</button> ' +
+      '<button class="btn ghost" type="button" data-go="owner">إدارة البوابة</button></p></div>';
+  }
+  function bindGo(scope) {
+    scope.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
   }
   function subscriberPlanCardHtml() {
     var cur = currentPlanObj(), expired = subscriptionExpired();
@@ -1532,6 +1544,11 @@
   }
   function renderAccount() {
     var box = $("#accountBox");
+    if (signedInRole() && signedInRole().kind === "owner") {
+      box.innerHTML = ownerPlanCardHtml() +
+        '<div class="notice">أنت مالك المنصة؛ لا طلب اشتراك لك. استخدم كل خدمات أعلى باقة من نظام الشبكة، وأدر البوابة من لوحة مالك المنصة.</div>';
+      bindGo(box); return;
+    }
     if (!state.account) {
       var holder = { coupon: null };
       box.innerHTML = '<div class="card"><h3>طلب اشتراك ذاتي — تجربة مجانية 14 يومًا</h3>' +
@@ -1719,6 +1736,20 @@
   ];
   function renderSystem() {
     var box = $("#systemBox");
+    if (signedInRole() && signedInRole().kind === "owner") {
+      box.innerHTML = ownerPlanCardHtml() + '<div class="card"><h3>دخول نظام الشبكة — مالك المنصة</h3>' +
+        '<p>تدخل بكامل مواصفات أعلى باقة وجميع خدماتها دون حدود مجانية ودون اشتراك، ' +
+        'وتظهر أقسام إدارة البوابة منفصلة في القائمة الجانبية.</p>' +
+        '<p><button class="btn" id="ownerEnterSystem">دخول كل الخدمات الآن</button></p></div>';
+      bindGo(box);
+      box.querySelector("#ownerEnterSystem").onclick = function () {
+        state.systemUser = { id: "owner", label: "مالك المنصة — أعلى باقة كاملة",
+          tabs: ["overview", "wifi", "sites", "speed", "devices", "services", "diag"] };
+        state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices());
+        openDash();
+      };
+      return;
+    }
     if (!state.account && !state.demo) {
       box.innerHTML = '<div class="notice warn">ادخل من زر «دخول» أولًا، ثم عد هنا لدخول النظام. لا دخول تجريبي؛ اللوحة لشبكتك الحقيقية فقط.</div><p><button class="btn" data-go="auth">دخول</button></p>';
       box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
@@ -1746,7 +1777,20 @@
     var banner = $("#modeBanner");
     banner.className = "notice real-mode";
     banner.innerHTML = "✅ <strong>شبكتك الحقيقية فقط:</strong> لا بطاقات تجريبية. ما لم يأتِ من مودمك عبر الوسيط يظهر فارغًا أو «--».";
-    document.querySelectorAll("#dashTabs button").forEach(function (b) {
+    var oldOwnerGroup = document.querySelector("#ownerSideGroup");
+    if (oldOwnerGroup) oldOwnerGroup.remove();
+    if (signedInRole() && signedInRole().kind === "owner") {
+      var grp = document.createElement("div"); grp.id = "ownerSideGroup";
+      grp.innerHTML = '<div class="side-group">إدارة البوابة — مالك المنصة</div>' +
+        '<button type="button" data-go="owner">👑 لوحة مالك المنصة</button>' +
+        '<button type="button" data-go="owner">📦 إدارة الباقات والمشتركين</button>' +
+        '<button type="button" data-go="owner">💰 الإدارة المالية والفوترة</button>' +
+        '<button type="button" data-go="owner">💬 التواصل والدعم</button>';
+      $("#dashTabs").appendChild(grp); bindGo(grp);
+      $("#dashTitle").textContent = "لوحة شبكتي — مالك المنصة (أعلى باقة كاملة)";
+      banner.innerHTML = "👑 <strong>مالك المنصة:</strong> كامل مواصفات أعلى باقة بجميع خدماتها دون حدود مجانية ودون اشتراك، وأقسام إدارة البوابة منفصلة أسفل القائمة الجانبية. شبكتك الحقيقية فقط؛ ما لم يأتِ من مودمك يظهر فارغًا أو «--».";
+    }
+    document.querySelectorAll("#dashTabs button[data-tab]").forEach(function (b) {
       b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
       b.onclick = function () { renderTab(b.dataset.tab); };
     });
@@ -2655,7 +2699,7 @@
 
   function renderTab(tab) {
     currentTab = tab;
-    document.querySelectorAll("#dashTabs button").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === tab); });
+    document.querySelectorAll("#dashTabs button[data-tab]").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === tab); });
     var n = state.net, body = $("#tabBody");
     if (tab === "overview") {
       var now = new Date();
