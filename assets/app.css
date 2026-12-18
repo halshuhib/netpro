@@ -502,7 +502,7 @@ body.auth-open{overflow:hidden}
 .wiz-summary{border:1.5px solid #8fd6ae;background:#e6f7ee;border-radius:16px;padding:16px}
 .wiz-summary li{margin:6px 0}
 
-/* v3.12.7 stable screen: no distraction, no layout jump */
+/* v3.12.8 stable screen: no distraction, no layout jump */
 html{scrollbar-gutter:stable;scroll-behavior:auto}
 .auto-status,.live-dot{animation:none!important}
 .live-card,.kpi-card,.quick-card,.feature-card{transition:none!important}
@@ -510,3 +510,7 @@ html{scrollbar-gutter:stable;scroll-behavior:auto}
 #wizStatus,#capResult{min-height:8px}
 .portal-footer-inner{min-height:44px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Auth tabs are instant silent navigation: never show a loading spinner. */
+.auth-tabs button[aria-busy="true"]{opacity:1;cursor:pointer}
+.auth-tabs button[aria-busy="true"]::after{content:none;display:none}
