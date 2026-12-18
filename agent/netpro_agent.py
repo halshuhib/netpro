@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.4.2 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.4.3 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -17,7 +17,7 @@ import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, th
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-VERSION = "3.4.2"
+VERSION = "3.4.3"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")

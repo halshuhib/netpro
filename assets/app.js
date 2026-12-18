@@ -159,7 +159,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=342#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=343#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -1847,7 +1847,7 @@
     if (box) {
       var actions = '<button class="btn ghost" id="refreshAgentBtn" type="button">تحديث الحالة</button>';
       if (h.kind === "old")
-        actions += '<a class="btn warn" href="NetPro-Setup.bat" download>تحديث الوسيط مرة واحدة</a>';
+        actions += '<a class="btn warn updateAgentLink" href="NetPro-Setup.bat" download>تحديث الوسيط مرة واحدة</a>';
       else if (h.kind === "current" && state.agent.paired)
         actions += '<button class="btn" id="liveConnectBtn" type="button">اتصال بالمودم</button>';
       else if (h.kind === "stopped")
@@ -1856,6 +1856,12 @@
       box.innerHTML = '<div class="notice ' + (h.kind === "current" ? "" : "warn") + '">' + agentHealthLine() +
         (h.checkedAt ? ' <small>آخر فحص: ' + esc(h.checkedAt) + ' — يُعاد الفحص تلقائيًا كل 10 ثوانٍ.</small>' : '') +
         '<div class="row" style="justify-content:center">' + actions + '</div></div>';
+      var updStart = store.get("agentUpdateStartedAt", null);
+      if ((h.kind === "old" || h.kind === "stopped") && updStart) {
+        var el = Math.max(0, Math.floor((Date.now() - updStart) / 1000));
+        box.innerHTML += '<div class="notice">⏱️ التحديث جارٍ منذ ' + el + ' ثانية — المهلة القصوى المتوقعة 35 ثانية، المتبقي ' + Math.max(0, 35 - el) + ' ثانية. المرحلة الحالية: انتظار رد الوسيط الجديد.</div>';
+      }
+      box.querySelectorAll(".updateAgentLink").forEach(function (a) { a.onclick = function () { store.set("agentUpdateStartedAt", Date.now()); setTimeout(renderAgentHealth, 300); }; });
       var rb = $("#refreshAgentBtn");
       if (rb) rb.onclick = function () { refreshAgentHealth({ pair: true, manual: true }); };
       var cb = $("#liveConnectBtn");
@@ -1890,7 +1896,7 @@
     var prevHealth = state.agent.health || {};
     state.agent.health = h;
     if (h.kind === "current" && (prevHealth.kind === "old" || prevHealth.kind === "stopped"))
-      setTimeout(function () { toast("✅ نجح تحديث الوسيط إلى الإصدار " + h.version + " ويعمل الآن في الخلفية."); }, 100);
+      store.set("agentUpdateStartedAt", null); setTimeout(function () { toast("✅ نجح تحديث الوسيط إلى الإصدار " + h.version + " ويعمل الآن في الخلفية."); }, 100);
     diagState.agent = found; diagState.scannedAt = new Date().toISOString();
     renderAgentHealth();
     return h;
@@ -2239,6 +2245,7 @@
   }
   discoverAndPair();
   setInterval(function () { if (!document.hidden && !autoStartRun) refreshAgentHealth({ pair: true }); }, 10000);
+  setInterval(function () { if (!document.hidden && store.get("agentUpdateStartedAt", null)) renderAgentHealth(); }, 1000);
   var heroAuto = $("#autoStartBtn");
   if (heroAuto) heroAuto.onclick = function () { autoStartAgent($("#autoStartStatus")); };
   // ---- diagnostics: honest page-side checks + report (no secrets) ----

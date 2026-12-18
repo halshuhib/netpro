@@ -6,8 +6,10 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES=["agent/netpro_agent.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/cloud.js"]
 INSTALLER=r'''
 import base64, concurrent.futures, io, os, subprocess, sys, time, urllib.request, zipfile
+START=time.time()
 BASE=os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),"NetPro")
-def stage(n,msg): print("[%d/5] %s"%(n,msg),flush=True)
+def elapsed(): return int(time.time()-START)
+def stage(n,msg): print("[%d/5] %s (elapsed %ds)"%(n,msg,elapsed()),flush=True)
 def fail(msg,fix):
  print("[ERROR] "+msg,flush=True); print("Fix: "+fix,flush=True)
  print("Diagnostic log: "+os.path.join(BASE,"netpro-diagnostic.log"),flush=True)
@@ -31,7 +33,7 @@ def stop_old():
    try: urllib.request.urlopen("http://127.0.0.1:%d/api/status"%port,timeout=0.15); alive.append(port)
    except Exception: pass
   if not alive: print("      old agent stopped.",flush=True); return True
-  print("      waiting for old agent to stop...",flush=True); time.sleep(0.7)
+  print("      waiting for old agent to stop... elapsed %ds, timeout in %ds"%(elapsed(),max(0,int(deadline-time.time()))),flush=True); time.sleep(0.7)
  print("      old agent did not answer stop; continuing with safe replace.",flush=True); return False
 def extract():
  stage(2,"Extracting NetPro files (fast, one package)...")
@@ -63,7 +65,7 @@ def verify():
  while p.poll() is None:
   if time.time()>deadline:
    p.kill(); return fail("Verification timed out after 20 seconds.","Close NetPro windows, restart the PC once, then run setup again. If it repeats, send netpro-diagnostic.log.")
-  if time.time()-last>=2: print("      verifying... please wait",flush=True); last=time.time()
+  if time.time()-last>=2: print("      verifying... elapsed %ds, timeout in %ds"%(elapsed(),max(0,int(deadline-time.time()))),flush=True); last=time.time()
   time.sleep(0.25)
  out=p.stdout.read() if p.stdout else ""
  if out.strip(): print(out.strip(),flush=True)
