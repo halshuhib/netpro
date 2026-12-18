@@ -42,8 +42,25 @@
     isOwner: function (u) { return !!u && (u.email || "").toLowerCase() === OWNER_EMAIL; },
     onAuth: function (cb) { if (!ready) { cb(null); return; } auth().onAuthStateChanged(cb); },
     currentUser: function () { return ready ? auth().currentUser : null; },
-    signUp: function (email, pw) { return need() || auth().createUserWithEmailAndPassword(email, pw).then(function (r) { return r.user; }); },
-    signIn: function (email, pw) { return need() || auth().signInWithEmailAndPassword(email, pw).then(function (r) { return r.user; }); },
+    // Remember-me controls only the Firebase session persistence:
+    // LOCAL survives browser restarts on this device, SESSION ends with
+    // the browser session. The password itself is never stored by NetPro;
+    // the browser/password manager may save it via form autocomplete.
+    setPersistence: function (remember) {
+      if (need()) return need();
+      var P = root.firebase.auth.Auth.Persistence;
+      return auth().setPersistence(remember ? P.LOCAL : P.SESSION);
+    },
+    signUp: function (email, pw, remember) {
+      return need() || api.setPersistence(remember !== false).then(function () {
+        return auth().createUserWithEmailAndPassword(email, pw);
+      }).then(function (r) { return r.user; });
+    },
+    signIn: function (email, pw, remember) {
+      return need() || api.setPersistence(remember !== false).then(function () {
+        return auth().signInWithEmailAndPassword(email, pw);
+      }).then(function (r) { return r.user; });
+    },
     signOut: function () { return need() || auth().signOut(); },
     sendVerify: function (u) { return u.sendEmailVerification(); },
     resetPassword: function (email) { return need() || auth().sendPasswordResetEmail(email); },

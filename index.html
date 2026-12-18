@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=321">
+<link rel="stylesheet" href="assets/app.css?v=322">
 </head>
 <body data-theme="mint">
 <header class="top"><div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.2.1</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.2.2</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
@@ -134,13 +134,13 @@
 <!-- SUBSCRIBE -->
 <div id="view-subscribe" class="hidden">
   <h2>طلب اشتراك</h2>
-  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=321#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=322#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=321#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=322#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -148,18 +148,21 @@
   <h2>دخول مالك المنصة</h2>
   <div id="ownerBox"><div class="card owner-first-card"><h3>حساب مالك المنصة منشأ ✅ — أول دخول</h3>
   <p>حسابك مالك المنصة الأساسي الوحيد في Firebase: <strong dir="ltr">halshuhiyb@gmail.com</strong>. أول مرة اضبط كلمة مرورك ووثّق بريدك، ثم ادخل لوحتك.</p>
-  <label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" value="halshuhiyb@gmail.com" readonly>
-  <label>كلمة مرور جديدة (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass1" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass1" aria-label="إظهار كلمة المرور">👁</button></div>
+  <form id="ownerLoginForm" method="post" autocomplete="on">
+  <label>بريد مالك المنصة</label><input id="ownerEmail" name="username" type="email" dir="ltr" autocomplete="username" value="halshuhiyb@gmail.com" readonly>
+  <label>كلمة مرور جديدة (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass1" name="password" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass1" aria-label="إظهار كلمة المرور">👁</button></div>
   <label>أعد كلمة المرور</label><div class="pw"><input id="ownerPass2" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass2" aria-label="إظهار كلمة المرور">👁</button></div>
-  <p><button class="btn" id="ownerSetPass" type="button">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="button">دخول لوحة مالك المنصة</button></p>
+  <label class="remember"><input type="checkbox" id="ownerRemember" checked><span>تذكرني على هذا الجهاز<small>تبقى مسجلًا دون إعادة كلمة المرور، وقد يعرض متصفحك حفظها كما في تطبيقاتك السابقة. زر الخروج يمسح الجلسة.</small></span></label>
+  <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
+  <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=321#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=322#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=321#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=322#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -195,8 +198,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=321"></script>
-<script src="assets/cloud.js?v=321"></script>
-<script src="assets/app.js?v=321"></script>
+<script src="assets/core.js?v=322"></script>
+<script src="assets/cloud.js?v=322"></script>
+<script src="assets/app.js?v=322"></script>
 </body>
 </html>

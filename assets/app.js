@@ -128,7 +128,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=321#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=322#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -210,6 +210,86 @@
   }
   bindFreeTools();
 
+  // ---- remember-me + forgot-password (shared by owner & subscriber) ----
+  // Only the remember *choice* (a boolean) and the last reset timestamp
+  // are kept locally. Passwords are never written to localStorage or
+  // Firestore; the browser/password manager saves them through the
+  // credential forms' autocomplete attributes, as in his previous apps.
+  function rememberPref() { return store.get("rememberMe", true) !== false; }
+  function rememberHtml(id) {
+    return '<label class="remember"><input type="checkbox" id="' + id + '"' +
+      (rememberPref() ? " checked" : "") + '><span>تذكرني على هذا الجهاز' +
+      '<small>تبقى مسجلًا دون إعادة كلمة المرور، وقد يعرض متصفحك حفظها كما في تطبيقاتك السابقة. زر الخروج يمسح الجلسة.</small></span></label>';
+  }
+  function bindRemember(box, id) {
+    var c = box.querySelector("#" + id); if (!c) return;
+    c.onchange = function () {
+      store.set("rememberMe", c.checked);
+      setActionStatus("ok", c.checked
+        ? "«تذكرني على هذا الجهاز» مفعّل: ستبقى جلستك محفوظة بعد الدخول."
+        : "«تذكرني على هذا الجهاز» متوقف: جلستك تنتهي بإغلاق المتصفح.");
+    };
+  }
+  function rememberValue(box, id) {
+    var c = box.querySelector("#" + id);
+    return c ? c.checked : rememberPref();
+  }
+  var RESET_COOLDOWN_MS = 60000, RESET_TIMEOUT_MS = 15000;
+  function requestPasswordReset(email, btn, statusEl) {
+    email = String(email || "").trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+      return toast("أدخل بريد حسابك أولًا لإرسال رابط إعادة ضبط كلمة المرور.");
+    var saved = store.get("passwordResetCooldown", null);
+    var now = Date.now();
+    if (saved && saved.email === email && saved.until > now) {
+      var wait = Math.ceil((saved.until - now) / 1000);
+      if (statusEl) statusEl.innerHTML = '<div class="notice warn">أُرسل رابط إعادة الضبط قبل قليل؛ افتح أحدث رسالة في بريدك. يمكنك طلب رابط جديد بعد ' + wait + ' ثانية حتى لا تُلغى الروابط السابقة.</div>';
+      return toast("انتظر " + wait + " ثانية قبل طلب رابط إعادة ضبط جديد، وافتح أحدث رسالة وصلتك.");
+    }
+    if (btn) { btn.disabled = true; btn.textContent = "جارٍ إرسال رابط إعادة الضبط…"; }
+    if (statusEl) statusEl.innerHTML = '<div class="notice"><span class="spinner"></span> جارٍ إرسال رابط إعادة ضبط كلمة المرور إلى ' + esc(email) + '…</div>';
+    var timed = Promise.race([
+      Cloud.resetPassword(email),
+      new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error("انتهت مهلة إرسال رابط إعادة الضبط (15 ثانية)؛ تحقق من الإنترنت ثم أعد المحاولة.")); }, RESET_TIMEOUT_MS);
+      })
+    ]);
+    return timed.then(function () {
+      store.set("passwordResetCooldown", { email: email, until: Date.now() + RESET_COOLDOWN_MS });
+      if (statusEl) statusEl.innerHTML = '<div class="notice">✅ أُرسل رابط إعادة ضبط كلمة المرور إلى ' + esc(email) +
+        '. افتح أحدث رسالة فقط واضغط الرابط لتعيين كلمة جديدة، ثم عد وسجّل دخولك. إن لم تجدها فافحص البريد المزعج.</div>';
+      toast("أُرسل رابط إعادة ضبط كلمة المرور إلى بريدك؛ افتح أحدث رسالة فقط.");
+      startResetCooldown(btn, email);
+    }).catch(function (e) {
+      var msg = Cloud.errAr(e);
+      // A burst of requests locks Firebase reset mail too; cool down so
+      // repeated clicks cannot cancel the newest usable link.
+      if ((e && e.code) === "auth/too-many-requests")
+        store.set("passwordResetCooldown", { email: email, until: Date.now() + RESET_COOLDOWN_MS });
+      if (statusEl) statusEl.innerHTML = '<div class="notice err">تعذر إرسال رابط إعادة الضبط: ' + esc(msg) + '</div>';
+      toast("تعذر إرسال رابط إعادة الضبط: " + msg);
+      startResetCooldown(btn, email);
+    });
+  }
+  function startResetCooldown(btn, email) {
+    if (!btn) return;
+    var saved = store.get("passwordResetCooldown", null);
+    if (!saved || saved.email !== email || saved.until <= Date.now()) {
+      btn.disabled = false; btn.textContent = "نسيت كلمة المرور؟"; return;
+    }
+    var tick = function () {
+      var left = Math.ceil((saved.until - Date.now()) / 1000);
+      if (left <= 0 || !btn.isConnected) {
+        clearInterval(timer);
+        if (btn.isConnected) { btn.disabled = false; btn.textContent = "نسيت كلمة المرور؟"; }
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "نسيت كلمة المرور؟ (رابط جديد بعد " + left + " ثانية)";
+    };
+    var timer = setInterval(tick, 1000); tick();
+  }
+
   // ---- platform owner: primary & sole, Firebase Auth, verified email ----
   var OWNER_EMAIL = "halshuhiyb@gmail.com";
   var ownerSession = false;
@@ -229,23 +309,33 @@
         '<div id="ownerPanel"><p><span class="spinner"></span> جارٍ تحميل بيانات المنصة من Firestore…</p></div></div>';
       renderOwnerPanel(box.querySelector("#ownerPanel"));
       box.querySelector("#ownerLogout").onclick = function () {
-        Cloud.signOut().then(function () { ownerSession = false; renderOwner(); toast("خرجت من لوحة مالك المنصة وقُفلت."); });
+        Cloud.signOut().then(function () { ownerSession = false; renderOwner(); toast("خرجت من لوحة مالك المنصة ومُسحت جلستك من هذا الجهاز."); });
       };
       return;
     }
     box.innerHTML = '<div class="card"><h3>حساب مالك المنصة منشأ ✅ — دخول Firebase</h3>' +
       '<p>حسابك مالك المنصة الأساسي الوحيد: <strong dir="ltr">' + OWNER_EMAIL + '</strong>. ' +
       'أول مرة: اضبط كلمة مرورك بنفسك وسيصلك بريد توثيق؛ لا توجد كلمة مرور جاهزة في الكود، واللوحة لا تُفتح قبل توثيق بريدك.</p>' +
-      '<label>بريد مالك المنصة</label><input id="ownerEmail" type="email" dir="ltr" value="' + OWNER_EMAIL + '" readonly>' +
-      '<label>كلمة المرور (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass" type="password" autocomplete="current-password"><button type="button" data-eye="ownerPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
-      '<p><button class="btn" id="ownerLogin">دخول لوحة مالك المنصة</button> ' +
-      '<button class="btn ghost" id="ownerSetPass">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> ' +
-      '<button class="btn ghost" id="ownerReset">نسيت كلمة المرور</button></p></div>';
-    bindEyes(box);
+      '<form id="ownerLoginForm" method="post" autocomplete="on">' +
+      '<label>بريد مالك المنصة</label><input id="ownerEmail" name="username" type="email" dir="ltr" autocomplete="username" value="' + OWNER_EMAIL + '" readonly>' +
+      '<label>كلمة المرور (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="ownerPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+      rememberHtml("ownerRemember") +
+      '<p><button class="btn" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> ' +
+      '<button class="btn ghost" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> ' +
+      '<button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>' +
+      '<div id="ownerResetStatus" aria-live="polite"></div></form></div>';
+    bindEyes(box); bindRemember(box, "ownerRemember");
+    startResetCooldown(box.querySelector("#ownerReset"), OWNER_EMAIL);
+    box.querySelector("#ownerLoginForm").onsubmit = function (ev) {
+      ev.preventDefault();
+      var action = ev.submitter && ev.submitter.id === "ownerSetPass" ? "set" : "login";
+      if (action === "set") box.querySelector("#ownerSetPass").dataset.armed = "1";
+      else box.querySelector("#ownerLogin").dataset.armed = "1";
+    };
     box.querySelector("#ownerSetPass").onclick = function () {
       var pw = box.querySelector("#ownerPass").value;
       if (pw.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
-      Cloud.signUp(OWNER_EMAIL, pw).then(function (u) { return Cloud.sendVerify(u); })
+      Cloud.signUp(OWNER_EMAIL, pw, rememberValue(box, "ownerRemember")).then(function (u) { return Cloud.sendVerify(u); })
         .then(function () { return Cloud.signOut(); })
         .then(function () { toast("ضُبطت كلمة مرور مالك المنصة وأُرسل بريد التوثيق إلى " + OWNER_EMAIL + ". افتح بريدك ووثّقه ثم عد وسجّل دخولك."); })
         .catch(function (e) { toast(Cloud.errAr(e)); });
@@ -253,7 +343,7 @@
     box.querySelector("#ownerLogin").onclick = function () {
       var pw = box.querySelector("#ownerPass").value;
       if (!pw) return toast("أدخل كلمة مرور مالك المنصة.");
-      Cloud.signIn(OWNER_EMAIL, pw).then(function (u) {
+      Cloud.signIn(OWNER_EMAIL, pw, rememberValue(box, "ownerRemember")).then(function (u) {
         if (!u.emailVerified) {
           return Cloud.sendVerify(u).then(function () { return Cloud.signOut(); })
             .then(function () { toast("بريد مالك المنصة غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق. وثّق بريدك ثم سجّل دخولك."); });
@@ -268,14 +358,12 @@
           })
           .catch(function () {})
           .then(function () {
-            renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase.");
+            renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase." + (rememberValue(box, "ownerRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
           });
       }).catch(function (e) { toast(Cloud.errAr(e)); });
     };
     box.querySelector("#ownerReset").onclick = function () {
-      Cloud.resetPassword(OWNER_EMAIL)
-        .then(function () { toast("أُرسل رابط إعادة ضبط كلمة المرور إلى بريد مالك المنصة؛ افتح أحدث رسالة فقط."); })
-        .catch(function (e) { toast(Cloud.errAr(e)); });
+      requestPasswordReset(OWNER_EMAIL, this, box.querySelector("#ownerResetStatus"));
     };
   }
   // ---- subscriber login (Firebase Auth) ----
@@ -293,31 +381,32 @@
       box.querySelector("#loginLogout").onclick = function () {
         Cloud.signOut().then(function () {
           subscriberSession = false; state.account = null; cloudProfile = null; state.systemUser = null;
-          renderLogin(); toast("خرجت من حساب المشترك وقُفل دخول النظام.");
+          renderLogin(); toast("خرجت من حساب المشترك ومُسحت جلستك من هذا الجهاز وقُفل دخول النظام.");
         });
       };
       return;
     }
     box.innerHTML = '<div class="card"><h3>دخول المشترك</h3>' +
-      '<label>البريد الإلكتروني</label><input id="loginEmail" type="email" dir="ltr" autocomplete="username" placeholder="بريد حساب اشتراكك">' +
-      '<label>كلمة المرور</label><div class="pw"><input id="loginPass" type="password" autocomplete="current-password"><button type="button" data-eye="loginPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
-      '<p><button class="btn" id="loginBtn">دخول</button> <button class="btn ghost" id="loginReset">نسيت كلمة المرور</button></p>' +
+      '<form id="loginForm" method="post" autocomplete="on">' +
+      '<label>البريد الإلكتروني</label><input id="loginEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حساب اشتراكك">' +
+      '<label>كلمة المرور</label><div class="pw"><input id="loginPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="loginPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+      rememberHtml("loginRemember") +
+      '<p><button class="btn" id="loginBtn" type="submit">دخول</button> <button class="btn ghost" id="loginReset" type="button">نسيت كلمة المرور؟</button></p>' +
+      '<div id="loginResetStatus" aria-live="polite"></div></form>' +
       '<p>لا حساب بعد؟ <button class="btn ghost" data-go="subscribe">طلب اشتراك — تجربة مجانية 14 يومًا</button></p></div>';
-    bindEyes(box);
+    bindEyes(box); bindRemember(box, "loginRemember");
+    box.querySelector("#loginForm").onsubmit = function (ev) { ev.preventDefault(); };
     box.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
     box.querySelector("#loginReset").onclick = function () {
-      var email = box.querySelector("#loginEmail").value.trim().toLowerCase();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("أدخل بريد حسابك أولًا لإرسال رابط إعادة الضبط.");
-      Cloud.resetPassword(email)
-        .then(function () { toast("أُرسل رابط إعادة ضبط كلمة المرور إلى بريدك؛ افتح أحدث رسالة فقط."); })
-        .catch(function (e) { toast(Cloud.errAr(e)); });
+      requestPasswordReset(box.querySelector("#loginEmail").value, this,
+        box.querySelector("#loginResetStatus"));
     };
     box.querySelector("#loginBtn").onclick = function () {
       var email = box.querySelector("#loginEmail").value.trim().toLowerCase();
       if (email === OWNER_EMAIL) { show("owner"); return toast("هذا بريد مالك المنصة؛ دخولك من «دخول مالك المنصة» لا من دخول المشترك."); }
-      Cloud.signIn(email, box.querySelector("#loginPass").value)
+      Cloud.signIn(email, box.querySelector("#loginPass").value, rememberValue(box, "loginRemember"))
         .then(function (u) { return loadCloudProfile(u); })
-        .then(function () { renderLogin(); toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك السحابي."); })
+        .then(function () { renderLogin(); toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك السحابي." + (rememberValue(box, "loginRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط.")); })
         .catch(function (e) { toast(Cloud.errAr(e)); });
     };
   }
@@ -653,9 +742,10 @@
     if (!state.account) {
       var holder = { coupon: null };
       box.innerHTML = '<div class="card"><h3>طلب اشتراك ذاتي — تجربة مجانية 14 يومًا</h3>' +
-        '<label>اسم المستخدم *</label><input id="accName" autocomplete="off">' +
-        '<label>رقم الجوال *</label><input id="accMobile" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="off">' +
-        '<label>البريد الإلكتروني *</label><input id="accEmail" type="email" autocomplete="off">' +
+        '<form id="subscribeForm" method="post" autocomplete="on">' +
+        '<label>اسم المستخدم *</label><input id="accName" name="name" autocomplete="name">' +
+        '<label>رقم الجوال *</label><input id="accMobile" name="tel" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">' +
+        '<label>البريد الإلكتروني *</label><input id="accEmail" name="username" type="email" autocomplete="username">' +
         '<label>الباقة المطلوبة بعد التجربة</label><select id="accPlan">' +
         platformPlans().filter(function (pl) { return pl.price > 0; }).map(function (pl) {
           return '<option value="' + pl.id + '">' + esc(pl.name) + ' — ' + pl.price + ' ر.س/شهر</option>';
@@ -665,10 +755,12 @@
         couponFieldHtml() +
         '<p><label><input type="checkbox" id="accMarketing" style="width:auto"> أوافق على رسائل الترويج والعروض بالبريد أو واتساب (اختياري، ويمكن إلغاؤه)</label></p>' +
         '<p>تجربة مجانية 14 يومًا كاملة أولًا دون بطاقة. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
-        '<label>كلمة المرور</label><div class="pw"><input id="accPass" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
-        '<p><button class="btn" id="accCreate">إنشاء الحساب وبدء التجربة المجانية</button></p>' +
+        '<label>كلمة المرور</label><div class="pw"><input id="accPass" name="password" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+        rememberHtml("accRemember") +
+        '<p><button class="btn" id="accCreate" type="submit">إنشاء الحساب وبدء التجربة المجانية</button></p></form>' +
         '</div><div class="notice">مالك المنصة؟ حسابك منفصل تمامًا: اضغط «دخول مالك المنصة» في الشريط العلوي.</div>';
-      bindEyes(box); bindCoupon(box, holder);
+      bindEyes(box); bindCoupon(box, holder); bindRemember(box, "accRemember");
+      box.querySelector("#subscribeForm").onsubmit = function (ev) { ev.preventDefault(); };
       $("#accCreate").onclick = function () {
         var mobile = C.normalizeSaudiMobile($("#accMobile").value);
         var email = $("#accEmail").value.trim().toLowerCase();
@@ -681,7 +773,7 @@
         var chosen = platformPlans().filter(function (pl) { return pl.id === $("#accPlan").value; })[0] || platformPlans()[1];
         var billing = $("#accBilling").value;
         var now = Date.now();
-        Cloud.signUp(email, $("#accPass").value).then(function (u) {
+        Cloud.signUp(email, $("#accPass").value, rememberValue(box, "accRemember")).then(function (u) {
           cloudUser = u;
           return Cloud.createSubscriber(u.uid, { name: $("#accName").value.trim(), mobile: mobile,
             email: email, marketingConsent: $("#accMarketing").checked, planId: chosen.id,
@@ -760,7 +852,7 @@
       confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة في حسابك السحابي.", function () {
         Cloud.signOut().then(function () {
           state.systemUser = null; subscriberSession = false; state.account = null; cloudProfile = null;
-          show("home"); toast("خرجت من حساب الاشتراك.");
+          show("home"); toast("خرجت من حساب الاشتراك ومُسحت جلستك من هذا الجهاز.");
         });
       });
     };
