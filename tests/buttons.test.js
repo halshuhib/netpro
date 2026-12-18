@@ -10,7 +10,9 @@ const buttons = [...src.matchAll(/<button[^>]*>/g)].map(m => m[0]);
 const downloadLinks = [...src.matchAll(/<a[^>]*class="btn[^>]*>/g)].map(m => m[0]);
 assert(buttons.length >= 85, "button templates inventoried: " + buttons.length);
 assert(downloadLinks.length >= 6, "download .btn links inventoried");
-for (const a of downloadLinks) assert(a.includes('href="NetPro-Setup.bat"') && a.includes("download"), "no dead download link: " + a);
+for (const a of downloadLinks) assert(
+  (a.includes('href="NetPro-Setup.bat"') && a.includes("download")) || a.includes("https://wa.me/"),
+  "no dead download link: " + a);
 
 let audited = 0;
 for (const b of buttons) {
@@ -45,7 +47,7 @@ for (const t of ["renderSupportForm(v.cap)", "نتيجة تحديث الحالة
   "تم تغيير الثيم", "freeSchedBtn", "freeGuestBtn", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.3.0") && js.includes("toastOk"));
+assert(html.includes("3.3.1") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +

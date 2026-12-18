@@ -1,4 +1,4 @@
-// Firebase/Firestore integration audit (v3.3.0): cloud config, owner
+// Firebase/Firestore integration audit (v3.3.1): cloud config, owner
 // primary+verified, pricing single source, coupons, free vs locked home.
 const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
@@ -9,7 +9,7 @@ const src = html + js + cloud;
 
 for (const t of ["netpro-a4814", "netpro-a4814.firebaseapp.com", "80379275640",
   "firebase-app-compat.js", "firebase-auth-compat.js", "firebase-firestore-compat.js",
-  "assets/cloud.js?v=330", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
+  "assets/cloud.js?v=331", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
   "sendEmailVerification", "sendPasswordResetEmail"])
   assert(src.includes(t), "firebase wiring missing: " + t);
 
@@ -34,14 +34,14 @@ assert(rules.includes("match /internalMail/{id}"));
 assert(rules.includes("allow read, write: if false"), "default deny");
 
 // Rich free homepage + locked subscription services
-for (const t of ["خدمات مجانية فعلية", "freeSchedBtn", "freeCovBtn", "freeDnsBtn",
+for (const t of ["خدمات مجانية محدودة", "freeSchedBtn", "freeCovBtn", "freeDnsBtn",
   "freeGuestBtn", "freeDiagBtn", "خدمات الاشتراك — مقفلة حتى تشترك",
   "يشترط الاشتراك", "اشترك وافتحها", "locked-card"])
   assert(src.includes(t), "free/locked home missing: " + t);
 assert((html.match(/locked-card/g) || []).length >= 6, "six locked cards");
-assert(html.includes("3.3.0"));
+assert(html.includes("3.3.1"));
 assert(js.includes("Cloud.savePricing({ plans: defaultPlans()"), "owner first verified login seeds pricing");
-// Remember-me + browser password save + forgot password (v3.3.0)
+// Remember-me + browser password save + forgot password (v3.3.1)
 for (const t of ["تذكرني على هذا الجهاز", "ownerRemember", "loginRemember", "accRemember",
   "setPersistence", "Auth.Persistence", "P.LOCAL", "P.SESSION",
   'id="ownerLoginForm"', 'id="loginForm"', 'id="subscribeForm"',

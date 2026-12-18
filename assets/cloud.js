@@ -108,6 +108,20 @@
       a[0].concat(a[1]).forEach(function (m) { if (!seen[m.id]) { seen[m.id] = 1; out.push(m); } });
       return out; }); },
     allMail: function () { return need() || db().collection("internalMail").get().then(docs); },
+    createReferral: function (r) { return need() || db().collection("referrals")
+      .add(Object.assign({}, r, { createdAt: ts() })).then(function (x) { return x.id; }); },
+    allReferrals: function () { return need() || db().collection("referrals").get().then(docs); },
+    updateReferral: function (id, patch) { return need() || db().doc("referrals/" + id).update(patch); },
+    findReferrer: function (code) { return need() || db().collection("subscribers")
+      .where("referralCode", "==", code).get().then(docs); },
+    notify: function (n) { return need() || db().collection("notifications")
+      .add(Object.assign({}, n, { createdAt: ts(), read: false })).then(function (x) { return x.id; }); },
+    myNotifications: function (uid) { return need() || db().collection("notifications")
+      .where("toUid", "==", uid).get().then(docs); },
+    markNotificationRead: function (id) { return need() || db().doc("notifications/" + id).update({ read: true }); },
+    addLedger: function (e) { return need() || db().collection("financeLedger")
+      .add(Object.assign({}, e, { createdAt: ts() })).then(function (x) { return x.id; }); },
+    listLedger: function () { return need() || db().collection("financeLedger").get().then(docs); },
     saveTenantSettings: function (uid, settings) { return need() || db()
       .doc("tenants/" + uid + "/settings/main").set({ data: settings, updatedAt: ts() }); },
     loadTenantSettings: function (uid) { return need() || db().doc("tenants/" + uid + "/settings/main")

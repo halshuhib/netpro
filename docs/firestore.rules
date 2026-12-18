@@ -103,6 +103,39 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Referrals: new subscriber creates own pending referral; owner
+    // approves (grants +10 days both sides, max 5 per referrer in UI).
+    match /referrals/{id} {
+      allow create: if notOwner()
+        && request.resource.data.newUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow read: if isPlatformOwner()
+        || (signedIn() && (resource.data.newUid == request.auth.uid
+                           || resource.data.referrerUid == request.auth.uid));
+      allow update: if isPlatformOwner();
+      allow delete: if false;
+    }
+
+    // Notifications: owner or the subscriber creates for a recipient;
+    // recipient reads own and may only mark read. Archive, never delete.
+    match /notifications/{id} {
+      allow create: if isPlatformOwner()
+        || (notOwner() && request.resource.data.toUid == request.auth.uid);
+      allow read: if isPlatformOwner()
+        || (signedIn() && resource.data.toUid == request.auth.uid);
+      allow update: if isPlatformOwner()
+        || (signedIn() && resource.data.toUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
+      allow delete: if false;
+    }
+
+    // Finance ledger (double-entry, audit, documented reversal):
+    // platform owner only; entries are never deleted.
+    match /financeLedger/{id} {
+      allow read, create: if isPlatformOwner();
+      allow update, delete: if false;
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

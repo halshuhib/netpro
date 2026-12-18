@@ -132,7 +132,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=330#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=331#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -173,10 +173,48 @@
   document.body.dataset.theme = theme; $("#themeSel").value = theme;
   $("#themeSel").onchange = function () { document.body.dataset.theme = this.value; store.set("theme", this.value);
     setActionStatus("ok", "تم تغيير الثيم إلى «" + this.options[this.selectedIndex].text + "» وحُفظ اختيارك."); };
+
+  // ---- limited free services: visible daily counters, gentle upgrade ----
+  var FREE_LIMITS = { support: 2, speed: 2, coverage: 5, qr: 3, schedule: 5, dns: 2, diag: 2 };
+  function freeUnlimited() {
+    return !!(ownerSession || (subscriberSession && state.account &&
+      (state.account.status === "active" || state.account.status === "trial")));
+  }
+  function freeUsage(key) {
+    var today = new Date().toISOString().slice(0, 10);
+    var all = store.get("freeUsage", {});
+    if (all.day !== today) all = { day: today };
+    return { all: all, used: all[key] || 0, limit: FREE_LIMITS[key] || 0 };
+  }
+  function freeCounterText(key) {
+    if (freeUnlimited()) return "اشتراكك يفتح هذه الخدمة دون حد يومي.";
+    var u = freeUsage(key);
+    return "المجاني اليوم: استخدمت " + u.used + " من " + u.limit + "، المتبقي " + Math.max(0, u.limit - u.used) + ".";
+  }
+  function useFree(key, label) {
+    if (freeUnlimited()) return true;
+    var u = freeUsage(key);
+    if (u.used >= u.limit) {
+      toast("بلغت حد الخدمة المجانية اليومي (" + u.limit + ") في «" + label +
+        "». اشترك أو ابدأ تجربتك المجانية 14 يومًا لفتحها دون حد، أو عد غدًا.");
+      setActionStatus("fail", "حد مجاني يومي: " + label + " " + u.used + "/" + u.limit +
+        " — الترقية أو التجربة المجانية 14 يومًا تفتحها دون حد.");
+      return false;
+    }
+    u.all[key] = u.used + 1;
+    store.set("freeUsage", u.all);
+    updateFreeCounters();
+    return true;
+  }
+  function updateFreeCounters() {
+    var el = $("#freeSpeedCounter");
+    if (el) el.textContent = freeCounterText("speed");
+  }
+
   // ---- free homepage tools (real, no account) ----
   function bindFreeTools() {
     var b;
-    b = document.getElementById("freeSchedBtn"); if (b) b.onclick = function () {
+    b = document.getElementById("freeSchedBtn"); if (b) b.onclick = function () { if (!useFree("schedule", "حاسبة جدولة الواي فاي")) return;
       var sched = { enabled: true, days: [0,1,2,3,4,5,6],
         on: document.getElementById("freeSchedOn").value, off: document.getElementById("freeSchedOff").value, overrideUntil: null };
       var st = C.wifiStateAt(sched, new Date());
@@ -185,7 +223,7 @@
         ". تطبيقها فعليًا على مودمك خدمة اشتراك بعد إثبات طرازه.</div>";
       toast("حُسبت الجدولة مجانًا: الشبكة " + (st.on ? "تعمل الآن" : "متوقفة الآن") + ".");
     };
-    b = document.getElementById("freeCovBtn"); if (b) b.onclick = function () {
+    b = document.getElementById("freeCovBtn"); if (b) b.onclick = function () { if (!useFree("coverage", "فاحص تغطية الغرفة")) return;
       var sig = +document.getElementById("freeCovSignal").value;
       if (!(sig >= -100 && sig <= -20)) return toast("أدخل إشارة بين -100 و -20 dBm.");
       var v = C.coverageVerdict([{ room: "غرفتك", signalDbm: sig }]);
@@ -193,14 +231,14 @@
         esc(v.label) + " عند " + sig + " dBm" + (v.weak.length ? "؛ قرّب الموسّع أو انقل المودم." : "؛ إشارة جيدة.") + "</div>";
       toast("فحص التغطية المجاني: " + v.label + ".");
     };
-    b = document.getElementById("freeDnsBtn"); if (b) b.onclick = function () {
+    b = document.getElementById("freeDnsBtn"); if (b) b.onclick = function () { if (!useFree("dns", "دليل DNS العائلي")) return;
       document.getElementById("freeDnsOut").innerHTML = '<div class="notice" style="text-align:start"><strong>دليل DNS العائلي المجاني:</strong><ol>' +
         "<li>ادخل صفحة مودمك من متصفحك بعنوانه المعتاد.</li><li>ابحث عن إعدادات DNS في قسم الإنترنت/WAN.</li>" +
         "<li>اختر DNS عائليًا آمنًا من مزودك أو خدمة ترشيح موثوقة، واحفظ.</li>" +
         "<li>أعد تشغيل المودم مرة واحدة وجرّب موقعًا محظورًا.</li></ol>إدارة المواقع لكل جهاز وجدولتها تلقائيًا خدمة اشتراك.</div>";
       toast("ظهر دليل DNS العائلي المجاني أسفل البطاقة.");
     };
-    b = document.getElementById("freeGuestBtn"); if (b) b.onclick = function () {
+    b = document.getElementById("freeGuestBtn"); if (b) b.onclick = function () { if (!useFree("qr", "QR واي فاي الضيوف الأساسي")) return;
       var ssid = document.getElementById("freeGuestSsid").value.trim();
       var pass = document.getElementById("freeGuestPass").value;
       if (!ssid) return toast("أدخل اسم شبكة الضيوف.");
@@ -213,7 +251,7 @@
         toast("وُلّد QR ضيوف مجاني لشبكة " + ssid + ".");
       } catch (e) { toast(e.message); }
     };
-    b = document.getElementById("freeDiagBtn"); if (b) b.onclick = function () { runSelfTest(); };
+    b = document.getElementById("freeDiagBtn"); if (b) b.onclick = function () { if (!useFree("diag", "مساعد تشخيص سريع")) return; runSelfTest(); };
   }
   bindFreeTools();
 
@@ -343,8 +381,8 @@
   }
   function bindHomeSpeed() {
     var btn = $("#homeSpeedBtn"); if (!btn) return;
-    renderHomeSpeed(null);
-    btn.onclick = function () {
+    renderHomeSpeed(null); updateFreeCounters();
+    btn.onclick = function () { if (!useFree("speed", "فحص السرعة")) return;
       var status = $("#homeSpeedStatus");
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner light"></span> جارٍ فحص السرعة الحقيقي…';
@@ -692,6 +730,7 @@
       state.account = { uid: u.uid, name: prof.name, mobile: prof.mobile, email: prof.email,
         marketingConsent: !!prof.marketingConsent, plan: prof.planName || "تجربة مجانية 14 يومًا",
         planId: prof.planId, status: prof.status, trialStart: prof.trialStart,
+        referralCode: prof.referralCode || null, archived: !!prof.archived,
         expiresAt: prof.expiresAt || null };
       subscriberSession = true;
       return Cloud.loadTenantSettings(u.uid).then(function (settings) {
@@ -734,13 +773,14 @@
   C.CAPABILITIES.forEach(function (c) {
     var o = document.createElement("option"); o.value = c.id; o.textContent = c.brand + " — " + c.model; capSel.appendChild(o);
   });
-  $("#capCheck").onclick = function () {
+  $("#capCheck").onclick = function () { if (!useFree("support", "فحص دعم المودم")) return;
     var v = C.supportVerdict(capSel.value);
     var cls = v.level === "proven" ? "" : (v.level === "partial" ? "warn" : "err");
     $("#capResult").innerHTML = '<div class="notice ' + cls + '"><strong>' + esc(v.label) + "</strong><br>" +
       esc(v.cap ? v.cap.note : "") + (v.canSubscribe
-        ? '<br><button class="btn" onclick="document.querySelector(\'[data-view=subscribe]\').click()">ابدأ تجربتك المجانية 14 يومًا</button>'
+        ? '<br><button class="btn" data-go="subscribe">ابدأ تجربتك المجانية 14 يومًا</button>'
         : "<br>لا نشتركك في ما لا نثبته. بموافقتك نرسل طلب تطوير دعم هذا الطراز لمالك المنصة دون كلمة مرور مودمك.") + "</div>";
+    $("#capResult").querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
     if (v.canSubscribe) { $("#supportRequestBox").innerHTML = ""; }
     else renderSupportForm(v.cap);
   };
@@ -842,17 +882,21 @@
   function renderOwnerPanel(panel) {
     if (!panel) return;
     Promise.all([Cloud.listSubscribers(), Cloud.allRequests(), Cloud.listModelRequests(),
-                 Cloud.allTickets(), Cloud.allMail(), Cloud.listCoupons(), loadPricing()])
+                 Cloud.allTickets(), Cloud.allMail(), Cloud.listCoupons(), loadPricing(),
+                 Cloud.allReferrals().catch(function () { return []; }),
+                 Cloud.listLedger().catch(function () { return []; })])
     .then(function (res) {
       var subs = res[0].filter(function (x) { return x.email !== OWNER_EMAIL; });
       var reqs = res[1], models = C.aggregateSupportRequests(res[2].map(function (r) {
         return Object.assign({}, r, { at: fmtDate(r.createdAt) }); }));
-      var tickets = res[3], mail = res[4], coupons = res[5], plans = platformPlans();
-      var pending = reqs.filter(function (r) { return r.status === "pending"; });
+      var tickets = res[3], mail = res[4], coupons = res[5], plans = platformPlans(), referrals = res[7] || [], ledger = res[8] || [];
+      var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
+      var activeSubs = subs.filter(function (x) { return !x.archived; });
+      var archivedSubs = subs.filter(function (x) { return x.archived; });
       panel.innerHTML =
         '<div class="notice"><strong>Firebase مربوط ✅</strong> مشروع netpro-a4814 (Spark مجاني). ' +
         'أنت مالك المنصة الأساسي الوحيد، وبيانات شبكات المشتركين معزولة عنك بقواعد Firestore.</div>' +
-        '<div class="grid"><div class="card"><h3>المشتركون</h3><div class="price">' + subs.length + '</div><p>لا تشملك كمالك منصة.</p></div>' +
+        '<div class="grid"><div class="card"><h3>المشتركون النشطون</h3><div class="price">' + activeSubs.length + '</div><p>لا تشملك كمالك منصة، والمؤرشفون مستبعدون من العدّ.</p></div>' +
         '<div class="card"><h3>طلبات بانتظار اعتمادك</h3><div class="price">' + pending.length + '</div><p>اعتمادك لا يعني قبضًا؛ لا بيع أو قبض قبل الحسم النظامي.</p></div>' +
         '<div class="card"><h3>طلبات الطرازات</h3><div class="price">' + res[2].length + '</div><p>بيانات تقنية فقط بموافقة العملاء.</p></div>' +
         '<div class="card"><h3>طلبات الدعم</h3><div class="price">' + tickets.length + '</div><p>من داخل البوابة.</p></div></div>' +
@@ -873,12 +917,38 @@
         '<div><label>نسبة الخصم ٪</label><input id="couponPct" type="number" min="1" max="100" value="20"></div>' +
         '<div><label>مدة الصلاحية بالأيام (أقلها 5)</label><input id="couponDays" type="number" min="5" value="30"></div></div>' +
         '<p><button class="btn" id="couponCreate">إنشاء كود خصم</button></p>' +
-        '<h4>المشتركون</h4>' + (subs.length ? subs.map(function (x) {
+        '<h4>مركز التواصل — بيانات تواصل المشتركين</h4>' +
+        '<p>تواصل فردي بالبريد الداخلي أو واتساب (للموافقين على الترويج فقط)، وتواصل جماعي أسفل القائمة يستبعد من لم يوافق على الترويج تلقائيًا.</p>' +
+        (activeSubs.length ? activeSubs.map(function (x) {
+          var wa = String(x.mobile || "").replace(/[^0-9]/g, "");
           return '<p><strong>' + esc(x.name) + '</strong> — ' + esc(x.email) + ' — ' + esc(x.mobile) +
             '<br>الباقة: ' + esc(x.planName || "--") + ' — الحالة: ' + esc(x.status) +
             ' — التجربة تنتهي: ' + fmtDate(x.trialEndsAt) + ' — الاشتراك ينتهي: ' + fmtDate(x.expiresAt) +
-            ' — موافقة ترويج: ' + (x.marketingConsent ? 'نعم' : 'لا') + '</p>';
-        }).join("") : '<p>لا مشتركين بعد.</p>') +
+            ' — موافقة ترويج: ' + (x.marketingConsent ? 'نعم' : 'لا') +
+            ' — كود إحالته: ' + esc(x.referralCode || "--") +
+            '<br><button class="btn ghost" data-contact-mail="' + x.id + '">مراسلة داخلية</button> ' +
+            (x.marketingConsent && wa ? '<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">واتساب</a> ' : '') +
+            '<button class="btn ghost" data-archive-sub="' + x.id + '">أرشفة المشترك</button></p>';
+        }).join("") : '<p>لا مشتركين نشطين بعد.</p>') +
+        (archivedSubs.length ? '<h4>المشتركون المؤرشفون (أرشفة لا حذف)</h4>' + archivedSubs.map(function (x) {
+          return '<p><strong>' + esc(x.name) + '</strong> — ' + esc(x.email) +
+            ' <button class="btn ghost" data-restore-sub="' + x.id + '">استعادة من الأرشفة</button></p>';
+        }).join("") : '') +
+        '<h4>تواصل جماعي</h4>' +
+        '<label>الجمهور</label><select id="broadcastAudience">' +
+        '<option value="marketing">الموافقون على الترويج فقط</option>' +
+        '<option value="active">المشتركون النشطون</option>' +
+        '<option value="trial">في التجربة المجانية</option>' +
+        '<option value="all">كل المشتركين غير المؤرشفين</option></select>' +
+        '<label>موضوع الرسالة الجماعية</label><input id="broadcastSubject" placeholder="موضوع الرسالة">' +
+        '<textarea id="broadcastBody" rows="3" placeholder="نص الرسالة دون كلمات مرور"></textarea>' +
+        '<p><button class="btn" id="broadcastSend">إرسال جماعي بالبريد الداخلي والإشعارات</button></p>' +
+        '<h4>الإحالات</h4>' + (referrals.length ? referrals.slice().reverse().map(function (r) {
+          return '<p>مشترك جديد ' + esc(r.newEmail) + ' بكود <strong dir="ltr">' + esc(r.referrerCode) +
+            '</strong> — الحالة: ' + esc(r.status) + ' — ' + fmtDate(r.createdAt) +
+            (r.status === 'pending' ? '<br><button class="btn" data-referral-approve="' + r.id + '">اعتماد الإحالة (+10 أيام للطرفين)</button> ' +
+              '<button class="btn ghost" data-referral-reject="' + r.id + '">رفض الإحالة</button>' : '') + '</p>';
+        }).join("") : '<p>لا إحالات بعد.</p>') +
         '<h4>طلبات الاشتراك والترقية والتجديد</h4>' + (reqs.length ? reqs.slice().reverse().map(function (r) {
           return '<p><strong>' + esc(r.kind) + ' — ' + esc(r.planName) + '</strong> (' +
             (r.billing === "annual" ? 'سنوي' : 'شهري') + ' — ' + r.finalPrice + ' ر.س' +
@@ -899,6 +969,55 @@
         '<label>موضوع الرد</label><input id="ownerMailSubject" placeholder="موضوع الرد">' +
         '<textarea id="ownerMailBody" rows="3" placeholder="اكتب الرد دون كلمات مرور"></textarea>' +
         '<p><button class="btn" id="ownerMailSend">إرسال الرد بالبريد الداخلي</button></p>' +
+
+        '<h4>الإدارة المالية والفوترة</h4>' +
+        '<p>لا بيع أو قبض قبل حسمك النظامي؛ اعتماد الطلب لا يعني قبضًا. السداد تحويل/محفظة برقم الجوال ويثبت هنا باعتمادك بعد الاستلام فقط. لا ضريبة عليك حاليًا؛ تفعيلها برقم ضريبي صحيح فقط، ولا اعتماد ZATCA مدّعى.</p>' +
+        (function () {
+          var rev = ledger.filter(function (e) { return e.kind === "revenue"; })
+            .reduce(function (a, e) { return a + (+e.amount || 0); }, 0);
+          var exp = ledger.filter(function (e) { return e.kind === "expense"; })
+            .reduce(function (a, e) { return a + (+e.amount || 0); }, 0);
+          var revd = ledger.filter(function (e) { return e.kind === "reversal"; })
+            .reduce(function (a, e) { return a + (+e.amount || 0); }, 0);
+          return '<div class="grid"><div class="card"><h3>إيرادات مثبتة</h3><div class="price">' + rev + ' ر.س</div></div>' +
+            '<div class="card"><h3>مصروفات</h3><div class="price">' + exp + ' ر.س</div></div>' +
+            '<div class="card"><h3>عكوس موثقة</h3><div class="price">' + revd + ' ر.س</div></div>' +
+            '<div class="card"><h3>الربح</h3><div class="price">' + (rev - exp - revd) + ' ر.س</div></div></div>';
+        })() +
+        '<h4>فواتير الاشتراك والترقية والتجديد</h4>' +
+        (reqs.length ? reqs.slice().reverse().map(function (r, i) {
+          var invNo = "INV-" + (1001 + reqs.length - 1 - i);
+          var paid = ledger.some(function (e) { return e.requestId === r.id && e.kind === "revenue"; });
+          var credited = ledger.some(function (e) { return e.requestId === r.id && e.kind === "reversal"; });
+          return '<p><strong>فاتورة ' + invNo + '</strong> — ' + esc(r.kind) + ' — ' + esc(r.username) +
+            ' (' + esc(r.email) + ' — ' + esc(r.mobile) + ')<br>الباقة: ' + esc(r.planName) +
+            ' (' + (r.billing === "annual" ? "سنوي" : "شهري") + ') — قبل الخصم ' + r.price + ' ر.س' +
+            (r.discountPercent ? ' — خصم ' + r.discountPercent + '٪ بكود ' + esc(r.couponCode || "") : ' — بلا خصم') +
+            ' — <strong>الإجمالي ' + r.finalPrice + ' ر.س</strong> — السداد: تحويل/محفظة برقم الجوال' +
+            ' — الحالة: ' + esc(r.status) + (paid ? ' — مسددة مثبتة ✅' : ' — غير مثبتة السداد') +
+            (credited ? ' — صدر إشعار دائن' : '') +
+            '<br><button class="btn ghost" data-invoice-print="' + r.id + '">طباعة / PDF الفاتورة</button> ' +
+            '<button class="btn ghost" data-invoice-share="' + r.id + '">مشاركة الفاتورة</button> ' +
+            (!paid && r.status === "approved" ? '<button class="btn" data-record-payment="' + r.id + '">إثبات سداد التحويل</button> ' : '') +
+            (paid && !credited ? '<button class="btn ghost" data-credit-note="' + r.id + '">إلغاء/استرداد — إشعار دائن وعكس موثق</button>' : '') + '</p>';
+        }).join("") : '<p>لا فواتير بعد؛ تظهر هنا طلبات الاشتراك والترقية والتجديد كفواتير.</p>') +
+        '<h4>مصروف جديد</h4><div class="row"><div><label>بيان المصروف</label><input id="expTitle" placeholder="مثال: نطاق/استضافة"></div>' +
+        '<div><label>المبلغ ر.س</label><input id="expAmount" type="number" min="0"></div></div>' +
+        '<p><button class="btn ghost" id="expAdd">تسجيل مصروف (قيد مزدوج)</button> ' +
+        '<button class="btn ghost" id="financeExport">تصدير التقرير المالي CSV</button></p>' +
+        '<h4>بيانات السجل الضريبي</h4><p>القاعدة حرفيًا: إن سجلت رقمًا ضريبيًا صحيحًا (15 رقمًا يبدأ وينتهي بـ3) فُرضت ضريبة 15% إجبارية على الفواتير، وسعر الباقة شامل وتُستخرج منه مع QR. وإن كان الحقل فارغًا أو غير صحيح فلا ضريبة إطلاقًا ولا تفعيل يدوي.</p>' +
+        '<div class="row"><div><label>الرقم الضريبي لمالك المنصة</label><input id="vatNumber" dir="ltr" placeholder="3xxxxxxxxxxxxx3" value="' +
+        esc((pricingCache && pricingCache.vatNumber) || "") + '"></div></div>' +
+        '<p><span class="badge">' + (/^3\d{13}3$/.test((pricingCache && pricingCache.vatNumber) || "")
+          ? "الضريبة مفروضة 15% برقم ضريبي صحيح مسجل" : "لا ضريبة — لا رقم ضريبي صحيح مسجل") + '</span></p>' +
+        '<p><button class="btn ghost" id="vatSave">حفظ بيانات السجل الضريبي</button> ' +
+        '<button class="btn ghost" id="vatOff">مسح الرقم الضريبي (لا ضريبة)</button></p>' +
+        '<h4>سجل القيود والتدقيق (قيد مزدوج، عكس موثق بدل حذف)</h4>' +
+        (ledger.length ? ledger.slice().reverse().map(function (e) {
+          return '<p>' + fmtDate(e.createdAt) + ' — <strong>' + esc(e.title) + '</strong> — ' + e.amount + ' ر.س' +
+            '<br>مدين: ' + esc(e.debit) + ' — دائن: ' + esc(e.credit) + ' — بواسطة ' + esc(e.by || OWNER_EMAIL) +
+            (e.note ? ' — ' + esc(e.note) : '') + '</p>';
+        }).join("") : '<p>لا قيود مالية بعد.</p>') +
         '<h4>طلبات إدراج الطرازات</h4>' + (models.length ? models.map(function (r) {
           return '<p><strong>' + esc(r.brand) + ' ' + esc(r.model) + '</strong> (' + esc(r.firmware) + ') — ' +
             r.count + ' طلب — ' + esc(r.status) + '</p>';
@@ -906,7 +1025,8 @@
         '<h4>طلبات الدعم</h4>' + (tickets.length ? tickets.slice().reverse().map(function (tk) {
           return '<p>' + fmtDate(tk.createdAt) + ' — ' + esc(tk.email || "") + ' — ' + esc(tk.category) +
             ' — ' + esc(tk.status) + '<br>' + esc(tk.message) +
-            (tk.status.indexOf('مفتوح') === 0 ? '<br><button class="btn ghost" data-ticket-close="' + tk.id + '">إغلاق الطلب</button>' : '') + '</p>';
+            (tk.status.indexOf('مفتوح') === 0 ? '<br><button class="btn ghost" data-ticket-close="' + tk.id + '">إغلاق وأرشفة الطلب</button>' : '') +
+            (tk.archived ? ' <span class="badge">مؤرشف</span>' : '') + '</p>';
         }).join("") : '<p>لا طلبات دعم بعد.</p>');
       panel.querySelector("#plansSave").onclick = function () {
         var next = plans.map(function (pl, i) {
@@ -914,8 +1034,8 @@
           return { id: pl.id, name: pl.name, price: isFinite(v) && v >= 0 ? v : pl.price, desc: pl.desc };
         });
         var disc = Math.min(90, Math.max(0, +panel.querySelector("#annualDiscount").value || 0));
-        Cloud.savePricing({ plans: next, annualDiscountPercent: disc, trialDays: 14 })
-          .then(function () { pricingCache = { plans: next, annualDiscountPercent: disc }; renderPlans();
+        Cloud.savePricing({ plans: next, annualDiscountPercent: disc, trialDays: 14, vatNumber: (pricingCache && pricingCache.vatNumber) || null })
+          .then(function () { pricingCache = { plans: next, annualDiscountPercent: disc, vatNumber: (pricingCache && pricingCache.vatNumber) || null }; renderPlans();
             toast("حُفظت الباقات في Firestore وظهرت للزوار فورًا."); renderOwnerPanel(panel); })
           .catch(function (e) { toast(Cloud.errAr(e)); });
       };
@@ -933,9 +1053,11 @@
       panel.querySelectorAll("[data-coupon-toggle]").forEach(function (b) {
         b.onclick = function () {
           var c = coupons.filter(function (x) { return x.id === b.dataset.couponToggle; })[0];
-          Cloud.saveCoupon(c.id, { discountPercent: c.discountPercent, active: !c.active, expiresAt: c.expiresAt })
+          confirmAction(c.active ? "إيقاف كود خصم" : "تفعيل كود خصم",
+            (c.active ? "سيتوقف كود " : "سيعمل كود ") + c.id + " فورًا عند العملاء.",
+            function () { Cloud.saveCoupon(c.id, { discountPercent: c.discountPercent, active: !c.active, expiresAt: c.expiresAt })
             .then(function () { toast(c.active ? "أُوقف الكود " + c.id + "." : "فُعّل الكود " + c.id + " ويعمل الآن."); renderOwnerPanel(panel); })
-            .catch(function (e) { toast(Cloud.errAr(e)); });
+            .catch(function (e) { toast(Cloud.errAr(e)); }); });
         };
       });
       panel.querySelectorAll("[data-approve],[data-reject]").forEach(function (b) {
@@ -944,26 +1066,284 @@
           var r = reqs.filter(function (x) { return x.id === (b.dataset.approve || b.dataset.reject); })[0];
           var note = approve ? "معتمد من مالك المنصة — التفعيل بعد الاستلام والحسم النظامي"
                              : "مرفوض من مالك المنصة — تواصل بالبريد الداخلي";
-          Cloud.updateRequest(r.id, { status: approve ? "approved" : "rejected", ownerNote: note })
+          confirmAction(approve ? "اعتماد طلب" : "رفض طلب",
+            (approve ? "سيُعتمد طلب " : "سيُرفض طلب ") + r.kind + " — " + r.planName +
+            " للمشترك " + r.username + ". الاعتماد لا يعني قبضًا؛ لا بيع أو قبض قبل الحسم النظامي.",
+            function () { Cloud.updateRequest(r.id, { status: approve ? "approved" : "rejected", ownerNote: note })
             .then(function () {
               if (!approve) return null;
               var months = r.billing === "annual" ? 12 : 1;
               return Cloud.updateSubscriber(r.tenantId, { planId: r.planId, planName: r.planName,
                 status: "active", expiresAt: Date.now() + months * 30 * 86400000 });
             })
-            .then(function () { toast(approve
+            .then(function () {
+              Cloud.notify({ toUid: r.tenantId, title: approve ? "اعتُمد طلبك ✅" : "حالة طلبك",
+                body: approve ? "اعتُمد طلب " + r.planName + " وفُعّلت باقتك." : "رُفض طلب " + r.planName + "؛ راسلنا بالبريد الداخلي للاستفسار." }).catch(function () {});
+              toast(approve
               ? "اعتُمد الطلب وفُعّلت باقة المشترك. لا قبض قبل الاستلام والحسم النظامي."
               : "رُفض الطلب وسُجلت حالته للمشترك."); renderOwnerPanel(panel); })
-            .catch(function (e) { toast(Cloud.errAr(e)); });
+            .catch(function (e) { toast(Cloud.errAr(e)); }); });
         };
       });
       panel.querySelectorAll("[data-ticket-close]").forEach(function (b) {
         b.onclick = function () {
-          Cloud.updateTicket(b.dataset.ticketClose, { status: "مغلق — رد مالك المنصة" })
-            .then(function () { toast("أُغلق طلب الدعم."); renderOwnerPanel(panel); })
-            .catch(function (e) { toast(Cloud.errAr(e)); });
+          confirmAction("إغلاق وأرشفة طلب دعم", "سيُغلق الطلب ويُؤرشف دون حذف، ويبقى ظاهرًا في سجل الدعم.",
+            function () {
+              Cloud.updateTicket(b.dataset.ticketClose, { status: "مغلق — رد مالك المنصة", archived: true })
+                .then(function () { toast("أُغلق طلب الدعم وأُرشف دون حذف."); renderOwnerPanel(panel); })
+                .catch(function (e) { toast(Cloud.errAr(e)); });
+            });
         };
       });
+
+      panel.querySelectorAll("[data-contact-mail]").forEach(function (b) {
+        b.onclick = function () {
+          var sel = panel.querySelector("#ownerMailTo");
+          if (sel) sel.value = b.dataset.contactMail;
+          panel.querySelector("#ownerMailSubject").focus();
+          toast("اخترت المشترك للمراسلة الداخلية؛ اكتب الموضوع والرد ثم أرسل.");
+        };
+      });
+      panel.querySelectorAll("[data-archive-sub],[data-restore-sub]").forEach(function (b) {
+        b.onclick = function () {
+          var archive = b.hasAttribute("data-archive-sub");
+          var x = subs.filter(function (y) { return y.id === (b.dataset.archiveSub || b.dataset.restoreSub); })[0];
+          confirmAction(archive ? "أرشفة مشترك" : "استعادة مشترك",
+            (archive ? "سيُؤرشف " : "ستُستعاد أرشفة ") + x.name + " (" + x.email + ") دون حذف بياناته، " +
+            (archive ? "ويخرج من القوائم والعدّادات النشطة. يمكنك استعادته لاحقًا." : "ويرجع للقوائم النشطة."),
+            function () {
+              Cloud.updateSubscriber(x.id, { archived: archive })
+                .then(function () { toast(archive ? "أُرشف المشترك دون حذف؛ زر الاستعادة في قسم المؤرشفين." : "استُعيد المشترك من الأرشفة."); renderOwnerPanel(panel); })
+                .catch(function (e) { toast(Cloud.errAr(e)); });
+            });
+        };
+      });
+      var broadcastBtn = panel.querySelector("#broadcastSend");
+      if (broadcastBtn) broadcastBtn.onclick = function () {
+        var audience = panel.querySelector("#broadcastAudience").value;
+        var subject = panel.querySelector("#broadcastSubject").value.trim();
+        var body = panel.querySelector("#broadcastBody").value.trim();
+        if (!subject || body.length < 3) return toast("اكتب موضوعًا ونص رسالة جماعية.");
+        var targets = activeSubs.filter(function (x) {
+          if (audience === "marketing") return !!x.marketingConsent;
+          if (audience === "active") return x.status === "active";
+          if (audience === "trial") return x.status === "trial";
+          return true;
+        });
+        if (!targets.length) return toast("لا مشتركين في هذا الجمهور؛ لم تُرسل أي رسالة.");
+        confirmAction("إرسال جماعي", "ستصل الرسالة إلى " + targets.length +
+          " مشتركًا بالبريد الداخلي والإشعارات، مع استبعاد المؤرشفين" +
+          (audience === "marketing" ? " ومن لم يوافق على الترويج" : "") + ".",
+          function () {
+            Promise.all(targets.map(function (x) {
+              return Promise.all([
+                Cloud.sendMail({ fromUid: cloudUser.uid, fromEmail: OWNER_EMAIL, toUid: x.id,
+                  toEmail: x.email, subject: subject, body: body }),
+                Cloud.notify({ toUid: x.id, title: subject, body: body }).catch(function () {})
+              ]);
+            })).then(function () {
+              toast("أُرسلت الرسالة الجماعية إلى " + targets.length + " مشتركًا.");
+              renderOwnerPanel(panel);
+            }).catch(function (e) { toast(Cloud.errAr(e)); });
+          });
+      };
+      panel.querySelectorAll("[data-referral-approve],[data-referral-reject]").forEach(function (b) {
+        b.onclick = function () {
+          var approve = b.hasAttribute("data-referral-approve");
+          var r = referrals.filter(function (x) { return x.id === (b.dataset.referralApprove || b.dataset.referralReject); })[0];
+          var referrer = subs.filter(function (x) { return x.referralCode === r.referrerCode; })[0];
+          var approvedCount = referrals.filter(function (x) {
+            return x.referrerCode === r.referrerCode && x.status === "approved"; }).length;
+          if (approve && !referrer) return toast("صاحب كود الإحالة غير موجود بين المشتركين؛ لم تُعتمد الإحالة.");
+          if (approve && referrer.id === r.newUid) return toast("إحالة ذاتية مرفوضة؛ لم يُمنح أي أيام.");
+          if (approve && approvedCount >= 5) return toast("بلغ صاحب الكود حد 5 إحالات معتمدة؛ لم تُعتمد هذه الإحالة.");
+          confirmAction(approve ? "اعتماد إحالة" : "رفض إحالة",
+            approve ? "سيحصل المشترك الجديد وصاحب الكود على 10 أيام إضافية لكل منهما."
+                    : "ستُرفض إحالة " + r.newEmail + " دون منح أيام.",
+            function () {
+              var jobs = [Cloud.updateReferral(r.id, { status: approve ? "approved" : "rejected" })];
+              if (approve) {
+                var newSub = subs.filter(function (x) { return x.id === r.newUid; })[0];
+                [newSub, referrer].forEach(function (x) {
+                  if (!x) return;
+                  var base = Math.max(Date.now(), x.expiresAt || 0, x.trialEndsAt || 0);
+                  jobs.push(Cloud.updateSubscriber(x.id, { expiresAt: base + 10 * 86400000 }));
+                  jobs.push(Cloud.notify({ toUid: x.id, title: "إحالة معتمدة 🎉",
+                    body: "أُضيفت 10 أيام إلى اشتراكك من برنامج الإحالة." }).catch(function () {}));
+                });
+              }
+              Promise.all(jobs).then(function () {
+                toast(approve ? "اعتُمدت الإحالة وأُضيفت 10 أيام للطرفين." : "رُفضت الإحالة.");
+                renderOwnerPanel(panel);
+              }).catch(function (e) { toast(Cloud.errAr(e)); });
+            });
+        };
+      });
+
+      function vatInfo(r) {
+        var vat = String((pricingCache && pricingCache.vatNumber) || "").trim();
+        var ok = /^3\d{13}3$/.test(vat);
+        var tax = ok ? Math.round(r.finalPrice * 15 / 115 * 100) / 100 : 0;
+        return { vat: vat, ok: ok, tax: tax, taxable: Math.round((r.finalPrice - tax) * 100) / 100 };
+      }
+      function invoiceQrData(r) {
+        var v = vatInfo(r);
+        if (!v.ok) return "";
+        function tlv(tag, value) {
+          var bytes = new TextEncoder().encode(String(value));
+          return String.fromCharCode(tag, bytes.length) +
+            Array.from(bytes).map(function (b) { return String.fromCharCode(b); }).join("");
+        }
+        var payload = tlv(1, "نت برو NetPro") + tlv(2, v.vat) +
+          tlv(3, new Date(r.createdAt && r.createdAt.toDate ? r.createdAt.toDate() : Date.now()).toISOString()) +
+          tlv(4, r.finalPrice.toFixed(2)) + tlv(5, v.tax.toFixed(2));
+        return btoa(payload);
+      }
+      function invoiceText(r) {
+        var idx = reqs.indexOf(r);
+        var v = vatInfo(r), vat = v.vat, vatOk = v.ok, tax = v.tax;
+        return "فاتورة نت برو NetPro\nرقم الفاتورة: INV-" + (1001 + idx) +
+          "\nالنوع: " + r.kind + "\nالمشترك: " + r.username + " — " + r.email + " — " + r.mobile +
+          "\nالباقة: " + r.planName + " (" + (r.billing === "annual" ? "سنوي" : "شهري") + ")" +
+          "\nقبل الخصم: " + r.price + " ر.س" +
+          (r.discountPercent ? "\nخصم " + r.discountPercent + "% بكود " + (r.couponCode || "") : "\nبلا خصم") +
+          (vatOk ? "\nالرقم الضريبي: " + vat + "\nالمبلغ الخاضع للضريبة: " + v.taxable + " ر.س" +
+                   "\nضريبة القيمة المضافة 15% إجبارية (السعر شامل وتُستخرج منه): " + tax + " ر.س" +
+                   "\nQR: " + invoiceQrData(r)
+                 : "\nدون ضريبة قيمة مضافة — لا رقم ضريبي صحيح مسجل") +
+          "\nالإجمالي: " + r.finalPrice + " ر.س\nطريقة السداد: تحويل/محفظة برقم الجوال" +
+          "\nالحالة: " + r.status + "\nالتاريخ: " + fmtDate(r.createdAt) +
+          "\nملاحظة: فاتورة اشتراك إلكترونية من المنصة، ليست فوترة ZATCA معتمدة.";
+      }
+      panel.querySelectorAll("[data-invoice-print]").forEach(function (b) {
+        b.onclick = function () {
+          var r = reqs.filter(function (x) { return x.id === b.dataset.invoicePrint; })[0];
+          var w = window.open("", "_blank");
+          if (!w) return toast("حجب المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة ثم أعد المحاولة.");
+          var qrHtml = "";
+          var qrData = invoiceQrData(r);
+          if (qrData) {
+            try {
+              var matrix = C.qrMatrix(qrData);
+              qrHtml = '<div style="margin-top:16px">' + matrix.map(function (row) {
+                return '<div style="display:flex">' + row.map(function (c) {
+                  return '<span style="width:6px;height:6px;background:' + (c ? "#000" : "#fff") + '"></span>';
+                }).join("") + "</div>";
+              }).join("") + "<p>QR الفاتورة الضريبية</p></div>";
+            } catch (e) { qrHtml = ""; }
+          }
+          w.document.write('<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فاتورة نت برو</title>' +
+            '<style>body{font-family:sans-serif;padding:32px;line-height:2}pre{white-space:pre-wrap;font:inherit}</style></head><body><pre>' +
+            esc(invoiceText(r)) + "</pre>" + qrHtml + "</body></html>");
+          w.document.close(); w.focus(); w.print();
+          toast("فُتحت الفاتورة للطباعة أو الحفظ PDF.");
+        };
+      });
+      panel.querySelectorAll("[data-invoice-share]").forEach(function (b) {
+        b.onclick = function () {
+          var r = reqs.filter(function (x) { return x.id === b.dataset.invoiceShare; })[0];
+          var text = invoiceText(r);
+          if (navigator.share) navigator.share({ title: "فاتورة نت برو", text: text })
+            .then(function () { toast("شُوركت الفاتورة."); })
+            .catch(function () { toast("أُلغيت مشاركة الفاتورة."); });
+          else if (navigator.clipboard) navigator.clipboard.writeText(text)
+            .then(function () { toast("نُسخت الفاتورة؛ الصقها في واتساب أو البريد لمشاركتها."); })
+            .catch(function () { toast("تعذر نسخ الفاتورة؛ استخدم الطباعة/PDF."); });
+          else toast("المشاركة غير متاحة في هذا المتصفح؛ استخدم الطباعة/PDF.");
+        };
+      });
+      panel.querySelectorAll("[data-record-payment]").forEach(function (b) {
+        b.onclick = function () {
+          var r = reqs.filter(function (x) { return x.id === b.dataset.recordPayment; })[0];
+          confirmAction("إثبات سداد تحويل", "ستُثبت استلام " + r.finalPrice + " ر.س من " + r.username +
+            " تحويلًا/محفظة، ويُسجل قيد مزدوج مدين نقدية/محفظة ودائن إيرادات اشتراكات. لا تثبت إلا بعد الاستلام الفعلي والحسم النظامي.",
+            function () {
+              Cloud.addLedger({ kind: "revenue", requestId: r.id, amount: r.finalPrice,
+                title: "إيراد " + r.kind + " — " + r.planName + " — " + r.username,
+                debit: "نقدية/محفظة", credit: "إيرادات اشتراكات", by: OWNER_EMAIL,
+                note: "سداد تحويل مثبت باعتماد مالك المنصة" })
+                .then(function () { toast("أُثبت السداد وسُجل القيد المزدوج في سجل التدقيق."); renderOwnerPanel(panel); })
+                .catch(function (e) { toast(Cloud.errAr(e)); });
+            });
+        };
+      });
+      panel.querySelectorAll("[data-credit-note]").forEach(function (b) {
+        b.onclick = function () {
+          var r = reqs.filter(function (x) { return x.id === b.dataset.creditNote; })[0];
+          confirmAction("إشعار دائن وعكس موثق", "سيصدر إشعار دائن بقيمة " + r.finalPrice +
+            " ر.س ويُعكس القيد بقيد موثق بدل حذف الأصل، ويبقى كلاهما في سجل التدقيق.",
+            function () {
+              Cloud.addLedger({ kind: "reversal", requestId: r.id, amount: r.finalPrice,
+                title: "إشعار دائن CN-" + (1001 + reqs.indexOf(r)) + " — إلغاء/استرداد " + r.planName + " — " + r.username,
+                debit: "إيرادات اشتراكات (عكس)", credit: "نقدية/محفظة (استرداد)", by: OWNER_EMAIL,
+                note: "عكس موثق بدل حذف القيد الأصلي" })
+                .then(function () { toast("صدر الإشعار الدائن وسُجل العكس الموثق دون حذف."); renderOwnerPanel(panel); })
+                .catch(function (e) { toast(Cloud.errAr(e)); });
+            });
+        };
+      });
+      var expBtn = panel.querySelector("#expAdd");
+      if (expBtn) expBtn.onclick = function () {
+        var title = panel.querySelector("#expTitle").value.trim();
+        var amount = +panel.querySelector("#expAmount").value;
+        if (!title || !(amount > 0)) return toast("أدخل بيان المصروف ومبلغًا أكبر من صفر.");
+        confirmAction("تسجيل مصروف", "سيُسجل مصروف «" + title + "» بقيمة " + amount +
+          " ر.س قيدًا مزدوجًا في سجل التدقيق دون حذف لاحق.",
+          function () {
+            Cloud.addLedger({ kind: "expense", amount: amount, title: "مصروف: " + title,
+              debit: "مصروفات تشغيل", credit: "نقدية/محفظة", by: OWNER_EMAIL, note: "" })
+              .then(function () { toast("سُجل المصروف قيدًا مزدوجًا."); renderOwnerPanel(panel); })
+              .catch(function (e) { toast(Cloud.errAr(e)); });
+          });
+      };
+      var exportBtn = panel.querySelector("#financeExport");
+      if (exportBtn) exportBtn.onclick = function () {
+        var rows = [["التاريخ", "النوع", "البيان", "المبلغ", "مدين", "دائن", "بواسطة", "ملاحظة"]]
+          .concat(ledger.map(function (e) {
+            return [fmtDate(e.createdAt), e.kind, e.title, e.amount, e.debit, e.credit, e.by || "", e.note || ""];
+          }));
+        var csv = "\ufeff" + rows.map(function (row) {
+          return row.map(function (c) { return '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"'; }).join(",");
+        }).join("\n");
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        a.download = "netpro-finance-report.csv"; a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        toast("نُزّل التقرير المالي CSV بسجل القيود والتدقيق.");
+      };
+      var vatBtn = panel.querySelector("#vatSave");
+      if (vatBtn) vatBtn.onclick = function () {
+        var vat = panel.querySelector("#vatNumber").value.replace(/[٠-٩]/g, function (d) {
+          return "٠١٢٣٤٥٦٧٨٩".indexOf(d); }).trim();
+        if (vat && !/^3\d{13}3$/.test(vat))
+          return toast("الرقم الضريبي غير صحيح؛ يجب أن يكون 15 رقمًا يبدأ وينتهي بـ3، أو اتركه فارغًا فلا ضريبة إطلاقًا.");
+        confirmAction("حفظ بيانات السجل الضريبي", vat
+          ? "سيُسجل الرقم الضريبي " + vat + " في Firestore وتُفرض ضريبة 15% إجبارية على الفواتير، والسعر شامل وتُستخرج منه مع QR. هذا ليس اعتماد ZATCA."
+          : "الحقل فارغ: لن تُحتسب أي ضريبة في الفواتير.",
+          function () {
+            var next = Object.assign({}, pricingCache || { plans: platformPlans(), annualDiscountPercent: annualDiscount(), trialDays: 14 },
+              { vatNumber: vat || null });
+            Cloud.savePricing(next).then(function () {
+              pricingCache = next;
+              toast(vat ? "سُجل الرقم الضريبي الصحيح؛ الضريبة 15% مفروضة إجباريًا على الفواتير."
+                        : "لا رقم ضريبي مسجل؛ لا ضريبة إطلاقًا في الفواتير.");
+              renderOwnerPanel(panel);
+            }).catch(function (e) { toast(Cloud.errAr(e)); });
+          });
+      };
+      var vatOff = panel.querySelector("#vatOff");
+      if (vatOff) vatOff.onclick = function () {
+        confirmAction("مسح الرقم الضريبي", "سيُمسح الرقم الضريبي المسجل، فلا تُحتسب أي ضريبة في الفواتير الجديدة، وتبقى السابقة كما صدرت.",
+          function () {
+            var next = Object.assign({}, pricingCache || { plans: platformPlans(), annualDiscountPercent: annualDiscount(), trialDays: 14 },
+              { vatNumber: null });
+            Cloud.savePricing(next).then(function () {
+              pricingCache = next;
+              toast("مُسح الرقم الضريبي؛ لا ضريبة إطلاقًا في الفواتير الجديدة.");
+              renderOwnerPanel(panel);
+            }).catch(function (e) { toast(Cloud.errAr(e)); });
+          });
+      };
       panel.querySelector("#ownerMailSend").onclick = function () {
         var toUid = panel.querySelector("#ownerMailTo").value;
         var subject = panel.querySelector("#ownerMailSubject").value.trim();
@@ -1028,6 +1408,8 @@
         '<label>مدة الاشتراك</label><select id="accBilling"><option value="monthly">شهري</option>' +
         '<option value="annual">سنوي' + (annualDiscount() ? ' — خصم ' + annualDiscount() + '٪' : '') + '</option></select>' +
         couponFieldHtml() +
+        '<label>كود إحالة صديق (اختياري)</label><input id="accReferral" dir="ltr" placeholder="NP-XXXXXX">' +
+        '<p>الإحالة: إن اعتمد مالك المنصة إحالتك تحصل أنت وصاحب الكود على 10 أيام إضافية (بحد 5 إحالات معتمدة لصاحب الكود).</p>' +
         '<p><label><input type="checkbox" id="accMarketing" style="width:auto"> أوافق على رسائل الترويج والعروض بالبريد أو واتساب (اختياري، ويمكن إلغاؤه)</label></p>' +
         '<p>تجربة مجانية 14 يومًا كاملة أولًا دون بطاقة. طلب الباقة المدفوعة بانتظار اعتماد مالك المنصة، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" name="password" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
@@ -1052,10 +1434,21 @@
           cloudUser = u;
           return Cloud.createSubscriber(u.uid, { name: $("#accName").value.trim(), mobile: mobile,
             email: email, marketingConsent: $("#accMarketing").checked, planId: chosen.id,
+            referralCode: "NP-" + u.uid.slice(0, 6).toUpperCase(),
+            referredByCode: ($("#accReferral").value || "").trim().toUpperCase() || null,
+            archived: false,
             planName: "تجربة مجانية 14 يومًا", status: "trial",
             trialStart: now, trialEndsAt: now + 14 * 86400000, expiresAt: null })
           .then(function () { return loadCloudProfile(u); });
-        }).then(function () { return addSubRequest("طلب اشتراك", chosen, billing, holder.coupon); })
+        }).then(function () {
+          var refCode = ($("#accReferral").value || "").trim().toUpperCase();
+          var jobs = [addSubRequest("طلب اشتراك", chosen, billing, holder.coupon),
+            Cloud.notify({ toUid: cloudUser.uid, title: "أهلًا بك في نت برو",
+              body: "بدأت تجربتك المجانية 14 يومًا. طلب باقتك بانتظار اعتماد مالك المنصة دون أي قبض الآن." }).catch(function () {})];
+          if (refCode) jobs.push(Cloud.createReferral({ newUid: cloudUser.uid, newEmail: email,
+            referrerCode: refCode, status: "pending" }).catch(function () {}));
+          return Promise.all(jobs);
+        })
         .then(function () {
           toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا في حسابك السحابي، وطلب باقة " +
             chosen.name + " بانتظار اعتماد مالك المنصة دون أي قبض الآن.");
@@ -1094,6 +1487,9 @@
                    : '<button class="btn ghost" data-upgrade="' + pl.id + '">طلب ترقية إلى ' + esc(pl.name) + '</button>') +
           ' <button class="btn ghost" data-renew="' + pl.id + '">طلب تجديد ' + esc(pl.name) + '</button></p>';
       }).join("") + '<div id="myRequests"><p><span class="spinner"></span> جارٍ تحميل طلباتي من Firestore…</p></div></div>' +
+      '<div class="card"><h3>الإحالة والإشعارات</h3>' +
+      '<p>كود إحالتك: <strong dir="ltr">' + esc(state.account.referralCode || "--") + '</strong> — شاركه مع صديق؛ عند اعتماد مالك المنصة إحالته تحصلان على 10 أيام إضافية (بحد 5 إحالات معتمدة).</p>' +
+      '<div id="myNotifications"><p><span class="spinner"></span> جارٍ تحميل إشعاراتك…</p></div></div>' +
       '<div class="card"><h3>الدعم والبريد الداخلي</h3>' +
       '<label>موضوع الرسالة لمالك المنصة</label><input id="mailSubject" placeholder="مثال: سؤال عن الترقية">' +
       '<label>رسالتك</label><textarea id="mailBody" rows="4" placeholder="اشرح طلبك دون كلمات مرور"></textarea>' +
@@ -1139,6 +1535,23 @@
           (r.ownerNote ? ' — ' + esc(r.ownerNote) : '') + ' — ' + fmtDate(r.createdAt) + '</p>';
       }).join("") : '<p>لا طلبات ترقية أو تجديد بعد.</p>';
     }).catch(function (e) { var el = $("#myRequests"); if (el) el.innerHTML = '<div class="notice err">' + esc(Cloud.errAr(e)) + '</div>'; });
+    Cloud.myNotifications(cloudUser.uid).then(function (notes) {
+      var el = $("#myNotifications"); if (!el) return;
+      var unread = notes.filter(function (n) { return !n.read; });
+      el.innerHTML = '<h4>إشعاراتي' + (unread.length ? ' (' + unread.length + ' غير مقروء)' : '') + '</h4>' +
+        (notes.length ? notes.slice().reverse().map(function (n) {
+          return '<p>' + (n.read ? '' : '<span class="badge">جديد</span> ') + fmtDate(n.createdAt) +
+            ' — <strong>' + esc(n.title) + '</strong><br>' + esc(n.body) +
+            (n.read ? '' : ' <button class="btn ghost" data-note-read="' + n.id + '">تحديد مقروء</button>') + '</p>';
+        }).join("") : '<p>لا إشعارات بعد.</p>');
+      el.querySelectorAll("[data-note-read]").forEach(function (b) {
+        b.onclick = function () {
+          Cloud.markNotificationRead(b.dataset.noteRead)
+            .then(function () { toast("حُدد الإشعار مقروءًا."); renderAccount(); })
+            .catch(function (e) { toast(Cloud.errAr(e)); });
+        };
+      });
+    }).catch(function () { var el = $("#myNotifications"); if (el) el.innerHTML = '<p>الإشعارات غير متاحة بعد؛ تُفعّل بعد نشر قواعد Firestore المحدثة.</p>'; });
     Cloud.myMail(cloudUser.uid).then(function (mail) {
       var el = $("#myMail"); if (!el) return;
       el.innerHTML = mail.length ? '<h4>صندوق البريد الداخلي</h4>' + mail.slice().reverse().map(function (m) {

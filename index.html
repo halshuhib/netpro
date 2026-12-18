@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=330">
+<link rel="stylesheet" href="assets/app.css?v=331">
 </head>
 <body data-theme="mint">
 <header class="top"><div class="wrap topbar">
-  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.3.0</small></div>
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 3.3.1</small></div>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
     <button data-view="support">افحص دعم مودمك</button>
@@ -69,7 +69,7 @@
   <div class="card" id="homeSpeedCard">
     <div class="row" style="align-items:center">
       <div style="flex:2"><h3>🚀 فحص سرعة الإنترنت الحقيقي</h3>
-      <p>قياس فعلي من جهازك عبر الوسيط المحلي: تنزيل ورفع وبنق، برسم بياني ديناميكي وسجل آخر القياسات. دون قيم وهمية؛ ما لم يُقَس يظهر «--».</p></div>
+      <p>قياس فعلي من جهازك عبر الوسيط المحلي: تنزيل ورفع وبنق، برسم بياني ديناميكي وسجل آخر القياسات. <span class="badge">مجاني محدود: فحصا سرعة يوميًا</span> <span id="freeSpeedCounter" class="badge demo"></span> دون قيم وهمية؛ ما لم يُقَس يظهر «--».</p></div>
       <button class="btn" id="homeSpeedBtn" type="button" style="font-size:19px;padding:14px 30px">افحص السرعة الآن</button>
     </div>
     <div id="homeSpeedStatus" aria-live="polite"></div>
@@ -81,23 +81,24 @@
     <div id="homeSpeedChart" aria-live="polite"><p>لا سجل سرعة بعد — اضغط «افحص السرعة الآن» لقياس حقيقي أول.</p></div>
     <div id="homeSpeedHistory"></div>
   </div>
-  <h2>خدمات مجانية فعلية — دون حساب ودون بطاقة</h2>
+  <h2>خدمات مجانية محدودة — دون حساب ودون بطاقة</h2>
+  <p>المجاني محدود بعدّاد يومي ظاهر على كل خدمة؛ عند بلوغ الحد تظهر رسالة ترقية لطيفة، وبقية الخدمات مقفلة باشتراك أو تجربة مجانية 14 يومًا كاملة.</p>
   <div class="grid">
-    <div class="card"><h3>✅ فحص دعم المودم</h3><p>اعرف قبل الاشتراك: مدعوم ومثبت، أو معروف غير مدعوم، أو غير معروف بعد مع طلب إدراج بموافقتك. بلا حساب وبلا كلمة مرور.</p><p><button class="btn" data-go="support">افحص مودمك الآن مجانًا</button></p></div>
-    <div class="card"><h3>✅ حاسبة جدولة الواي فاي</h3><p>جرّب جدول تشغيل وإيقاف شبكة الأبناء واحسب حالتها وموعدها التالي قبل أي اشتراك.</p>
+    <div class="card"><h3>✅ فحص دعم المودم <span class="badge">مجاني محدود: فحصان يوميًا</span></h3><p>اعرف قبل الاشتراك: مدعوم ومثبت، أو معروف غير مدعوم، أو غير معروف بعد مع طلب إدراج بموافقتك. بلا حساب وبلا كلمة مرور.</p><p><button class="btn" data-go="support">افحص مودمك الآن مجانًا</button></p></div>
+    <div class="card"><h3>✅ حاسبة جدولة الواي فاي <span class="badge">مجاني محدود: 5 حسابات يوميًا</span></h3><p>جرّب جدول تشغيل وإيقاف شبكة الأبناء واحسب حالتها وموعدها التالي قبل أي اشتراك.</p>
       <div class="row"><div><label>يبدأ</label><input type="time" id="freeSchedOn" value="15:00"></div>
       <div><label>يتوقف</label><input type="time" id="freeSchedOff" value="21:00"></div></div>
       <p><button class="btn ghost" id="freeSchedBtn" type="button">احسب الجدولة مجانًا</button></p><div id="freeSchedOut" aria-live="polite"></div></div>
-    <div class="card"><h3>✅ فاحص تغطية الغرفة</h3><p>قس إشارة الواي فاي من جوالك (dBm) واعرف فورًا هل الغرفة نقطة ضعف تحتاج موسّعًا.</p>
+    <div class="card"><h3>✅ فاحص تغطية الغرفة <span class="badge">مجاني محدود: 5 فحوص يوميًا</span></h3><p>قس إشارة الواي فاي من جوالك (dBm) واعرف فورًا هل الغرفة نقطة ضعف تحتاج موسّعًا.</p>
       <label>الإشارة dBm (مثال -72)</label><input type="number" id="freeCovSignal" min="-100" max="-20" placeholder="-72">
       <p><button class="btn ghost" id="freeCovBtn" type="button">افحص التغطية مجانًا</button></p><div id="freeCovOut" aria-live="polite"></div></div>
-    <div class="card"><h3>✅ دليل DNS العائلي</h3><p>قوائم مواقع جاهزة للسماح والحظر وخطوات تطبيقها على مودمك يدويًا، مجانًا.</p>
+    <div class="card"><h3>✅ دليل DNS العائلي <span class="badge">مجاني محدود: عرضان يوميًا</span></h3><p>قوائم مواقع جاهزة للسماح والحظر وخطوات تطبيقها على مودمك يدويًا، مجانًا.</p>
       <p><button class="btn ghost" id="freeDnsBtn" type="button">اعرض دليل DNS المجاني</button></p><div id="freeDnsOut" aria-live="polite"></div></div>
-    <div class="card"><h3>✅ QR واي فاي الضيوف الأساسي</h3><p>ولّد رمز QR لشبكة ضيوفك محليًا على جهازك؛ كلمة المرور داخل الرمز فقط ولا تُرسل لأي خادم.</p>
+    <div class="card"><h3>✅ QR واي فاي الضيوف الأساسي <span class="badge">مجاني محدود: 3 رموز يوميًا</span></h3><p>ولّد رمز QR لشبكة ضيوفك محليًا على جهازك؛ كلمة المرور داخل الرمز فقط ولا تُرسل لأي خادم.</p>
       <div class="row"><div><label>اسم شبكة الضيوف</label><input id="freeGuestSsid" placeholder="NetPro-Guest"></div>
       <div><label>كلمة مرور الضيوف</label><input id="freeGuestPass" type="text" autocomplete="off"></div></div>
       <p><button class="btn ghost" id="freeGuestBtn" type="button">ولّد QR الضيوف مجانًا</button></p><div id="freeGuestOut" aria-live="polite"></div></div>
-    <div class="card"><h3>✅ مساعد تشخيص سريع</h3><p>فحص ذاتي للوسيط وإذن الشبكة المحلية وتقرير تشخيص دون كلمات مرور، من بطاقة التشخيص أعلى الصفحة.</p><p><button class="btn ghost" id="freeDiagBtn" type="button">شغّل الفحص الذاتي المجاني</button></p></div>
+    <div class="card"><h3>✅ مساعد تشخيص سريع <span class="badge">مجاني محدود: فحصان يوميًا</span></h3><p>فحص ذاتي للوسيط وإذن الشبكة المحلية وتقرير تشخيص دون كلمات مرور، من بطاقة التشخيص أعلى الصفحة.</p><p><button class="btn ghost" id="freeDiagBtn" type="button">شغّل الفحص الذاتي المجاني</button></p></div>
   </div>
   <h2>خدمات الاشتراك — مقفلة حتى تشترك 🔒</h2>
   <p>هذه الخدمات تشترط اشتراكًا ساريًا أو تجربة مجانية 14 يومًا؛ لا تُفتح كلها مجانًا، وبطاقتها تشرح فائدتها قبل أن تدفع شيئًا.</p>
@@ -169,13 +170,13 @@
 <!-- SUBSCRIBE -->
 <div id="view-subscribe" class="hidden">
   <h2>طلب اشتراك</h2>
-  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=330#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+  <div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=331#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=330#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=331#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -191,13 +192,13 @@
   <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
   <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=330#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=331#owner'">تحديث صفحة مالك المنصة</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=330#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=331#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -233,8 +234,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=330"></script>
-<script src="assets/cloud.js?v=330"></script>
-<script src="assets/app.js?v=330"></script>
+<script src="assets/core.js?v=331"></script>
+<script src="assets/cloud.js?v=331"></script>
+<script src="assets/app.js?v=331"></script>
 </body>
 </html>

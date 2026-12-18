@@ -9,7 +9,7 @@ const src = html + js + fs.readFileSync("assets/cloud.js", "utf8");
 
 // 1) Marketing home + free services + support check before subscription
 for (const t of ["كيف تبدأ في 3 خطوات", "افحص دعم مودمك قبل الاشتراك", "طلب اشتراك ذاتي",
-  "دخول نظام الشبكة", "لماذا نت برو؟", "خدمات مجانية فعلية", "داش بورد ديناميكي",
+  "دخول نظام الشبكة", "لماذا نت برو؟", "خدمات مجانية محدودة", "داش بورد ديناميكي",
   "renderSupportForm(v.cap)", "الطرازات المطلوبة"])
   assert(src.includes(t), "home/support missing: " + t);
 
@@ -37,7 +37,7 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.3.0"));
+assert(html.includes("3.3.1"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
@@ -63,4 +63,17 @@ const rules = fs.readFileSync("docs/firestore.rules", "utf8");
 assert(rules.includes("isPlatformOwner") && rules.includes("halshuhiyb@gmail.com")
   && rules.includes("/platform/pricing") && rules.includes("subscriptionRequests"), "firestore owner rules");
 
+for (const t of ["مركز التواصل", "تواصل جماعي", "الموافقون على الترويج فقط", "wa.me/",
+  "أرشفة المشترك", "استعادة من الأرشفة", "الإحالات", "اعتماد الإحالة (+10 أيام للطرفين)",
+  "إشعاراتي", "تحديد مقروء", "خدمات مجانية محدودة", "FREE_LIMITS", "useFree",
+  "حد الخدمة المجانية اليومي", "مجاني محدود: فحصا سرعة يوميًا",
+  "الإدارة المالية والفوترة", "إثبات سداد التحويل", "قيد مزدوج", "سجل القيود والتدقيق",
+  "إشعار دائن", "عكس موثق بدل حذف", "تصدير التقرير المالي CSV",
+  "طباعة / PDF الفاتورة", "مشاركة الفاتورة", "ليست فوترة ZATCA معتمدة",
+  "الرقم الضريبي", "لا ضريبة عليك حاليًا", "بيانات السجل الضريبي", "ضريبة 15% إجبارية",
+  "السعر شامل وتُستخرج منه", "invoiceQrData", "لا ضريبة إطلاقًا ولا تفعيل يدوي"])
+  assert(src.includes(t), "hisn-compatible/finance/free-limit missing: " + t);
+const rules2 = fs.readFileSync("docs/firestore.rules", "utf8");
+for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}", "allow update, delete: if false"])
+  assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
