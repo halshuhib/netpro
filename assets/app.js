@@ -91,7 +91,7 @@
     var isNav = !!navTarget || el.hasAttribute("data-tab") || el.hasAttribute("data-owner-jump") ||
       el.hasAttribute("data-home-jump") || el.id === "sideToggle" ||
       !!(el.closest && (el.closest(".side-nav") || el.closest("#mainNav")));
-    if (isNav || isToggle) { actionSeq++; hideActionStatus(); return; }
+    if (isNav || isToggle || el.id === "capCheck") { actionSeq++; hideActionStatus(); return; }
     setActionStatus("working", "جارٍ تنفيذ «" + label + "»…");
     el.setAttribute("aria-busy", "true");
     var before = { view: visibleView(),
@@ -99,7 +99,9 @@
       confirm: $("#confirmModal").classList.contains("open"),
       cls: el.className, text: el.textContent };
     var longRun = /تشغيل|اتصال|قياس|فحص|تحديث|بنق|إصلاح|اقتران|جمع|أوافق/.test(label);
-    var deadline = Date.now() + (longRun ? 40000 : 5000), sawWorking = false;
+    var startedAt = Date.now();
+    var hardDeadline = startedAt + (longRun ? 75000 : 12000);
+    var deadline = startedAt + (longRun ? 40000 : 5000), sawWorking = false;
     // Disable only after the click handler has started (disabling during
     // capture would swallow the click itself).
     setTimeout(function () {
@@ -138,7 +140,8 @@
       }
       if (!el.isConnected)
         return finish("ok", "تم «" + label + "» — حُدّثت الصفحة بالنتيجة الظاهرة.");
-      if (el.disabled || el.querySelector(".spinner")) { sawWorking = true; deadline = Math.max(deadline, Date.now() + 15000); }
+      if (el.disabled || el.querySelector(".spinner")) { sawWorking = true;
+        deadline = Math.min(hardDeadline, Math.max(deadline, Date.now() + 15000)); }
       if (Date.now() > deadline)
         return finish("fail", "ضغطت «" + label + "» ولم تظهر نتيجة" + (sawWorking ? " بعد الانتظار" : "") +
           ". قد يكون الإجراء قيد الإثبات على مودمك أو تعذر تنفيذه؛ لم نعتبره ناجحًا. الخطوة التالية: أعد المحاولة، وإن تكرر فافحص دعم مودمك أو أرسل طلب دعم من تبويب الخدمات.");
@@ -161,7 +164,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=390#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=391#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -197,7 +200,7 @@
   }
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
-  // v3.9.0 compact home: sidebar switches panels (tabs), no long scroll.
+  // v3.9.1 compact home: sidebar switches panels (tabs), no long scroll.
   function showHomePanel(name) {
     document.querySelectorAll("[data-home-panel]").forEach(function (p) {
       p.classList.toggle("hidden", p.dataset.homePanel !== name);
@@ -932,7 +935,15 @@
   C.CAPABILITIES.forEach(function (c) {
     var o = document.createElement("option"); o.value = c.id; o.textContent = c.brand + " — " + c.model; capSel.appendChild(o);
   });
-  $("#capCheck").onclick = function () { if (!useFree("support", "فحص دعم المودم")) return;
+  var capChecking = false;
+  $("#capCheck").onclick = function () {
+    if (capChecking) return; // no repeated/automatic re-check
+    if (!useFree("support", "فحص دعم المودم")) return;
+    capChecking = true;
+    var btn = this, t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var status = $("#capCheckStatus");
+    if (status) status.textContent = "المرحلة: مطابقة الطراز في المصفوفة المحلية… الوقت المنقضي 0.0 ثانية — المهلة القصوى 3 ثوانٍ.";
+    try {
     var v = C.supportVerdict(capSel.value);
     var cls = v.level === "proven" ? "" : (v.level === "partial" ? "warn" : "err");
     $("#capResult").innerHTML = '<div class="notice ' + cls + '"><strong>' + esc(v.label) + "</strong><br>" +
@@ -942,6 +953,13 @@
     $("#capResult").querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
     if (v.canSubscribe) { $("#supportRequestBox").innerHTML = ""; }
     else renderSupportForm(v.cap);
+    var secs = (((window.performance && performance.now) ? performance.now() : Date.now()) - t0) / 1000;
+    if (status) status.textContent = "✅ اكتمل الفحص فورًا من المصفوفة المحلية في " +
+      secs.toFixed(1) + " ثانية (المهلة القصوى 3 ثوانٍ) — دون انتظار وسيط أو شبكة.";
+    } finally {
+      capChecking = false;
+      btn.disabled = false; btn.removeAttribute("aria-busy"); btn.textContent = "افحص الآن";
+    }
   };
 
   // ---- unlisted modem: consent-based support request ----
@@ -1092,7 +1110,7 @@
       var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
       var activeSubs = subs.filter(function (x) { return !x.archived; });
       var archivedSubs = subs.filter(function (x) { return x.archived; });
-      // v3.9.0 SaaS overview (second reference image): MRR, growth, active
+      // v3.9.1 SaaS overview (second reference image): MRR, growth, active
       // subscriptions — real ledger/subscriber data only, or --.
       var saasNow = new Date(), monthNames = [];
       var monthlyRev = [];
@@ -1351,7 +1369,7 @@
             (tk.status.indexOf('مفتوح') === 0 ? '<br><button class="btn ghost" data-ticket-close="' + tk.id + '">إغلاق وأرشفة الطلب</button>' : '') +
             (tk.archived ? ' <span class="badge">مؤرشف</span>' : '') + '</p>';
         }).join("") : '<p>لا طلبات دعم بعد.</p>') + '</div></div>';
-      // v3.9.0: owner sections are tab panels (18+ sections), no long scroll.
+      // v3.9.1: owner sections are tab panels (18+ sections), no long scroll.
       (function () {
         var content = panel.querySelector(".portal-content"); if (!content) return;
         var heads = Array.prototype.slice.call(content.querySelectorAll(":scope > h4[id], :scope > section.business-module[id]"));
@@ -2813,7 +2831,7 @@
     var max=Math.max.apply(null,usage.map(function(x){return x.gb;}))||1;
     return usage.map(function(x){return '<div class="bar-row"><span>'+esc(x.name)+'</span><div class="bar"><div style="width:'+Math.round(x.gb/max*100)+'%"></div></div><strong>'+x.gb+' GB</strong></div>';}).join("");
   }
-  // ---- v3.9.0 picture dashboard: exact layout/services of the reference
+  // ---- v3.9.1 picture dashboard: exact layout/services of the reference
   // image, real values only (or --), every card/button works or explains ----
   function bindDashPicture(scope) {
     if (!scope) return;
