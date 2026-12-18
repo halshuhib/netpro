@@ -1,4 +1,4 @@
-// Portal view audit (v3.7.0): no blank section, owner form visible at top,
+// Portal view audit (v3.8.0): no blank section, owner form visible at top,
 // footer pinned to page bottom, cache-busted assets (stale JS caused the
 // blank owner page in v3.1.0: old app.js hid every view then threw).
 const fs = require("fs"), assert = require("assert");
@@ -7,9 +7,9 @@ const js = fs.readFileSync("assets/app.js", "utf8");
 const css = fs.readFileSync("assets/app.css", "utf8");
 
 // 1) Cache-busting: index and assets always move together.
-for (const t of ['assets/app.css?v=370', 'assets/core.js?v=370', 'assets/app.js?v=370'])
+for (const t of ['assets/app.css?v=380', 'assets/core.js?v=380', 'assets/app.js?v=380'])
   assert(html.includes(t), "asset not cache-busted: " + t);
-assert(html.includes("3.7.0"), "version label");
+assert(html.includes("3.8.0"), "version label");
 
 // 2) Every portal view ships visible, non-empty static content.
 const views = ["home", "support", "plans", "auth", "subscribe", "login", "owner", "system", "dash"];

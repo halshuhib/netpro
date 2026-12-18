@@ -161,7 +161,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=360#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=380#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -462,6 +462,7 @@
         var hijri = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", { timeZone: "Asia/Riyadh",
           day: "numeric", month: "long", year: "numeric" }).format(now);
         el.textContent = "🕐 " + time + " بتوقيت الرياض — " + greg + " — " + hijri;
+        var fu = $("#footerUpdated"); if (fu) fu.textContent = time + " " + greg;
       } catch (e) { el.textContent = now.toLocaleString("ar-SA"); }
     }
     tick(); setInterval(tick, 1000);
@@ -1077,6 +1078,58 @@
       var pending = reqs.filter(function (r) { return r.status === "pending" && !r.archived; });
       var activeSubs = subs.filter(function (x) { return !x.archived; });
       var archivedSubs = subs.filter(function (x) { return x.archived; });
+      // v3.8.0 SaaS overview (second reference image): MRR, growth, active
+      // subscriptions — real ledger/subscriber data only, or --.
+      var saasNow = new Date(), monthNames = [];
+      var monthlyRev = [];
+      for (var mi = 11; mi >= 0; mi--) {
+        var md = new Date(saasNow.getFullYear(), saasNow.getMonth() - mi, 1);
+        monthNames.push(md.toLocaleDateString("ar-SA", { month: "short" }));
+        monthlyRev.push(ledger.filter(function (e) {
+          if (e.kind !== "revenue") return false;
+          var t = e.createdAt && e.createdAt.seconds ? e.createdAt.seconds * 1000 : Date.parse(e.createdAt || "");
+          var d = new Date(t);
+          return !isNaN(d) && d.getFullYear() === md.getFullYear() && d.getMonth() === md.getMonth();
+        }).reduce(function (a, e) { return a + (+e.amount || 0); }, 0));
+      }
+      var maxMonthly = Math.max.apply(null, monthlyRev);
+      var activeList = subs.filter(function (x) {
+        return !x.archived && ["active", "trial"].indexOf(C.effectiveSubscriptionStatus(x)) !== -1;
+      });
+      var newMrr = subs.filter(function (x) {
+        var t = x.createdAt && x.createdAt.seconds ? x.createdAt.seconds * 1000 : Date.parse(x.createdAt || "");
+        return t && Date.now() - t < 30 * 86400000 && +x.paidAmount > 0;
+      }).reduce(function (a, x) { return a + (x.billing === "annual" ? x.paidAmount / 12 : +x.paidAmount); }, 0);
+      var saasOverviewHtml =
+        '<div class="saas-overview"><div class="saas-main">' +
+        '<section class="saas-card saas-mrr"><h3>الإيرادات المتكررة الشهرية MRR</h3>' +
+        '<div class="saas-mrr-value">' + (stats.mrr == null ? "--" : Math.round(stats.mrr) + ' <small>ر.س / شهر</small>') + '</div>' +
+        '<p>' + (stats.mrr == null ? "لا اشتراكات مدفوعة مثبتة بعد؛ يظهر MRR الحقيقي بعد أول سداد مؤكد." :
+          "ARR: " + Math.round(stats.arr) + " ر.س — من اشتراكات مدفوعة مثبتة فقط.") + '</p></section>' +
+        '<section class="saas-card"><h3>نمو الإيرادات — آخر 12 شهرًا</h3>' +
+        (maxMonthly > 0 ? '<div class="saas-growth">' + monthlyRev.map(function (val, i) {
+            return '<span style="height:' + Math.max(4, Math.round(val / maxMonthly * 100)) + '%" title="' +
+              esc(monthNames[i]) + ': ' + val + ' ر.س"><small>' + esc(monthNames[i]) + '</small></span>';
+          }).join("") + '</div>' :
+          '<div class="picture-empty"><strong>--</strong><p>لا إيرادات مثبتة بعد لرسم النمو؛ لا أرقام وهمية.</p></div>') +
+        '</section>' +
+        '<div class="saas-mini-row">' +
+        [["MRR جديد", newMrr ? Math.round(newMrr) + " ر.س" : "--"],
+         ["MRR توسع", "--"], ["MRR مفقود", "--"], ["صافي MRR جديد", "--"]].map(function (x) {
+          return '<section class="saas-card saas-mini"><h3>' + x[0] + '</h3><div class="saas-mini-value">' + x[1] + '</div></section>';
+        }).join("") + '</div></div>' +
+        '<aside class="saas-card saas-active"><h3>الاشتراكات النشطة <span class="badge">' + activeList.length + '</span>' +
+        ' <button type="button" class="panel-all" data-owner-jump="ownerContact">عرض الكل</button></h3>' +
+        (activeList.length ? activeList.slice(0, 6).map(function (x) {
+          var pl = plans.filter(function (pp) { return pp.id === x.planId || pp.name === x.planName; })[0];
+          var amount = +x.paidAmount > 0 ? x.paidAmount + " ر.س" :
+            C.effectiveSubscriptionStatus(x) === "trial" ? "تجربة مجانية" :
+            pl ? pl.price + " ر.س / شهر" : "--";
+          return '<div class="saas-sub"><span class="dash-avatar" aria-hidden="true">👤</span>' +
+            '<span><strong>' + esc(x.name || x.email) + '</strong><small>' + esc(x.planName || "--") + '</small></span>' +
+            '<strong>' + amount + '</strong></div>';
+        }).join("") : '<div class="picture-empty"><strong>--</strong><p>لا اشتراكات نشطة أو تجريبية بعد.</p></div>') +
+        '<p><button type="button" class="btn ghost saas-add" data-owner-jump="ownerContact">+ إدارة الاشتراكات</button></p></aside></div>';
       panel.innerHTML =
         '<div class="portal-layout saas-layout"><aside class="side-nav saas-side" aria-label="قائمة مالك البوابة Super Admin">' +
         '<h3>👑 مالك البوابة</h3><span class="badge">Super Admin — كامل الصلاحيات</span>' +
@@ -1100,6 +1153,7 @@
         '<div class="notice"><strong>Firebase مربوط ✅</strong> مشروع netpro-a4814 (Spark مجاني). ' +
         'أنت مالك المنصة الأساسي الوحيد، وبيانات شبكات المشتركين معزولة عنك بقواعد Firestore.</div>' +
         '<h4 id="ownerHome">رئيسية مالك البوابة — إحصائيات المنصة SaaS</h4>' +
+        saasOverviewHtml +
         '<div class="grid saas-stats">' +
         '<div class="card stat-card"><h3>إجمالي المشتركين</h3><div class="price">'+stats.total+'</div><p>لا تشملك كمالك بوابة، والمؤرشفون مستبعدون.</p></div>' +
         '<div class="card stat-card"><h3>اشتراكات نشطة</h3><div class="price">'+stats.active+'</div><p>تجريبية: '+stats.trial+' — منتهية: '+stats.expired+'</p></div>' +
@@ -1958,13 +2012,15 @@
     });
   }
   $("#switchUser").onclick = function () { state.systemUser = null; show("system"); };
+  var dashBell = $("#dashBell"); if (dashBell) dashBell.onclick = function () { renderTab("services"); };
+  var dashGear = $("#dashGear"); if (dashGear) dashGear.onclick = function () { renderTab("diag"); };
 
   // ---- dashboard ----
   var currentTab = "overview";
   var selectedDeviceId = null;
   function openDash() {
     if (!state.net) { state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices()); }
-    $("#dashTitle").textContent = "لوحة شبكتي الحقيقية";
+    $("#dashTitle").textContent = "بوابة إدارة الشبكة المنزلية الذكية";
     var banner = $("#modeBanner");
     banner.className = "notice real-mode";
     banner.innerHTML = "✅ <strong>شبكتك الحقيقية فقط:</strong> لا بطاقات تجريبية. ما لم يأتِ من مودمك عبر الوسيط يظهر فارغًا أو «--».";
@@ -1978,14 +2034,14 @@
         '<button type="button" data-go="owner">💰 الإدارة المالية والفوترة</button>' +
         '<button type="button" data-go="owner">💬 التواصل والدعم</button>';
       $("#dashTabs").appendChild(grp); bindGo(grp);
-      $("#dashTitle").textContent = "لوحة شبكتي — مالك المنصة (أعلى باقة كاملة)";
+      $("#dashTitle").textContent = "بوابة إدارة الشبكة المنزلية الذكية";
       banner.innerHTML = "👑 <strong>مالك المنصة:</strong> كامل مواصفات أعلى باقة بجميع خدماتها دون حدود مجانية ودون اشتراك، وأقسام إدارة البوابة منفصلة أسفل القائمة الجانبية. شبكتك الحقيقية فقط؛ ما لم يأتِ من مودمك يظهر فارغًا أو «--».";
     }
     document.querySelectorAll("#dashTabs button[data-tab]").forEach(function (b) {
       b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
       b.onclick = function () { renderTab(b.dataset.tab); };
     });
-    renderAgent(); renderTab("overview"); show("dash"); startLiveDash();
+    renderAgent(); renderTab("overview"); show("dash"); updateDashHero(); startLiveDash();
   }
   function canWrite() { return state.systemUser && state.systemUser.id !== "viewer"; }
 
@@ -2715,7 +2771,170 @@
     var max=Math.max.apply(null,usage.map(function(x){return x.gb;}))||1;
     return usage.map(function(x){return '<div class="bar-row"><span>'+esc(x.name)+'</span><div class="bar"><div style="width:'+Math.round(x.gb/max*100)+'%"></div></div><strong>'+x.gb+' GB</strong></div>';}).join("");
   }
-  function liveDashHtml(){
+  // ---- v3.8.0 picture dashboard: exact layout/services of the reference
+  // image, real values only (or --), every card/button works or explains ----
+  function bindDashPicture(scope) {
+    if (!scope) return;
+    scope.querySelectorAll("[data-dash-jump]").forEach(function (b) {
+      b.onclick = function () { if (b.dataset.dashJump === "plans") show("plans"); else renderTab(b.dataset.dashJump); };
+    });
+    scope.querySelectorAll("[data-go]").forEach(function (b) {
+      b.onclick = function () { show(b.dataset.go); };
+    });
+    scope.querySelectorAll("[data-manage]").forEach(function (b) {
+      b.onclick = function () { selectedDeviceId = b.dataset.manage; renderTab("devices"); };
+    });
+  }
+  function updateDashHero() {
+    var role = signedInRole(), h = state.agent.health, v = state.net ? svc() : null;
+    var name = $("#dashUserName"), r = $("#dashUserRole"), st = $("#dashSystemStatus"),
+        pst = $("#portalSystemStatus"), bell = $("#dashBellCount");
+    var userName = role && role.kind === "owner" ? "حسين الشهيب" :
+      (state.account ? state.account.name : "--");
+    var userRole = role && role.kind === "owner" ? "مالك البوابة" :
+      (state.systemUser ? state.systemUser.label : "--");
+    if (name) name.textContent = userName;
+    if (r) r.textContent = userRole;
+    var status = !h || h.kind === "checking" ? "حالة الأنظمة: جارٍ الفحص…" :
+      h.running ? "جميع الأنظمة تعمل بشكل طبيعي" : "الوسيط متوقف — افتح التشخيص";
+    [st, pst].forEach(function (el) {
+      if (el) el.innerHTML = '<span class="status-dot' + (h && h.running ? "" : " off") + '"></span> ' + esc(status);
+    });
+    var unread = v ? (v.alerts || []).filter(function (a) { return !a.read; }).length : 0;
+    if (bell) { bell.textContent = unread; bell.classList.toggle("hidden", !unread); }
+    var fu = $("#footerUpdated");
+    if (fu) fu.textContent = new Date().toLocaleString("ar-SA", { timeZone: "Asia/Riyadh" });
+  }
+  function pictureDashboardHtml() {
+    var snap = C.dashboardSnapshot(state.net, state.agent.health, new Date());
+    var v = svc(), n = state.net, role = signedInRole();
+    var signalPct = snap.signalDbm == null ? null :
+      Math.max(0, Math.min(100, Math.round((snap.signalDbm + 100) * 2)));
+    var threats = (v.alerts || []).filter(function (a) { return !a.read && a.level === "danger"; }).length;
+    var uptime = "--";
+    if (state.agent.startedAtEpoch) {
+      var mins = Math.max(0, Math.floor((Date.now() - state.agent.startedAtEpoch) / 60000));
+      uptime = Math.floor(mins / 1440) + " يوم و" + Math.floor(mins % 1440 / 60) + " ساعة";
+    }
+    function kpi(cls, icon, value, label, sub, jump, btn) {
+      return '<div class="kpi-card ' + cls + '"><span class="kpi-icon">' + icon + '</span>' +
+        '<div class="kpi-value">' + value + '</div><div class="kpi-label">' + label + '</div>' +
+        '<p>' + sub + '</p><button type="button" class="kpi-btn" data-dash-jump="' + jump + '">' + btn + ' ←</button></div>';
+    }
+    var subName, subNote, subPct = null, subBtn;
+    if (role && role.kind === "owner") {
+      subName = "مالك البوابة"; subNote = "كامل مواصفات أعلى باقة بجميع خدماتها دون اشتراك";
+      subBtn = '<button type="button" class="btn picture-upgrade" data-go="owner">إدارة البوابة</button>';
+    } else if (state.account) {
+      var eff = C.effectiveSubscriptionStatus(state.account);
+      subName = eff === "trial" ? "مجاني" : esc(state.account.plan || "--");
+      var end = eff === "trial" ? state.account.trialEndsAt : state.account.expiresAt;
+      var remain = end ? Math.max(0, Math.ceil((end - Date.now()) / 86400000)) : null;
+      subNote = eff === "trial" ? "فترة تجريبية لمدة 14 يوم" :
+        eff === "active" ? "اشتراك يعمل الآن" : "انتهت الفترة — بياناتك محفوظة ويمكنك التجديد";
+      if (remain != null) { subNote += "<br>يتبقى " + remain + " يوم"; subPct = Math.max(0, Math.min(100, remain / 14 * 100)); }
+      subBtn = '<button type="button" class="btn picture-upgrade" data-go="plans">الترقية إلى اشتراك مدفوع</button>';
+    } else {
+      subName = "--"; subNote = "ادخل حسابك لعرض اشتراكك الحقيقي";
+      subBtn = '<button type="button" class="btn picture-upgrade" data-go="auth">دخول</button>';
+    }
+    var usage = (v.usage || []).filter(function (x) { return x.gb != null; });
+    var usageChart;
+    if (usage.length) {
+      var umax = Math.max.apply(null, usage.map(function (x) { return x.gb; })) || 1;
+      usageChart = '<div class="usage-bars">' + usage.map(function (x) {
+        return '<span style="height:' + Math.max(8, Math.round(x.gb / umax * 100)) + '%" title="' +
+          esc(x.name) + ': ' + x.gb + ' GB"><small>' + esc(x.name) + '</small></span>';
+      }).join("") + '</div>';
+    } else usageChart = '<div class="picture-empty"><strong>--</strong><p>لا بيانات استهلاك حقيقية بعد؛ تظهر هنا من مودمك فقط دون أرقام وهمية.</p></div>';
+    var devices = (n.devices || []).slice(0, 5);
+    var activities = [];
+    (v.alerts || []).forEach(function (a) { activities.push({ at: a.at, text: a.title + (a.detail ? ": " + a.detail : ""), level: a.level }); });
+    (n.devices || []).forEach(function (d) { (d.history || []).forEach(function (hh) {
+      activities.push({ at: hh.at, text: (d.label || d.name) + ": " + hh.action, level: "info" }); }); });
+    (v.tickets || []).forEach(function (t) { activities.push({ at: t.at, text: "طلب دعم: " + t.category, level: "info" }); });
+    activities.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    function actTime(at) {
+      var d = new Date(at); return isNaN(d) ? "--" :
+        d.toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" });
+    }
+    var quick = [
+      ["purple", "📱", "إدارة الأجهزة", "devices"], ["blue", "📶", "إعدادات Wi-Fi", "wifi"],
+      ["green", "🚀", "اختبار سرعة الإنترنت", "services"], ["blue", "🛡️", "فحص أمان الشبكة", "services"],
+      ["teal", "👨‍👩‍👧", "الرقابة الأبوية", "sites"], ["orange", "👥", "شبكة الضيوف", "services"]];
+    var features = [
+      ["🚀", "إدارة شاملة", "لكل خدمات الشبكة", "overview"], ["📊", "تقارير مفصلة", "واحترافية", "services"],
+      ["🛡️", "أمان وحماية", "على مدار الساعة", "services"], ["🎧", "دعم فني", "متخصص", "services"],
+      ["🎁", "باقات اشتراك مرنة", "ومزايا متعددة", "plans"], ["☁️", "إدارة عن بُعد", "من أي مكان", "diag"]];
+    return '<div class="live-head"><strong>الرئيسية</strong> ' +
+      (state.demo ? '<span class="badge demo">تجريبي موسوم</span>' : '<span class="badge">حقيقي</span>') +
+      ' <span class="live-dot"></span> يتحدث تلقائيًا كل 5 ثوانٍ دون تحديث الصفحة — آخر تحديث ' +
+      new Date().toLocaleTimeString("ar-SA") + '</div>' +
+      '<div class="kpi-row">' +
+      kpi("kpi-blue", "🛜", snap.internet == null ? "--" : snap.internet ? "متصل" : "منقطع",
+        "حالة الاتصال", snap.internet == null ? "بانتظار فحص الوسيط الحقيقي" : esc(n.modem.model), "diag", "عرض الحالة") +
+      kpi("kpi-green", "⏱️", snap.speed ? snap.speed.down + " Mbps" : "--",
+        "سرعة الإنترنت", snap.speed ? "رفع " + fmtNum(snap.speed.up, " Mbps") + " — بنق " + fmtNum(snap.speed.ping, "ms") : "قسها لعرض سرعتك الحقيقية", "services", "اختبار السرعة") +
+      kpi("kpi-sky", "⇅", snap.usageGb == null ? "--" : snap.usageGb + " GB",
+        "استهلاك البيانات هذا الشهر", snap.usageGb == null ? "حتى تتوفر بيانات مودم حقيقية" : "من بيانات شبكتك المسجلة", "services", "عرض التقرير") +
+      kpi("kpi-orange", "💻📱", snap.devicesActive == null ? "--" : snap.devicesActive,
+        "أجهزة متصلة", snap.devicesIdle == null ? "ساكنة: --" : "ساكنة: " + snap.devicesIdle, "devices", "عرض الأجهزة") +
+      kpi("kpi-lime", "📶", signalPct == null ? "--" : signalPct + "%",
+        "جودة الإشارة", snap.signalDbm == null ? "-- حتى يثبتها المودم" : snap.signalDbm + " dBm", "services", "خريطة التغطية") +
+      kpi("kpi-purple", "🛡️", threats, "تهديدات أمنية",
+        threats ? "تنبيهات خطرة غير مقروءة" : "لا تنبيهات خطرة غير مقروءة", "services", "عرض التفاصيل") +
+      '</div>' +
+      '<div class="picture-row3">' +
+      '<section class="picture-panel subscription-panel"><h3>👑 اشتراكك الحالي</h3>' +
+      '<div class="subscription-gift" aria-hidden="true">🎁</div><div class="subscription-name">' + subName + '</div>' +
+      '<p>' + subNote + '</p>' +
+      (subPct == null ? "" : '<div class="subscription-bar"><span style="width:' + subPct + '%"></span></div>') +
+      subBtn + '</section>' +
+      '<section class="picture-panel"><h3>✅ حالة الشبكة</h3><div class="network-status">' +
+      '<div class="network-check">' + (snap.internet == null ? "--" : snap.internet ? "✓" : "✕") + '</div>' +
+      '<dl><div><dt>🌐 نوع الاتصال</dt><dd>' + esc(n.modem.model) + '</dd></div>' +
+      '<div><dt>⬇️ سرعة التحميل</dt><dd>' + (snap.speed ? snap.speed.down + " Mbps" : "--") + '</dd></div>' +
+      '<div><dt>⬆️ سرعة الرفع</dt><dd>' + (snap.speed ? fmtNum(snap.speed.up, " Mbps") : "--") + '</dd></div>' +
+      '<div><dt>🕐 مدة التشغيل</dt><dd>' + uptime + '</dd></div></dl></div>' +
+      '<p class="network-verdict">' + (snap.internet == null ? "حالة الاتصال: --" :
+        snap.internet ? "متصل بالإنترنت" : "غير متصل بالإنترنت") + '</p></section>' +
+      '<section class="picture-panel"><h3>📊 استهلاك البيانات</h3>' + usageChart +
+      '<p><button type="button" class="btn ghost" data-dash-jump="services">عرض تقرير الاستهلاك</button></p></section></div>' +
+      '<div class="picture-row3">' +
+      '<section class="picture-panel"><h3>⚡ الخدمات السريعة</h3><div class="quick-grid">' +
+      quick.map(function (q) {
+        return '<button type="button" class="quick-card quick-' + q[0] + '" data-dash-jump="' + q[3] + '">' +
+          '<span>' + q[1] + '</span>' + q[2] + '</button>';
+      }).join("") + '</div></section>' +
+      '<section class="picture-panel"><h3>💻 الأجهزة المتصلة <button type="button" class="panel-all" data-dash-jump="devices">عرض الكل ←</button></h3>' +
+      (devices.length ? devices.map(function (d) {
+        var on = C.deviceStateAt(d, new Date()).on;
+        return '<div class="picture-device"><span class="dot' + (on ? "" : " off") + '"></span>' +
+          '<strong>' + esc(d.label || d.name) + '</strong><span>' +
+          (d.down == null ? "سرعة كاملة" : "حد " + d.down + " Mbps") + '</span>' +
+          '<button type="button" class="panel-all" data-manage="' + esc(d.id) + '">إدارة</button></div>';
+      }).join("") : '<div class="picture-empty"><strong>--</strong><p>لا أجهزة حقيقية بعد؛ حدّثها من إدارة الشبكة والأجهزة بعد الاتصال بالمودم.</p></div>') +
+      '</section>' +
+      '<section class="picture-panel"><h3>🕐 أحدث الأنشطة <button type="button" class="panel-all" data-dash-jump="services">عرض الكل ←</button></h3>' +
+      (activities.length ? activities.slice(0, 5).map(function (a) {
+        return '<div class="picture-activity"><span class="dot ' + esc(a.level || "info") + '"></span>' +
+          '<span>' + esc(a.text) + '</span><time>' + actTime(a.at) + '</time></div>';
+      }).join("") : '<div class="picture-empty"><strong>--</strong><p>لا أنشطة مسجلة بعد في شبكتك.</p></div>') +
+      '</section></div>' +
+      '<h3 class="features-title">مميزات البوابة</h3><div class="features-row">' +
+      features.map(function (f) {
+        return '<button type="button" class="feature-card" data-dash-jump="' + f[3] + '"' +
+          '><span>' + f[0] + '</span><strong>' + f[1] + '</strong><small>' + f[2] + '</small></button>';
+      }).join("") + '</div>' +
+      (n.ssids.length ? '<h3>شبكاتي</h3><div class="grid">' + n.ssids.map(function (s) {
+        var st = C.wifiStateAt(s.schedule, new Date());
+        return '<div class="card"><h3>' + esc(s.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' +
+          (st.on ? "يعمل الآن" : "متوقف الآن") + '</span></h3><p>' + esc(s.band) + ' — قناة ' + esc(s.channel) +
+          ' — ' + s.clients + ' جهاز' + (st.next ? '<br>الموعد التالي: ' + st.next.toLocaleString("ar-SA") : '') + '</p></div>';
+      }).join("") + '</div>' : '<div class="notice">لا بيانات شبكات حقيقية بعد — اتصل بالمودم من بطاقة الاتصال، ولن نعرض بطاقات تجريبية مكان مودمك.</div>');
+  }
+  function liveDashHtml(){ return pictureDashboardHtml(); }
+  function legacyLiveDashHtml(){
     var snap=C.dashboardSnapshot(state.net,state.agent.health,new Date());
     var h=state.agent.health;
     function card(title,value,sub,cls){return '<div class="card live-card '+(cls||"")+'"><h3>'+title+'</h3><div class="live-value">'+value+'</div><p>'+sub+'</p></div>';}
@@ -2742,14 +2961,14 @@
     liveTimer=setInterval(function(){
       var el=document.getElementById("liveDash");
       if(!el||document.hidden||currentTab!=="overview"||$("#view-dash").classList.contains("hidden"))return;
-      el.innerHTML=liveDashHtml();
+      el.innerHTML=liveDashHtml(); bindDashPicture(el); updateDashHero();
       if(!state.demo&&state.agent.paired&&Date.now()-liveFetchAt>15000){
         liveFetchAt=Date.now();
         agentGet("/api/dashboard").then(function(r){
           if(!r.ok)return; var v=svc();
           v.internet=r.internet; v.alerts=r.alerts||v.alerts; v.speedHistory=r.speedHistory||v.speedHistory;
           v.temperatureC=r.temperatureC; v.signalDbm=r.signalDbm; persistSvc();
-          var el2=document.getElementById("liveDash"); if(el2)el2.innerHTML=liveDashHtml();
+          var el2=document.getElementById("liveDash"); if(el2){el2.innerHTML=liveDashHtml();bindDashPicture(el2);updateDashHero();}
         }).catch(function(){});
       }
     },5000);
@@ -2907,14 +3126,8 @@
     document.querySelectorAll("#dashTabs button[data-tab]").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === tab); });
     var n = state.net, body = $("#tabBody");
     if (tab === "overview") {
-      var now = new Date();
-      body.innerHTML = '<div id="liveDash">'+liveDashHtml()+'</div>' + (state.demo ? '<div class="notice warn"><strong>بطاقات تجريبية:</strong> الشبكات والأجهزة التالية للتجربة فقط وليست مودمك.</div>' : (n.ssids.length ? '' : '<div class="notice">لا بيانات شبكات حقيقية بعد — اتصل بالمودم من البطاقة أعلاه، ولن نعرض بطاقات تجريبية مكان مودمك.</div>')) + '<div class="grid">' + n.ssids.map(function (s) {
-        var st = C.wifiStateAt(s.schedule, now);
-        return '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'تجريبي — ' : '') + esc(s.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' + (st.on ? "يعمل الآن" : "متوقف الآن") + "</span></h3>" +
-          "<p>" + esc(s.band) + " — قناة " + esc(s.channel) + " — " + s.clients + " جهاز" +
-          (st.next ? "<br>الموعد التالي: " + st.next.toLocaleString("ar-SA") : "") + "</p></div>";
-      }).join("") + '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'مودم تجريبي' : 'المودم الحقيقي') + '</h3><p>' + esc(n.modem.model) + "<br>" + esc(n.modem.address) +
-        "<br>الموسعات: " + (n.extenders.length ? n.extenders.map(function (e) { return esc(e.name); }).join("، ") : "--") + "</p></div></div>";
+      body.innerHTML = '<div id="liveDash">' + liveDashHtml() + '</div>';
+      bindDashPicture(body); updateDashHero();
     }
     if (tab === "wifi") {
       body.innerHTML = n.ssids.map(function (s, i) {
