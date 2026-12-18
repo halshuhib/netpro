@@ -1,35 +1,4 @@
-# أسرار وبيانات محلية
 .env
-.env.*
-!.env.example
-*.key
-*.pem
-credentials*.json
-service-account*.json
-
-# سجلات وبيانات تشغيل
 *.log
-netpro-agent.log
-*.sqlite
-*.sqlite3
-*.db
-
-# Python
 __pycache__/
-*.py[cod]
-.pytest_cache/
-.venv/
-venv/
-
-# Node / بناء
-node_modules/
-dist/
-build/
-bin/
-obj/
-
-# نظام التشغيل والمحررات
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
+*.pyc

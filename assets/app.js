@@ -1,0 +1,334 @@
+// NetPro v2 UI. Demo data is labeled; real writes go through the local agent
+// and are honestly refused (409) until a modem capability is proven live.
+(function () {
+  "use strict";
+  var C = window.NetProCore;
+  var $ = function (s) { return document.querySelector(s); };
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem("netpro2:" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem("netpro2:" + k, JSON.stringify(v)); } catch (e) {} }
+  };
+  var state = {
+    account: store.get("account", null),       // subscription account (owner)
+    systemUser: null,                          // specialist inside the system
+    net: null, demo: false,
+    agent: { base: agentBase(), token: null, paired: false }
+  };
+  function agentBase() {
+    var q = new URLSearchParams(location.search).get("agentPort");
+    if (location.hostname === "127.0.0.1" || location.hostname === "localhost")
+      return "http://127.0.0.1:" + (location.port || q || 8765);
+    return "http://127.0.0.1:" + (q || 8765);
+  }
+  function toast(msg) { $("#toastText").textContent = msg; $("#toastModal").classList.add("open"); }
+  function esc(s) { return String(s == null ? "--" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  var confirmCb = null;
+  function confirmAction(title, text, cb) {
+    $("#confirmTitle").textContent = title; $("#confirmText").textContent = text;
+    $("#confirmModal").classList.add("open"); confirmCb = cb;
+  }
+  $("#confirmNo").onclick = function () { $("#confirmModal").classList.remove("open"); confirmCb = null; };
+  $("#confirmYes").onclick = function () { $("#confirmModal").classList.remove("open"); if (confirmCb) confirmCb(); confirmCb = null; };
+
+  function show(view) {
+    ["home", "support", "plans", "account", "system", "dash"].forEach(function (v) {
+      $("#view-" + v).classList.toggle("hidden", v !== view);
+    });
+    document.querySelectorAll("#mainNav button").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.view === view);
+    });
+    if (view === "account") renderAccount();
+    if (view === "system") renderSystem();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
+  document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+  var theme = store.get("theme", "mint");
+  document.body.dataset.theme = theme; $("#themeSel").value = theme;
+  $("#themeSel").onchange = function () { document.body.dataset.theme = this.value; store.set("theme", this.value); };
+
+  // ---- support check ----
+  var capSel = $("#capSel");
+  C.CAPABILITIES.forEach(function (c) {
+    var o = document.createElement("option"); o.value = c.id; o.textContent = c.brand + " — " + c.model; capSel.appendChild(o);
+  });
+  $("#capCheck").onclick = function () {
+    var v = C.supportVerdict(capSel.value);
+    var cls = v.level === "proven" ? "" : (v.level === "partial" ? "warn" : "err");
+    $("#capResult").innerHTML = '<div class="notice ' + cls + '"><strong>' + esc(v.label) + "</strong><br>" +
+      esc(v.cap ? v.cap.note : "") + (v.canSubscribe
+        ? '<br><button class="btn" onclick="document.querySelector(\'[data-view=account]\').click()">ابدأ تجربتك المجانية 14 يومًا</button>'
+        : "<br>لا نشتركك في ما لا نثبته. بموافقتك نرسل طلب تطوير دعم هذا الطراز لمالك المنصة دون كلمة مرور مودمك.") + "</div>";
+  };
+
+  // ---- subscription account (stage 1) ----
+  function renderAccount() {
+    var box = $("#accountBox");
+    if (!state.account) {
+      box.innerHTML = '<div class="card"><h3>إنشاء حساب اشتراك مالك الشبكة</h3>' +
+        '<label>الاسم</label><input id="accName" autocomplete="off">' +
+        '<label>رقم الجوال</label><input id="accMobile" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="off">' +
+        '<label>البريد الإلكتروني</label><input id="accEmail" type="email" autocomplete="off">' +
+        '<label>كلمة المرور</label><div class="pw"><input id="accPass" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
+        '<p><button class="btn" id="accCreate">إنشاء الحساب وبدء التجربة المجانية</button></p>' +
+        '<p>أو ادخل الشبكة التجريبية مباشرة: <button class="btn ghost" id="accDemo">دخول تجريبي</button></p></div>';
+      bindEyes(box);
+      $("#accDemo").onclick = enterDemo;
+      $("#accCreate").onclick = function () {
+        var mobile = C.normalizeSaudiMobile($("#accMobile").value);
+        if (!$("#accName").value.trim()) return toast("أدخل الاسم من فضلك.");
+        if (!mobile) return toast("رقم الجوال غير صحيح؛ أدخل رقمًا سعوديًا يبدأ بـ05.");
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("#accEmail").value)) return toast("البريد الإلكتروني غير صحيح.");
+        if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
+        state.account = { name: $("#accName").value.trim(), mobile: mobile, email: $("#accEmail").value.trim(),
+          passHash: hash($("#accPass").value), trialStart: Date.now(), plan: "تجربة مجانية" };
+        store.set("account", state.account);
+        toast("أهلًا بك " + state.account.name + "، بدأت تجربتك المجانية 14 يومًا.");
+        renderAccount();
+      };
+      return;
+    }
+    var t = C.trialState(state.account.trialStart, Date.now());
+    box.innerHTML = '<div class="card"><h3>أهلًا ' + esc(state.account.name) + '</h3>' +
+      "<p>الباقة: <strong>" + esc(state.account.plan) + "</strong> — " +
+      (t.active ? "متبقي من التجربة " + t.daysLeft + " يوم" : "انتهت التجربة؛ رقِّ باقتك أو تابع بالخدمات المجانية وبياناتك محفوظة") + "</p>" +
+      '<div class="row"><button class="btn" id="goSystem">دخول نظام الشبكة</button>' +
+      '<button class="btn ghost" id="accLogout">خروج الاشتراك</button></div>' +
+      "<p>حساب الاشتراك للإدارة والترقية والدعم فقط؛ التشغيل اليومي من دخول النظام بحساب كل مختص.</p></div>";
+    $("#goSystem").onclick = function () { show("system"); };
+    $("#accLogout").onclick = function () {
+      confirmAction("خروج الاشتراك", "سيُقفل حساب الاشتراك ودخول النظام معًا. بياناتك محفوظة.", function () {
+        state.systemUser = null; show("home"); toast("خرجت من حساب الاشتراك.");
+      });
+    };
+  }
+  function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return "h" + h; }
+  function bindEyes(scope) {
+    scope.querySelectorAll("[data-eye]").forEach(function (b) {
+      b.onclick = function () { var i = document.getElementById(b.dataset.eye); i.type = i.type === "password" ? "text" : "password"; };
+    });
+  }
+
+  // ---- system login (stage 2) ----
+  var ROLES = [
+    { id: "owner", label: "مالك الشبكة / المدير", tabs: ["overview", "wifi", "sites", "speed", "devices", "diag"] },
+    { id: "family", label: "مسؤول الأسرة", tabs: ["overview", "wifi", "sites", "devices"] },
+    { id: "viewer", label: "مشاهدة فقط", tabs: ["overview", "devices", "diag"] }
+  ];
+  function renderSystem() {
+    var box = $("#systemBox");
+    if (!state.account && !state.demo) {
+      box.innerHTML = '<div class="notice warn">ادخل حساب الاشتراك أولًا، ثم عد هنا لدخول النظام. أو جرّب الشبكة التجريبية من الرئيسية.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="card"><h3>من يدخل الآن؟</h3>' + ROLES.map(function (r) {
+      return '<p><button class="btn ghost" data-role="' + r.id + '">' + r.label + "</button></p>";
+    }).join("") + "<p>لكل مختص صلاحياته؛ المشاهدة فقط لا تغيّر شيئًا.</p></div>";
+    box.querySelectorAll("[data-role]").forEach(function (b) {
+      b.onclick = function () {
+        state.systemUser = ROLES.filter(function (r) { return r.id === b.dataset.role; })[0];
+        if (!state.net) { state.net = C.demoNetwork(); state.demo = true; }
+        openDash();
+      };
+    });
+  }
+  function enterDemo() {
+    state.demo = true; state.net = C.demoNetwork();
+    state.systemUser = ROLES[0];
+    openDash();
+    toast("أنت في شبكة تجريبية موسومة؛ عدّل بحرية، ولا يمس ذلك شبكتك الحقيقية.");
+  }
+  $("#demoBtn").onclick = enterDemo;
+  $("#resetDemo").onclick = function () {
+    confirmAction("إعادة ضبط الشبكة التجريبية", "ترجع البيانات التجريبية نظيفة. لا يمس هذا أي بيانات حقيقية.", function () {
+      state.net = C.demoNetwork(); renderTab(currentTab); toast("أُعيد ضبط الشبكة التجريبية.");
+    });
+  };
+  $("#switchUser").onclick = function () { state.systemUser = null; show("system"); };
+
+  // ---- dashboard ----
+  var currentTab = "overview";
+  function openDash() {
+    $("#demoBadge").classList.toggle("hidden", !state.demo);
+    document.querySelectorAll("#dashTabs button").forEach(function (b) {
+      b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
+      b.onclick = function () { renderTab(b.dataset.tab); };
+    });
+    renderAgent(); renderTab("overview"); show("dash");
+  }
+  function canWrite() { return state.systemUser && state.systemUser.id !== "viewer"; }
+
+  function renderAgent() {
+    var a = state.agent;
+    $("#agentBox").innerHTML = "<h3>الوسيط المحلي على جهازك</h3>" +
+      (a.paired
+        ? '<p><span class="badge">يعمل الآن — مقترن</span> العنوان ' + esc(a.base) + '</p>' +
+          '<div class="row"><button class="btn ghost" id="agentDisconnect">فصل جلسة المودم ومسح كلمة مروره</button>' +
+          '<button class="btn danger" id="agentStop">إيقاف الوسيط</button></div>'
+        : "<p>لربط مودمك الحقيقي: نزّل الوسيط وشغّل <b>start_netpro.bat</b> واترك نافذته مفتوحة، ثم أدخل رمز الاقتران الظاهر فيها.</p>" +
+          '<div class="row"><div><label>عنوان الوسيط</label><input id="agentBase" value="' + esc(a.base) + '"></div>' +
+          '<div><label>رمز الاقتران لمرة واحدة</label><input id="pairCode" inputmode="numeric" placeholder="6 أرقام"></div></div>' +
+          '<div class="row"><div><label>عنوان المودم</label><input id="modemAddr" value="192.168.1.1"></div>' +
+          '<div><label>اسم مستخدم المودم</label><input id="modemUser" value="user" autocomplete="off"></div>' +
+          '<div><label>كلمة مرور المودم</label><div class="pw"><input id="modemPass" type="password" autocomplete="off"><button type="button" data-eye="modemPass">👁</button></div></div></div>' +
+          '<p><button class="btn" id="pairBtn">اقتران واتصال بالمودم</button></p>' +
+          "<p>كلمة مرور المودم تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة.</p>");
+    bindEyes($("#agentBox"));
+    var pb = $("#pairBtn");
+    if (pb) pb.onclick = pairAgent;
+    var dc = $("#agentDisconnect");
+    if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {}).then(function (r) { toast(r.message || "تم الفصل."); }); };
+    var st = $("#agentStop");
+    if (st) st.onclick = function () {
+      confirmAction("إيقاف الوسيط", "سيتوقف الوسيط المحلي وتُمسح جلسة المودم. يمكنك تشغيله مجددًا من ملف التشغيل.", function () {
+        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; renderAgent(); toast("توقف الوسيط."); });
+      });
+    };
+  }
+  function agentPost(path, data) {
+    var headers = { "Content-Type": "application/json" };
+    if (state.agent.token) headers["X-NetPro-Token"] = state.agent.token;
+    return fetch(state.agent.base + path, { method: "POST", headers: headers, body: JSON.stringify(data) })
+      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+  }
+  function pairAgent() {
+    state.agent.base = $("#agentBase").value.replace(/\/$/, "");
+    var btn = $("#pairBtn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاقتران…';
+    var pass = $("#modemPass").value;
+    agentPost("/api/pair", { code: $("#pairCode").value.trim() }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || "فشل الاقتران.");
+      state.agent.token = r.token; state.agent.paired = true;
+      return agentPost("/api/modem/connect", { address: $("#modemAddr").value, username: $("#modemUser").value, password: pass });
+    }).then(function (r) {
+      $("#modemPass") && ($("#modemPass").value = "");
+      renderAgent();
+      toast(r.message || "تم الاتصال.");
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = "اقتران واتصال بالمودم";
+      toast("تعذر الاقتران: " + e.message + " تأكد أن نافذة الوسيط مفتوحة والرمز جديد وعنوان الوسيط يطابق منفذه.");
+    });
+  }
+  // Real write path: demo applies locally (labeled); real goes to agent (honest 409).
+  function applyAction(action, demoApply, label) {
+    if (!canWrite()) return toast("حساب المشاهدة فقط لا يغيّر شيئًا.");
+    confirmAction("تأكيد: " + label, state.demo
+      ? "سيطبق على الشبكة التجريبية فقط، ويمكنك التراجع أو إعادة الضبط."
+      : "سيُرسل للوسيط المحلي. إن لم يثبت دعم مودمك سيُرفض صراحة دون تنفيذ وهمي.", function () {
+      if (state.demo && !state.agent.paired) { demoApply(); renderTab(currentTab); toast("طُبق على الشبكة التجريبية."); return; }
+      agentPost("/api/apply", { action: action, confirmed: true }).then(function (r) {
+        toast(r.ok ? "تم التنفيذ." : r.error);
+      }).catch(function () { toast("تعذر الوصول للوسيط؛ تأكد أن نافذته مفتوحة."); });
+    });
+  }
+
+  function renderTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll("#dashTabs button").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === tab); });
+    var n = state.net, body = $("#tabBody");
+    if (tab === "overview") {
+      var now = new Date();
+      body.innerHTML = '<div class="grid">' + n.ssids.map(function (s) {
+        var st = C.wifiStateAt(s.schedule, now);
+        return '<div class="card"><h3>' + esc(s.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' + (st.on ? "يعمل الآن" : "متوقف الآن") + "</span></h3>" +
+          "<p>" + esc(s.band) + " — قناة " + esc(s.channel) + " — " + s.clients + " جهاز" +
+          (st.next ? "<br>الموعد التالي: " + st.next.toLocaleString("ar-SA") : "") + "</p></div>";
+      }).join("") + '<div class="card"><h3>المودم</h3><p>' + esc(n.modem.model) + "<br>" + esc(n.modem.address) +
+        "<br>الموسعات: " + n.extenders.map(function (e) { return esc(e.name); }).join("، ") + "</p></div></div>";
+    }
+    if (tab === "wifi") {
+      body.innerHTML = n.ssids.map(function (s, i) {
+        var st = C.wifiStateAt(s.schedule, new Date());
+        return '<div class="card"><h3>' + esc(s.name) + " (" + esc(s.band) + ') <span class="badge' + (st.on ? "" : " off") + '">' + (st.on ? "يعمل الآن" : "متوقف الآن") + "</span></h3>" +
+          '<div class="row"><div><label>اسم الشبكة</label><input id="ssidName' + i + '" value="' + esc(s.name) + '"></div>' +
+          '<div><label>القناة</label><input id="ssidCh' + i + '" value="' + esc(s.channel) + '"></div></div>' +
+          "<label>أوقات العمل</label><div class='days'>" + C.DAYS.map(function (d, di) {
+            return '<button data-day="' + i + ":" + di + '" class="' + (s.schedule.days.indexOf(di) !== -1 ? "on" : "") + '">' + d + "</button>";
+          }).join("") + "</div>" +
+          '<div class="row"><div><label>يبدأ</label><input type="time" id="on' + i + '" value="' + s.schedule.on + '"></div>' +
+          '<div><label>يتوقف</label><input type="time" id="off' + i + '" value="' + s.schedule.off + '"></div></div>' +
+          '<p><label><input type="checkbox" id="sched' + i + '" ' + (s.schedule.enabled ? "checked" : "") + ' style="width:auto"> تفعيل الجدولة</label></p>' +
+          '<div class="row"><button class="btn" data-save-wifi="' + i + '">حفظ الواي فاي والجدولة</button>' +
+          '<button class="btn ghost" data-override="' + i + '">تشغيل استثنائي ساعة</button>' +
+          '<button class="btn ghost" data-always="' + i + '">إيقاف الجدولة — تشغيل دائم</button></div></div>';
+      }).join("");
+      body.querySelectorAll("[data-day]").forEach(function (b) { b.onclick = function () { b.classList.toggle("on"); }; });
+      body.querySelectorAll("[data-save-wifi]").forEach(function (b) {
+        b.onclick = function () {
+          var i = +b.dataset.saveWifi, s = n.ssids[i];
+          var days = Array.prototype.slice.call(body.querySelectorAll('[data-day^="' + i + ':"]'))
+            .filter(function (x) { return x.classList.contains("on"); })
+            .map(function (x) { return +x.dataset.day.split(":")[1]; });
+          applyAction("wifi.schedule", function () {
+            s.name = $("#ssidName" + i).value || s.name; s.channel = $("#ssidCh" + i).value || s.channel;
+            s.schedule = { enabled: $("#sched" + i).checked, days: days, on: $("#on" + i).value, off: $("#off" + i).value, overrideUntil: null };
+          }, "حفظ واي فاي " + s.name);
+        };
+      });
+      body.querySelectorAll("[data-override]").forEach(function (b) {
+        b.onclick = function () { var s = n.ssids[+b.dataset.override];
+          applyAction("wifi.schedule", function () { s.schedule.overrideUntil = Date.now() + 3600000; }, "تشغيل استثنائي ساعة لـ" + s.name); };
+      });
+      body.querySelectorAll("[data-always]").forEach(function (b) {
+        b.onclick = function () { var s = n.ssids[+b.dataset.always];
+          applyAction("wifi.schedule", function () { s.schedule.enabled = false; s.schedule.overrideUntil = null; }, "تشغيل دائم لـ" + s.name); };
+      });
+    }
+    if (tab === "sites") {
+      body.innerHTML = '<div class="card"><h3>إدارة المواقع عبر DNS</h3><p>مزود DNS الحالي: <strong>' + esc(n.dns.provider) + "</strong></p>" +
+        "<h4>مواقع محظورة</h4><ul>" + n.dns.block.map(function (d, i) { return "<li>" + esc(d) + ' <button data-unblock="' + i + '">إلغاء الحظر</button></li>'; }).join("") + "</ul>" +
+        "<h4>مواقع مسموحة دائمًا</h4><ul>" + n.dns.allow.map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("") + "</ul>" +
+        '<label>أضف موقعًا للحظر</label><input id="blockDomain" placeholder="example.com" dir="ltr">' +
+        '<p><button class="btn" id="addBlock">حظر الموقع</button></p>' +
+        "<p>حظر المواقع يقلل الوصول ولا يضمن منعه تمامًا؛ الأجهزة قد تستخدم DNS مشفرًا.</p></div>";
+      $("#addBlock").onclick = function () {
+        var d = $("#blockDomain").value.trim().toLowerCase();
+        if (!C.validDomain(d)) return toast("أدخل نطاقًا صحيحًا مثل example.com");
+        applyAction("dns.update", function () { if (n.dns.block.indexOf(d) === -1) n.dns.block.push(d); }, "حظر " + d);
+      };
+      body.querySelectorAll("[data-unblock]").forEach(function (b) {
+        b.onclick = function () { var d = n.dns.block[+b.dataset.unblock];
+          applyAction("dns.update", function () { n.dns.block.splice(+b.dataset.unblock, 1); }, "إلغاء حظر " + d); };
+      });
+    }
+    if (tab === "speed") {
+      body.innerHTML = '<div class="card"><h3>سرعة الأجهزة والمجموعات</h3><p>حدّد سقف تنزيل ورفع أو أولوية، دون حظر أي جهاز. فارغ = سرعة كاملة.</p>' +
+        "<table><tr><th>الجهاز</th><th>المجموعة</th><th>تنزيل Mbps</th><th>رفع Mbps</th><th>الأولوية</th><th></th></tr>" +
+        n.devices.map(function (d, i) {
+          return "<tr><td>" + esc(d.name) + "</td><td>" + esc(d.group) + '</td><td><input id="down' + i + '" type="number" min="0" value="' + (d.down == null ? "" : d.down) + '"></td>' +
+            '<td><input id="up' + i + '" type="number" min="0" value="' + (d.up == null ? "" : d.up) + '"></td><td>' + esc(d.priority) + "</td>" +
+            '<td><button class="btn ghost" data-speed="' + i + '">حفظ</button> <button class="btn ghost" data-full="' + i + '">سرعة كاملة</button></td></tr>';
+        }).join("") + "</table></div>";
+      body.querySelectorAll("[data-speed]").forEach(function (b) {
+        b.onclick = function () { var i = +b.dataset.speed, d = n.devices[i];
+          applyAction("qos.update", function () {
+            d.down = $("#down" + i).value === "" ? null : +$("#down" + i).value;
+            d.up = $("#up" + i).value === "" ? null : +$("#up" + i).value;
+          }, "سرعة " + d.name); };
+      });
+      body.querySelectorAll("[data-full]").forEach(function (b) {
+        b.onclick = function () { var d = n.devices[+b.dataset.full];
+          applyAction("qos.update", function () { d.down = null; d.up = null; }, "سرعة كاملة لـ" + d.name); };
+      });
+    }
+    if (tab === "devices") {
+      body.innerHTML = '<div class="card"><h3>الأجهزة المتصلة — للعرض وضبط السرعة فقط</h3>' +
+        "<table><tr><th>الجهاز</th><th>IP</th><th>MAC</th><th>الشبكة</th><th>المجموعة</th></tr>" +
+        n.devices.map(function (d) { return "<tr><td>" + esc(d.name) + "</td><td>" + esc(d.ip) + "</td><td dir='ltr'>" + esc(d.mac) + "</td><td>" + esc(d.ssid) + "</td><td>" + esc(d.group) + "</td></tr>"; }).join("") +
+        "</table><p>لا يوجد حظر أجهزة في نت برو بقرار تصميم؛ البدائل: جدولة الواي فاي، إدارة المواقع، وتقليل السرعة.</p></div>";
+    }
+    if (tab === "diag") {
+      body.innerHTML = '<div class="card"><h3>التشخيص</h3>' +
+        '<label>عنوان للبنق</label><input id="pingHost" value="192.168.1.1" dir="ltr">' +
+        '<p><button class="btn" id="pingBtn">بنق</button> <span id="pingOut">' + (n.diagnostics.pingMs == null ? "--" : n.diagnostics.pingMs + "ms") + "</span></p>" +
+        "<p>البوابة: " + esc(n.diagnostics.gateway) + " — القيم الحقيقية تأتي من الوسيط المحلي؛ دون اقتران تظهر --.</p></div>";
+      $("#pingBtn").onclick = function () {
+        if (!state.agent.paired) return toast("اقترن بالوسيط المحلي أولًا لقياس حقيقي؛ لا نعرض رقمًا وهميًا.");
+        $("#pingOut").innerHTML = '<span class="spinner"></span>';
+        agentPost("/api/ping", { host: $("#pingHost").value }).then(function (r) {
+          $("#pingOut").textContent = r.ok ? r.avgMs + "ms" : r.error;
+        }).catch(function () { $("#pingOut").textContent = "تعذر الوصول للوسيط."; });
+      };
+    }
+  }
+  show("home");
+})();

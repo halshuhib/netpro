@@ -1,15 +1,111 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>نت برو NetPro</title>
-  <meta http-equiv="refresh" content="0; url=home_network_system.html">
-  <script>
-    location.replace('home_network_system.html' + location.search + location.hash);
-  </script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
+<meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
+<link rel="stylesheet" href="assets/app.css">
 </head>
-<body>
-  <p>جارٍ فتح نت برو… <a href="home_network_system.html">افتح الواجهة</a></p>
+<body data-theme="mint">
+<header class="top"><div class="wrap topbar">
+  <div class="logo">نت برو NetPro<small>إدارة مودم منزلك ببساطة — الإصدار 2.0.0</small></div>
+  <nav class="main" id="mainNav">
+    <button data-view="home" class="active">الرئيسية</button>
+    <button data-view="support">افحص دعم مودمك</button>
+    <button data-view="plans">الباقات</button>
+    <button data-view="account">حساب الاشتراك</button>
+    <button data-view="system">دخول النظام</button>
+  </nav>
+  <select id="themeSel" aria-label="الثيم" style="width:auto">
+    <option value="mint">ثيم النعناع</option><option value="sky">ثيم السماء</option><option value="sand">ثيم الرمال</option>
+  </select>
+</div></header>
+
+<main class="wrap">
+<!-- HOME -->
+<div id="view-home">
+  <div class="hero">
+    <h1>واي فاي بيتك… تحت يدك</h1>
+    <p>جدول أوقات الواي فاي، أدر المواقع المسموحة والمحظورة، ووزّع السرعة على الأجهزة — من صفحة عربية بسيطة، ودون حظر أي جهاز.</p>
+    <div class="row" style="justify-content:center">
+      <button class="btn" data-go="support">افحص دعم مودمك قبل الاشتراك</button>
+      <button class="btn ghost" id="demoBtn">جرّب شبكة تجريبية جاهزة</button>
+    </div>
+  </div>
+  <h2>خدمات مجانية دون حساب</h2>
+  <div class="grid">
+    <div class="card"><h3>فحص دعم المودم</h3><p>اعرف قبل الاشتراك: مدعوم ومثبت، أو معروف غير مدعوم، أو غير معروف بعد. بلا حساب وبلا كلمة مرور.</p></div>
+    <div class="card"><h3>حاسبة جدولة الواي فاي</h3><p>جرّب جدول تشغيل وإيقاف شبكة الأبناء واحسب الموعد التالي قبل تطبيقه.</p></div>
+    <div class="card"><h3>دليل DNS العائلي</h3><p>قوائم مواقع جاهزة للسماح والحظر تطبقها على مودمك بخطوات مصورة.</p></div>
+  </div>
+  <div class="notice">صدقنا معك: التحكم الفعلي بالمودم يثبت طرازًا طرازًا على جهاز حقيقي قبل أن نعد به. ما لم يثبت يظهر «قيد الإثبات» ولا يُنفذ وهميًا.</div>
+</div>
+
+<!-- SUPPORT CHECK -->
+<div id="view-support" class="hidden">
+  <h2>افحص دعم مودمك قبل الاشتراك</h2>
+  <p>اختر طراز مودمك. الفحص مجاني ودون حساب ودون كلمة مرور.</p>
+  <label for="capSel">طراز المودم</label>
+  <select id="capSel"></select>
+  <p><button class="btn" id="capCheck">افحص الآن</button></p>
+  <div id="capResult"></div>
+</div>
+
+<!-- PLANS -->
+<div id="view-plans" class="hidden">
+  <h2>الباقات</h2>
+  <p>أول تسجيل: تجربة مجانية 14 يومًا كاملة. بعدها رقِّ باقتك أو أغلق الخدمات المدفوعة مع بقاء بياناتك والاطلاع والتصدير الأساسي.</p>
+  <div class="grid">
+    <div class="card"><h3>المجانية</h3><div class="price">0 ر.س</div><p>فحص دعم، شبكة تجريبية، حاسبة جدولة، دليل DNS.</p></div>
+    <div class="card"><h3>الأساسية</h3><div class="price">19 ر.س<small>/شهر</small></div><p>شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص.</p></div>
+    <div class="card"><h3>العائلية</h3><div class="price">39 ر.س<small>/شهر</small></div><p>كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية.</p></div>
+  </div>
+  <div class="notice warn">الدفع تحويل بنكي أو محفظة برقم الجوال، والتفعيل باعتماد مالك المنصة بعد الاستلام. لا بوابات دفع ولا تجربة تطلب بطاقة.</div>
+</div>
+
+<!-- ACCOUNT -->
+<div id="view-account" class="hidden">
+  <h2>حساب الاشتراك</h2>
+  <div id="accountBox"></div>
+</div>
+
+<!-- SYSTEM LOGIN -->
+<div id="view-system" class="hidden">
+  <h2>دخول نظام الشبكة</h2>
+  <div id="systemBox"></div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="view-dash" class="hidden">
+  <div class="row" style="align-items:center">
+    <h2 style="flex:2">لوحة شبكتي <span id="demoBadge" class="badge demo hidden">شبكة تجريبية — بيانات للتجربة فقط</span></h2>
+    <button class="btn ghost" id="switchUser">تبديل المختص</button>
+    <button class="btn ghost" id="resetDemo">إعادة ضبط التجريبية</button>
+  </div>
+  <div id="agentBox" class="card"></div>
+  <div class="tabs" id="dashTabs">
+    <button data-tab="overview" class="active">نظرة عامة</button>
+    <button data-tab="wifi">الواي فاي وأوقاته</button>
+    <button data-tab="sites">إدارة المواقع</button>
+    <button data-tab="speed">سرعة الأجهزة</button>
+    <button data-tab="devices">الأجهزة</button>
+    <button data-tab="diag">التشخيص</button>
+  </div>
+  <div id="tabBody"></div>
+</div>
+</main>
+
+<footer><div class="wrap">نت برو NetPro — لا حظر أجهزة، بل إدارة لطيفة للواي فاي والمواقع والسرعة. كلمة مرور مودمك تبقى على جهازك فقط.</div></footer>
+
+<div class="modal" id="confirmModal"><div class="box">
+  <h3 id="confirmTitle">تأكيد</h3><p id="confirmText"></p>
+  <div class="row"><button class="btn danger" id="confirmYes">نعم، نفّذ</button><button class="btn ghost" id="confirmNo">إلغاء</button></div>
+</div></div>
+<div class="modal" id="toastModal"><div class="box"><p id="toastText"></p>
+  <button class="btn" onclick="document.getElementById('toastModal').classList.remove('open')">حسنًا</button></div></div>
+
+<script src="assets/core.js"></script>
+<script src="assets/app.js"></script>
 </body>
 </html>

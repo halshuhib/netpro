@@ -1,0 +1,20 @@
+rules_version = '2';
+// NetPro v2 - ready for Firebase Spark when accounts go live.
+// Owner of platform is not a subscriber and cannot read tenant data here.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isTenant(tenantId) { return signedIn() && request.auth.uid == tenantId; }
+    match /tenants/{tenantId} {
+      allow read, write: if isTenant(tenantId);
+      match /{document=**} {
+        allow read, write: if isTenant(tenantId);
+      }
+    }
+    match /supportRequests/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
+      allow read, update: if signedIn() && resource.data.tenantId == request.auth.uid;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
