@@ -1004,7 +1004,7 @@
     });
   }
   renderPlans();
-  // ---- modem wizard: step by step, verified before advancing (v3.12.0) ----
+  // ---- modem wizard: step by step, verified before advancing (v3.12.1); old agent gets update file in-step ----
   // One next button. A step is marked done only after its real check
   // passes, with completion time; failure stays on the same step with an
   // explicit reason, a fix step and retry. Final summary lists every op.
@@ -1016,8 +1016,11 @@
     { id: "verify", title: "تحقق واعرض", sub: "أجهزة حقيقية أو --", next: "تحقق واعرض الأجهزة" }
   ];
   var wiz = null;
+  var wizWatchTimer = null;
+  function wizStopWatch() { if (wizWatchTimer) { clearInterval(wizWatchTimer); wizWatchTimer = null; } }
   function wizReset() {
-    wiz = { step: 0, busy: false, verdict: null, devices: null,
+    wizStopWatch();
+    wiz = { step: 0, busy: false, verdict: null, devices: null, agentFix: false, watching: false,
       steps: WIZ_STEPS.map(function () { return { state: "pending", at: null, detail: "" }; }) };
     wiz.steps[0].state = "active";
     $("#capResult").innerHTML = ""; $("#supportRequestBox").innerHTML = "";
@@ -1065,7 +1068,13 @@
     panel.innerHTML = '<div class="wiz-step-card"><h3>الخطوة ' + (i + 1) + " من 5: " + esc(WIZ_STEPS[i].title) + "</h3>" +
       bodies[i] +
       (st.state === "done" ? '<div class="notice">✅ تمت هذه الخطوة في ' + esc(st.at) + " — " + esc(st.detail) + "</div>" : "") +
-      (st.state === "failed" ? '<div class="notice err">⚠️ ' + esc(st.detail) + "</div>" : "") + "</div>";
+      (st.state === "failed" ? '<div class="notice err">⚠️ ' + esc(st.detail) + "</div>" : "") +
+      (i === 1 && st.state === "failed" && wiz.agentFix
+        ? '<div class="notice warn"><strong>الحل هنا لإتمام هذه الخطوة:</strong> اضغط الزر لتنزيل ملف التحديث والربط ثم شغّله مرة واحدة من التنزيلات؛ ' +
+          'بعدها نعيد التحقق تلقائيًا هنا ونتابع المعالج دون أن تذهب للرئيسية.' +
+          '<p><a class="btn warn" id="wizAgentUpdate" href="NetPro-Setup.bat" download>⬇ نزّل وشغّل ملف التحديث والربط الآن</a></p>' +
+          '<small id="wizWatchNote">' + (wiz.watching ? "جارٍ إعادة التحقق تلقائيًا كل ثانيتين…" : "عند الضغط يبدأ عدّاد إعادة التحقق التلقائية.") + "</small></div>"
+        : "") + "</div>";
     if (i === 0) {
       var sel = $("#capSel");
       C.CAPABILITIES.forEach(function (c) {
@@ -1075,6 +1084,8 @@
       if (wiz.verdict && wiz.verdict.cap) sel.value = wiz.verdict.cap.id;
     }
     bindEyes(panel);
+    var upd = $("#wizAgentUpdate");
+    if (upd) upd.onclick = function () { wizWatchAgentUpdate(); };
     next.disabled = wiz.busy;
     next.innerHTML = wiz.busy ? '<span class="spinner light"></span> جارٍ التنفيذ والتحقق…'
       : (st.state === "done" ? "التالي: " + esc(WIZ_STEPS[i + 1] ? WIZ_STEPS[i + 1].title : "الملخص النهائي")
@@ -1087,12 +1098,43 @@
     $("#wizStatus").innerHTML = '<div class="notice">✅ تمت الخطوة ' + (wiz.step + 1) +
       " وتُحقق منها في " + esc(st.at) + ". اضغط «التالي» للمتابعة.</div>";
   }
-  function wizFail(detail) {
+  function wizFail(detail, opts) {
     var st = wiz.steps[wiz.step];
     st.state = "failed"; st.at = null; st.detail = detail;
+    wiz.agentFix = !!(opts && opts.agentFix); wiz.watching = false;
     wiz.busy = false; wizRender();
     $("#wizStatus").innerHTML = '<div class="notice err">⚠️ لم تتم الخطوة ' + (wiz.step + 1) +
       "، ولم ننتقل للتالية. " + esc(detail) + "</div>";
+  }
+  function wizWatchAgentUpdate() {
+    // User clicked the in-step update file: poll the agent automatically
+    // (elapsed/remaining shown) until the NEW version answers, then mark
+    // step 2 done and continue the wizard to pairing by itself.
+    wizStopWatch(); wiz.watching = true;
+    var started = Date.now(), limitMs = 180000, checking = false;
+    function tick() {
+      var remain = Math.max(0, Math.ceil((limitMs - (Date.now() - started)) / 1000));
+      var note = $("#wizWatchNote");
+      if (note) note.innerHTML = '<span class="spinner"></span> شغّل الملف المنزّل مرة واحدة؛ نعيد التحقق تلقائيًا هنا كل ثانيتين ' +
+        "(منقضٍ " + Math.floor((Date.now() - started) / 1000) + " ث، متبقٍ " + remain + " ث كحد أقصى)…";
+      if (remain <= 0) {
+        wizStopWatch();
+        wizFail("لم يرد الوسيط الجديد بعد تشغيل ملف التحديث والربط خلال 180 ثانية. خطوة الحل: تأكد أنك شغّلت الملف المنزّل ووافقت على أي تأكيد، ثم اضغط ملف التحديث والربط هنا من جديد.", { agentFix: true });
+        return;
+      }
+      if (checking) return; checking = true;
+      refreshAgentHealth({ pair: false }).then(function (found) {
+        checking = false;
+        if (found && state.agent.health.kind === "current") {
+          wizStopWatch(); wiz.watching = false; wiz.agentFix = false;
+          wizDone("حُدّث الوسيط بملف التحديث والربط من داخل هذه الخطوة، وأعيد التحقق تلقائيًا: يعمل الآن بالإصدار " +
+            state.agent.health.version + " على " + state.agent.base + ".");
+          wiz.step = 2; wiz.steps[2].state = "active"; wizRender();
+          $("#wizStatus").innerHTML = '<div class="notice">✅ اكتمل تحديث الوسيط والتحقق منه تلقائيًا، وتابعنا بك إلى خطوة الاقتران.</div>';
+        }
+      }).catch(function () { checking = false; });
+    }
+    tick(); wizWatchTimer = setInterval(tick, 2000);
   }
   function wizRun() {
     if (wiz.busy) return;
@@ -1124,16 +1166,16 @@
         if (found && state.agent.health.kind === "current")
           return wizDone("الوسيط يعمل الآن بالإصدار " + state.agent.health.version + " على " + state.agent.base + ".");
         if (found && state.agent.health.kind === "old")
-          return wizFail("الوسيط يعمل لكنه إصدار قديم (" + state.agent.health.version + "). خطوة الحل: حدّثه مرة واحدة بالمثبّت الجديد من الرئيسية ثم أعد المحاولة هنا.");
+          return wizFail("الوسيط يعمل لكنه إصدار قديم (" + state.agent.health.version + "). خطوة الحل هنا: نزّل وشغّل ملف التحديث والربط أسفل هذه الخطوة، وسنعيد التحقق تلقائيًا ونتابع المعالج.", { agentFix: true });
         return autoStartAgent($("#wizStatus"), { embedded: true }).then(function () {
           return refreshAgentHealth({ pair: false });
         }).then(function (f2) {
           if (f2 && state.agent.health.kind === "current")
             wizDone("شُغّل الوسيط وتُحقق من رده، الإصدار " + state.agent.health.version + ".");
-          else wizFail("لم يرد الوسيط بعد التشغيل. خطوة الحل: نزّل المثبّت من الرئيسية وشغّله مرة واحدة، ووافق على تأكيد المتصفح، ثم أعد المحاولة.");
+          else wizFail("لم يرد الوسيط بعد التشغيل. خطوة الحل هنا: نزّل وشغّل ملف التحديث والربط أسفل هذه الخطوة، وسنعيد التحقق تلقائيًا ونتابع المعالج.", { agentFix: true });
         });
       }).catch(function (e) {
-        wizFail("تعذر تشغيل الوسيط: " + e.message + " خطوة الحل: ثبّت الوسيط مرة واحدة من الرئيسية ووافق على تأكيد فتح «نت برو»، ثم أعد المحاولة.");
+        wizFail("تعذر تشغيل الوسيط: " + e.message + " خطوة الحل هنا: نزّل وشغّل ملف التحديث والربط أسفل هذه الخطوة، وسنعيد التحقق تلقائيًا ونتابع المعالج.", { agentFix: true });
       });
       return;
     }
