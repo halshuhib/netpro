@@ -164,7 +164,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3120#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3123#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -1004,7 +1004,7 @@
     });
   }
   renderPlans();
-  // ---- modem wizard: step by step, verified before advancing (v3.12.2); old agent gets update file in-step ----
+  // ---- modem wizard: step by step, verified before advancing (v3.12.3); old agent gets update file in-step ----
   // One next button. A step is marked done only after its real check
   // passes, with completion time; failure stays on the same step with an
   // explicit reason, a fix step and retry. Final summary lists every op.
@@ -1109,30 +1109,37 @@
     // (elapsed/remaining shown) until the NEW version answers, then mark
     // step 2 done and continue the wizard to pairing by itself.
     wizStopWatch(); wiz.watching = true;
-    var started = Date.now(), limitMs = 180000, checking = false;
+    var started = Date.now(), limitMs = 60000, checking = false;
     function tick() {
       var remain = Math.max(0, Math.ceil((limitMs - (Date.now() - started)) / 1000));
       var note = $("#wizWatchNote");
-      if (note) note.innerHTML = '<span class="spinner"></span> شغّل الملف المنزّل مرة واحدة؛ نعيد التحقق تلقائيًا هنا كل ثانيتين ' +
+      if (note) note.innerHTML = '<span class="spinner"></span> شغّل الملف المنزّل مرة واحدة؛ نعيد التحقق تلقائيًا هنا كل ثانية ' +
         "(منقضٍ " + Math.floor((Date.now() - started) / 1000) + " ث، متبقٍ " + remain + " ث كحد أقصى)…";
       if (remain <= 0) {
         wizStopWatch();
-        wizFail("لم يرد الوسيط الجديد بعد تشغيل ملف التحديث والربط خلال 180 ثانية. خطوة الحل: تأكد أنك شغّلت الملف المنزّل ووافقت على أي تأكيد، ثم اضغط ملف التحديث والربط هنا من جديد.", { agentFix: true });
+        wizFail("لم يرد الوسيط الجديد بعد تشغيل ملف التحديث والربط خلال 60 ثانية. خطوة الحل: تأكد أنك شغّلت الملف المنزّل ووافقت على أي تأكيد، ثم اضغط ملف التحديث والربط هنا من جديد.", { agentFix: true });
         return;
       }
       if (checking) return; checking = true;
-      refreshAgentHealth({ pair: false }).then(function (found) {
+      refreshAgentHealth({ pair: true }).then(function (found) {
         checking = false;
         if (found && state.agent.health.kind === "current") {
           wizStopWatch(); wiz.watching = false; wiz.agentFix = false;
-          wizDone("حُدّث الوسيط بملف التحديث والربط من داخل هذه الخطوة، وأعيد التحقق تلقائيًا: يعمل الآن بالإصدار " +
+          wizDone("حُدّث الوسيط بملف التحديث والربط من داخل هذه الخطوة، وأعيد التحقق كل ثانية: يعمل الآن بالإصدار " +
             state.agent.health.version + " على " + state.agent.base + ".");
-          wiz.step = 2; wiz.steps[2].state = "active"; wizRender();
-          $("#wizStatus").innerHTML = '<div class="notice">✅ اكتمل تحديث الوسيط والتحقق منه تلقائيًا، وتابعنا بك إلى خطوة الاقتران.</div>';
+          if (state.agent.paired && state.agent.token) {
+            wiz.step = 2; wiz.steps[2].state = "active";
+            wizDone("اقتران فوري تلقائي فور رد الوسيط الجديد، دون نسخ أي رمز.");
+            wiz.step = 3; wiz.steps[3].state = "active"; wizRender();
+            $("#wizStatus").innerHTML = '<div class="notice">✅ اكتمل التحديث والاقتران الفوري تلقائيًا، وتابعنا بك إلى بيانات المودم.</div>';
+          } else {
+            wiz.step = 2; wiz.steps[2].state = "active"; wizRender();
+            $("#wizStatus").innerHTML = '<div class="notice">✅ اكتمل تحديث الوسيط والتحقق منه تلقائيًا، وتابعنا بك إلى خطوة الاقتران.</div>';
+          }
         }
       }).catch(function () { checking = false; });
     }
-    tick(); wizWatchTimer = setInterval(tick, 2000);
+    tick(); wizWatchTimer = setInterval(tick, 1000);
   }
   function wizRun() {
     if (wiz.busy) return;
@@ -1160,13 +1167,13 @@
       return;
     }
     if (i === 1) {
-      refreshAgentHealth({ pair: false }).then(function (found) {
+      refreshAgentHealth({ pair: true }).then(function (found) {
         if (found && state.agent.health.kind === "current")
           return wizDone("الوسيط يعمل الآن بالإصدار " + state.agent.health.version + " على " + state.agent.base + ".");
         if (found && state.agent.health.kind === "old")
           return wizFail("الوسيط يعمل لكنه إصدار قديم (" + state.agent.health.version + "). خطوة الحل هنا: نزّل وشغّل ملف التحديث والربط أسفل هذه الخطوة، وسنعيد التحقق تلقائيًا ونتابع المعالج.", { agentFix: true });
         return autoStartAgent($("#wizStatus"), { embedded: true }).then(function () {
-          return refreshAgentHealth({ pair: false });
+          return refreshAgentHealth({ pair: true });
         }).then(function (f2) {
           if (f2 && state.agent.health.kind === "current")
             wizDone("شُغّل الوسيط وتُحقق من رده، الإصدار " + state.agent.health.version + ".");
@@ -2517,7 +2524,7 @@
         body: "{}", mode: "cors", credentials: "omit", cache: "no-store" };
       try { pairOpts.targetAddressSpace = "loopback"; } catch (e) {}
       if (window.AbortController) { var pairCtl = new AbortController(); pairOpts.signal = pairCtl.signal;
-        setTimeout(function () { pairCtl.abort(); }, 1500); }
+        setTimeout(function () { pairCtl.abort(); }, 800); }
       return fetch(found.base + "/api/pair-auto", pairOpts)
         .then(function (r) { return r.json(); })
         .then(function (j) {
@@ -2765,14 +2772,20 @@
     }, 250);
     autoStartRun = { cancel: function () { cancelled = true; } };
     phase("المرحلة 1 من 3: فحص سريع هل الوسيط يعمل أصلًا…", "إن كان يعمل في الخلفية سنقترن به فورًا دون إعادة تشغيل؛ المهلة القصوى " + TOTAL + " ثوانٍ.");
-    // Top-level anchor navigation: Chrome silently swallows custom-protocol
-    // loads inside hidden iframes, but an anchor click shows the OS prompt.
-    var a = document.createElement("a");
-    a.href = "netpro://start?nonce=" + nonce;
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { a.remove(); }, 1000);
+    // Instant path first: round() scans/pairs immediately. Only if no
+    // running agent answers do we invoke netpro:// (top-level anchor, as
+    // Chrome swallows custom-protocol loads inside hidden iframes).
+    var protocolLaunched = false;
+    function launchProtocol() {
+      if (protocolLaunched || cancelled || foundAgent) return;
+      protocolLaunched = true;
+      var a = document.createElement("a");
+      a.href = "netpro://start?nonce=" + nonce;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { a.remove(); }, 1000);
+    }
     setTimeout(function () {
       if (autoStartRun && !foundAgent)
         phase("المرحلة 2 من 3: جارٍ البحث عن الوسيط على المنافذ المحلية…",
@@ -2792,13 +2805,13 @@
       foundAgent = true;
       phase("المرحلة 2 من 3: وُجد الوسيط يعمل — جارٍ الاقتران الفوري…", "لا إعادة تشغيل؛ نقترن بالعامل في الخلفية مباشرة.");
       return fetchTimeout(found.base + "/api/pair-auto", { method: "POST",
-        headers: { "Content-Type": "application/json", "X-NetPro-Page": "1" }, body: "{}" }, 1500)
+        headers: { "Content-Type": "application/json", "X-NetPro-Page": "1" }, body: "{}" }, 800)
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (j.ok && j.token) return { base: found.base, token: j.token, status: found.status };
           return fetchTimeout(found.base + "/api/autopair", { method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ nonce: nonce }) }, 1500)
+            body: JSON.stringify({ nonce: nonce }) }, 800)
             .then(function (r) { return r.json(); })
             .then(function (j2) {
               if (!j2.ok) throw new Error(j2.error || "autopair");
@@ -2811,8 +2824,9 @@
       if (Date.now() - started > TOTAL * 1000) return Promise.reject(new Error("timeout"));
       return scanAgentOnce().then(function (found) {
         if (found) return pairFound(found);
+        launchProtocol();
         if (Date.now() - started > TOTAL * 1000) throw new Error("timeout");
-        return new Promise(function (res) { setTimeout(res, 250); }).then(round);
+        return new Promise(function (res) { setTimeout(res, 200); }).then(round);
       });
     }
     autoStartRun.promise = round().then(function (r) {
@@ -2878,15 +2892,16 @@
         .then(function (j) { return j.service === "netpro-agent" ? { base: base, status: j } : null; })
         .catch(function () { return null; });
     }
-    // Fast path (parallel batch discovery): known/default port first (250ms), then batches of 5 in
-    // parallel (300ms each) — full discovery in ~1.5s worst case.
-    return probe(ports[0], 250).then(function (hit) {
+    // Fast parallel batch discovery: known/default first (180ms), then
+    // batches of 10 in parallel (200ms each) — full discovery ~0.6s max,
+    // without a 20-request loopback storm.
+    return probe(ports[0], 180).then(function (hit) {
       if (hit) return hit;
       var rest = ports.slice(1);
       function batch(i) {
         if (i >= rest.length) return Promise.resolve(null);
-        return Promise.all(rest.slice(i, i + 5).map(function (port) { return probe(port, 300); }))
-          .then(function (hits) { return hits.filter(Boolean)[0] || batch(i + 5); });
+        return Promise.all(rest.slice(i, i + 10).map(function (port) { return probe(port, 200); }))
+          .then(function (hits) { return hits.filter(Boolean)[0] || batch(i + 10); });
       }
       return batch(0);
     });
