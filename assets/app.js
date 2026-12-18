@@ -91,7 +91,7 @@
     var isNav = !!navTarget || el.hasAttribute("data-tab") || el.hasAttribute("data-owner-jump") ||
       el.hasAttribute("data-home-jump") || el.id === "sideToggle" ||
       !!(el.closest && (el.closest(".side-nav") || el.closest("#mainNav")));
-    if (isNav || isToggle || el.id === "capCheck" || el.id === "autoStartBtn" || el.id === "autoStartBtn2" || el.id === "autoStopBtn") { actionSeq++; hideActionStatus(); return; }
+    if (isNav || isToggle || el.id === "wizNext" || el.id === "wizRestart" || el.id === "autoStartBtn" || el.id === "autoStartBtn2" || el.id === "autoStopBtn") { actionSeq++; hideActionStatus(); return; }
     setActionStatus("working", "جارٍ تنفيذ «" + label + "»…");
     el.setAttribute("aria-busy", "true");
     var before = { view: visibleView(),
@@ -164,7 +164,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3101#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3111#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -701,9 +701,7 @@
       '<label>البريد الإلكتروني</label><input id="authEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حسابك">' +
       '<label>كلمة المرور</label><div class="pw"><input id="authPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="authPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
       rememberHtml("authRemember") +
-      '<p><button class="btn" id="authLoginBtn" type="submit">دخول</button> ' +
-      '<button class="btn ghost" id="authReset" type="button">نسيت كلمة المرور؟</button> ' +
-      '<button class="btn ghost" type="button" data-go="subscribe">مشترك جديد</button></p>' +
+      '<p><button class="btn" id="authLoginBtn" type="submit">دخول</button></p>' +
       '<p id="authOwnerFirst" class="hidden">أول مرة لمالك المنصة؟ ' +
       '<button class="btn ghost" id="authOwnerSetPass" type="button">ضبط كلمة المرور وتوثيق البريد</button></p>' +
       '<div id="authResetStatus" aria-live="polite"></div></form></div>';
@@ -713,9 +711,6 @@
     emailEl.oninput = function () {
       box.querySelector("#authOwnerFirst").classList.toggle("hidden",
         emailEl.value.trim().toLowerCase() !== OWNER_EMAIL);
-    };
-    box.querySelector("#authReset").onclick = function () {
-      requestPasswordReset(emailEl.value, this, box.querySelector("#authResetStatus"));
     };
     box.querySelector("#authOwnerSetPass").onclick = function () {
       var pw = box.querySelector("#authPass").value;
@@ -989,37 +984,185 @@
     });
   }
   renderPlans();
-  // ---- support check ----
-  var capSel = $("#capSel");
-  C.CAPABILITIES.forEach(function (c) {
-    var o = document.createElement("option"); o.value = c.id; o.textContent = c.brand + " — " + c.model; capSel.appendChild(o);
-  });
-  var capChecking = false;
-  $("#capCheck").onclick = function () {
-    if (capChecking) return; // no repeated/automatic re-check
-    if (!useFree("support", "فحص دعم المودم")) return;
-    capChecking = true;
-    var btn = this, t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    var status = $("#capCheckStatus");
-    if (status) status.textContent = "المرحلة: مطابقة الطراز في المصفوفة المحلية… الوقت المنقضي 0.0 ثانية — المهلة القصوى 3 ثوانٍ.";
-    try {
-    var v = C.supportVerdict(capSel.value);
-    var cls = v.level === "proven" ? "" : (v.level === "partial" ? "warn" : "err");
-    $("#capResult").innerHTML = '<div class="notice ' + cls + '"><strong>' + esc(v.label) + "</strong><br>" +
-      esc(v.cap ? v.cap.note : "") + (v.canSubscribe
-        ? '<br><button class="btn" data-go="subscribe">ابدأ تجربتك المجانية 14 يومًا</button>'
-        : "<br>لا نشتركك في ما لا نثبته. بموافقتك نرسل طلب تطوير دعم هذا الطراز لمالك المنصة دون كلمة مرور مودمك.") + "</div>";
-    $("#capResult").querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
-    if (v.canSubscribe) { $("#supportRequestBox").innerHTML = ""; }
-    else renderSupportForm(v.cap);
-    var secs = (((window.performance && performance.now) ? performance.now() : Date.now()) - t0) / 1000;
-    if (status) status.textContent = "✅ اكتمل الفحص فورًا من المصفوفة المحلية في " +
-      secs.toFixed(1) + " ثانية (المهلة القصوى 3 ثوانٍ) — دون انتظار وسيط أو شبكة.";
-    } finally {
-      capChecking = false;
-      btn.disabled = false; btn.removeAttribute("aria-busy"); btn.textContent = "افحص الآن";
+  // ---- modem wizard: step by step, verified before advancing (v3.11.1) ----
+  // One next button. A step is marked done only after its real check
+  // passes, with completion time; failure stays on the same step with an
+  // explicit reason, a fix step and retry. Final summary lists every op.
+  var WIZ_STEPS = [
+    { id: "support", title: "افحص الدعم", sub: "نتيجة فورية", next: "افحص الدعم الآن" },
+    { id: "agent", title: "شغّل الوسيط", sub: "زر واحد", next: "شغّل الوسيط الآن" },
+    { id: "pair", title: "اقتران تلقائي", sub: "دون نسخ رمز", next: "اقترن بالوسيط الآن" },
+    { id: "modem", title: "بيانات المودم", sub: "محليًا فقط", next: "اتصل بالمودم الآن" },
+    { id: "verify", title: "تحقق واعرض", sub: "أجهزة حقيقية أو --", next: "تحقق واعرض الأجهزة" }
+  ];
+  var wiz = null;
+  function wizReset() {
+    wiz = { step: 0, busy: false, verdict: null, devices: null,
+      steps: WIZ_STEPS.map(function () { return { state: "pending", at: null, detail: "" }; }) };
+    wiz.steps[0].state = "active";
+    $("#capResult").innerHTML = ""; $("#supportRequestBox").innerHTML = "";
+    wizRender();
+  }
+  function wizNow() { return new Date().toLocaleTimeString("ar-SA"); }
+  function wizRender() {
+    var flow = $("#wizFlow"); if (!flow) return;
+    flow.innerHTML = WIZ_STEPS.map(function (s, i) {
+      var st = wiz.steps[i];
+      var mark = st.state === "done" ? "✓" : (st.state === "failed" ? "⚠" : String(i + 1));
+      var cls = st.state === "done" ? "done" : (st.state === "failed" ? "failed" : (i === wiz.step ? "active" : ""));
+      return '<li class="' + cls + '"><strong>' + mark + "</strong><span>" + esc(s.title) + "</span><small>" +
+        esc(st.state === "done" ? "تمت ✅" : (st.state === "failed" ? "فشلت — أعد المحاولة" : s.sub)) + "</small>" +
+        (st.at ? '<small class="wiz-time">وقت الإتمام: ' + esc(st.at) + "</small>" : "") + "</li>";
+    }).join("");
+    var panel = $("#wizPanel"), next = $("#wizNext");
+    var i = wiz.step, st = wiz.steps[i];
+    if (i >= WIZ_STEPS.length) {
+      panel.innerHTML = '<div class="wiz-summary"><h3>✅ ملخص نهائي — تمت جميع العمليات</h3><ol>' +
+        WIZ_STEPS.map(function (s, j) {
+          return "<li>✅ " + esc(s.title) + " — " + esc(wiz.steps[j].detail || "تم") +
+            " <small>(وقت الإتمام: " + esc(wiz.steps[j].at || "--") + ")</small></li>";
+        }).join("") + "</ol>" +
+        "<p>الوسيط يعمل في الخلفية بصمت دون نبضات، وجلسة المودم في ذاكرته فقط. التحكم بالكتابة ينتظر إثبات دعم الطراز حيًا.</p>" +
+        (wiz.verdict && !wiz.verdict.canSubscribe
+          ? "<p><strong>مودمك غير مدعوم للتحكم بعد، وخدماتك المجانية المذكورة في الخطوة الأولى تعمل وتتابع بها.</strong></p>" : "") +
+        '<p><button class="btn" data-go="subscribe">ابدأ تجربتك المجانية 14 يومًا</button></p></div>';
+      panel.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+      next.classList.add("hidden"); return;
     }
-  };
+    next.classList.remove("hidden");
+    var bodies = [
+      '<div class="support-row"><div><label for="capSel">طراز المودم</label><select id="capSel"></select></div></div>' +
+        "<p>الفحص مجاني ودون حساب ودون كلمة مرور، ونتيجته فورية من مصفوفة الدعم.</p>",
+      "<p>نشغّل الوسيط المحلي على جهازك أو نكتشفه إن كان يعمل أصلًا في الخلفية، ونتحقق من رده وإصداره قبل الانتقال.</p>",
+      "<p>اقتران تلقائي آمن بالوسيط دون أي رمز تنسخه، ونتحقق منه بطلب مصادق فعلي قبل الانتقال.</p>",
+      '<div class="row"><div><label>عنوان المودم</label><input id="wizAddr" value="192.168.1.1"></div>' +
+        '<div><label>اسم مستخدم المودم</label><input id="wizUser" value="user" autocomplete="off"></div>' +
+        '<div><label>كلمة مرور المودم</label><div class="pw"><input id="wizPass" type="password" autocomplete="off">' +
+        '<button type="button" data-eye="wizPass">👁</button></div></div></div>' +
+        "<p>كلمة المرور تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة.</p>",
+      "<p>نقرأ الأجهزة الحقيقية من الوسيط ونعرض عددها؛ إن لم توجد بعد تظهر «--» دون أي قيمة وهمية.</p>"
+    ];
+    panel.innerHTML = '<div class="wiz-step-card"><h3>الخطوة ' + (i + 1) + " من 5: " + esc(WIZ_STEPS[i].title) + "</h3>" +
+      bodies[i] +
+      (st.state === "done" ? '<div class="notice">✅ تمت هذه الخطوة في ' + esc(st.at) + " — " + esc(st.detail) + "</div>" : "") +
+      (st.state === "failed" ? '<div class="notice err">⚠️ ' + esc(st.detail) + "</div>" : "") + "</div>";
+    if (i === 0) {
+      var sel = $("#capSel");
+      C.CAPABILITIES.forEach(function (c) {
+        var o = document.createElement("option"); o.value = c.id;
+        o.textContent = c.brand + " — " + c.model; sel.appendChild(o);
+      });
+      if (wiz.verdict && wiz.verdict.cap) sel.value = wiz.verdict.cap.id;
+    }
+    bindEyes(panel);
+    next.disabled = wiz.busy;
+    next.innerHTML = wiz.busy ? '<span class="spinner light"></span> جارٍ التنفيذ والتحقق…'
+      : (st.state === "done" ? "التالي: " + esc(WIZ_STEPS[i + 1] ? WIZ_STEPS[i + 1].title : "الملخص النهائي")
+        : (st.state === "failed" ? "إعادة المحاولة: " + esc(WIZ_STEPS[i].title) : esc(WIZ_STEPS[i].next)));
+  }
+  function wizDone(detail) {
+    var st = wiz.steps[wiz.step];
+    st.state = "done"; st.at = wizNow(); st.detail = detail;
+    wiz.busy = false; wizRender();
+    $("#wizStatus").innerHTML = '<div class="notice">✅ تمت الخطوة ' + (wiz.step + 1) +
+      " وتُحقق منها في " + esc(st.at) + ". اضغط «التالي» للمتابعة.</div>";
+  }
+  function wizFail(detail) {
+    var st = wiz.steps[wiz.step];
+    st.state = "failed"; st.at = null; st.detail = detail;
+    wiz.busy = false; wizRender();
+    $("#wizStatus").innerHTML = '<div class="notice err">⚠️ لم تتم الخطوة ' + (wiz.step + 1) +
+      "، ولم ننتقل للتالية. " + esc(detail) + "</div>";
+  }
+  function wizRun() {
+    if (wiz.busy) return;
+    var i = wiz.step, st = wiz.steps[i];
+    if (st.state === "done") { wiz.step++; if (wiz.step < 5) wiz.steps[wiz.step].state = "active"; wizRender(); return; }
+    wiz.busy = true; st.state = "active"; wizRender();
+    $("#wizStatus").innerHTML = '<div class="notice"><span class="spinner"></span> جارٍ تنفيذ الخطوة ' +
+      (i + 1) + " والتحقق منها فعليًا…</div>";
+    if (i === 0) {
+      if (!useFree("support", "فحص دعم المودم")) { wiz.busy = false; wizRender(); return; }
+      var v = C.supportVerdict($("#capSel").value); wiz.verdict = v;
+      var cls = v.level === "proven" ? "" : (v.level === "partial" ? "warn" : "err");
+      $("#capResult").innerHTML = '<div class="notice ' + cls + '"><strong>' + esc(v.label) + "</strong><br>" +
+        esc(v.cap ? v.cap.note : "") + "</div>";
+      if (v.canSubscribe) { $("#supportRequestBox").innerHTML = ""; wizDone(v.label + " — " + (v.cap ? v.cap.brand + " " + v.cap.model : "")); }
+      else {
+        // Unsupported for control but free services still work: name them
+        // explicitly and CONTINUE linking; never block the wizard.
+        var freeSvcs = "فحص دعم المودم، قياس سرعة الإنترنت، حاسبة جدولة الواي فاي، فاحص تغطية الغرفة، دليل DNS العائلي، QR واي فاي الضيوف الأساسي، مساعد التشخيص السريع، وقراءة الأجهزة من الوسيط";
+        $("#capResult").innerHTML += '<div class="notice"><strong>مودمك غير مدعوم للتحكم بعد، لكنه يدعم الخدمات المجانية التالية:</strong> ' +
+          esc(freeSvcs) + ".<br>نتابع الربط الآن دون منعك؛ التحكم المدفوع بالكتابة لا يُوعد به حتى يثبت طرازك حيًا، ويمكنك أيضًا طلب إدراجه بموافقتك أسفل.</div>";
+        renderSupportForm(v.cap);
+        wizDone(v.label + " — يدعم الخدمات المجانية: " + freeSvcs + " — ونتابع الربط دون منع.");
+      }
+      return;
+    }
+    if (i === 1) {
+      refreshAgentHealth({ pair: false }).then(function (found) {
+        if (found && state.agent.health.kind === "current")
+          return wizDone("الوسيط يعمل الآن بالإصدار " + state.agent.health.version + " على " + state.agent.base + ".");
+        if (found && state.agent.health.kind === "old")
+          return wizFail("الوسيط يعمل لكنه إصدار قديم (" + state.agent.health.version + "). خطوة الحل: حدّثه مرة واحدة بالمثبّت الجديد من الرئيسية ثم أعد المحاولة هنا.");
+        return autoStartAgent($("#wizStatus"), { embedded: true }).then(function () {
+          return refreshAgentHealth({ pair: false });
+        }).then(function (f2) {
+          if (f2 && state.agent.health.kind === "current")
+            wizDone("شُغّل الوسيط وتُحقق من رده، الإصدار " + state.agent.health.version + ".");
+          else wizFail("لم يرد الوسيط بعد التشغيل. خطوة الحل: نزّل المثبّت من الرئيسية وشغّله مرة واحدة، ووافق على تأكيد المتصفح، ثم أعد المحاولة.");
+        });
+      }).catch(function (e) {
+        wizFail("تعذر تشغيل الوسيط: " + e.message + " خطوة الحل: ثبّت الوسيط مرة واحدة من الرئيسية ووافق على تأكيد فتح «نت برو»، ثم أعد المحاولة.");
+      });
+      return;
+    }
+    if (i === 2) {
+      refreshAgentHealth({ pair: true }).then(function () {
+        if (!(state.agent.paired && state.agent.token))
+          throw new Error("لم يكتمل الاقتران التلقائي.");
+        return agentGet("/api/autostart");
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error("رفض الوسيط الطلب المصادق.");
+        wizDone("اقتران تلقائي مُتحقق بطلب مصادق فعلي، دون نسخ أي رمز.");
+      }).catch(function (e) {
+        wizFail("تعذر الاقتران: " + e.message + " خطوة الحل: تأكد أن الوسيط يعمل من الخطوة السابقة، ثم أعد المحاولة؛ وإن ظهر تأكيد متصفح فوافق عليه.");
+      });
+      return;
+    }
+    if (i === 3) {
+      var creds = { address: $("#wizAddr").value.trim(), username: $("#wizUser").value.trim(),
+        password: $("#wizPass").value };
+      if (!creds.address) { wizFail("أدخل عنوان المودم؛ غالبًا 192.168.1.1، ثم أعد المحاولة."); return; }
+      agentPost("/api/modem/connect", creds, 12000).then(function (r) {
+        creds.password = ""; if ($("#wizPass")) $("#wizPass").value = "";
+        if (!r.ok) throw new Error(r.error || "فشل الاتصال بالمودم.");
+        if (!(r.probe && r.probe.reachable))
+          throw new Error("حُفظت الجلسة لكن المودم لم يرد على " + creds.address + ".");
+        state.agent.modemConnected = true;
+        wizDone("اتصل الوسيط بالمودم على " + creds.address + " وردّ فعليًا (منافذ " +
+          (r.probe.ports || []).join("، ") + ")، والجلسة في ذاكرة الوسيط فقط.");
+      }).catch(function (e) {
+        creds.password = ""; if ($("#wizPass")) $("#wizPass").value = "";
+        wizFail("تعذر الاتصال بالمودم: " + e.message + " خطوة الحل: " + modemFailureHint(e));
+      });
+      return;
+    }
+    // step 5: verify + display real devices or --
+    agentGet("/api/devices").then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || "تعذر قراءة الأجهزة.");
+      wiz.devices = r.devices || [];
+      wizDone(wiz.devices.length
+        ? "قُرئت " + wiz.devices.length + " جهازًا حقيقيًا من الوسيط."
+        : "الوسيط يرد، ولا أجهزة في جدول الشبكة بعد — العدد: -- دون قيمة وهمية.");
+    }).catch(function (e) {
+      wizFail("تعذر التحقق: " + e.message + " خطوة الحل: تأكد أن جهازك على شبكة المنزل وأن الوسيط مقترن، ثم أعد المحاولة.");
+    });
+  }
+  $("#wizNext").onclick = wizRun;
+  $("#wizRestart").onclick = function () { if (!wiz.busy) wizReset(); };
+  wizReset();
+
 
   // ---- unlisted modem: consent-based support request ----
   function supportRequests() { return store.get("supportRequests", []); }
