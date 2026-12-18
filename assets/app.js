@@ -86,6 +86,12 @@
     var isDownload = el.tagName === "A" && el.hasAttribute("download");
     var navTarget = el.dataset ? (el.dataset.view || el.dataset.go || null) : null;
     var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye") || el.id === "podcastBtn";
+    // Silent navigation (Dana/Khaled): moving between sections/tabs/side
+    // menus shows NO status message at all; the new section is the result.
+    var isNav = !!navTarget || el.hasAttribute("data-tab") || el.hasAttribute("data-owner-jump") ||
+      el.hasAttribute("data-home-jump") || el.id === "sideToggle" ||
+      !!(el.closest && (el.closest(".side-nav") || el.closest("#mainNav")));
+    if (isNav || isToggle) { actionSeq++; hideActionStatus(); return; }
     setActionStatus("working", "جارٍ تنفيذ «" + label + "»…");
     el.setAttribute("aria-busy", "true");
     var before = { view: visibleView(),
@@ -125,15 +131,11 @@
         return finish("wait", "«" + label + "» بانتظار تأكيدك في النافذة الظاهرة؛ اختر «نعم، نفّذ» أو «إلغاء».");
       if (isDownload)
         return finish("ok", "بدأ تنزيل «" + label + "». شغّل الملف المنزّل مرة واحدة ثم عد لهذه الصفحة نفسها؛ ستتحدث حالتها في مكانها دون صفحة جديدة.");
-      if (navTarget && visibleView().split("/")[0] === navTarget)
-        return finish("ok", before.view.split("/")[0] === navTarget
-          ? "أنت في قسم «" + label + "» الآن أصلًا — لا خطأ، تابع من هنا."
-          : "تم «" + label + "» — انتقلت إلى القسم الظاهر الآن.");
-      if (visibleView() !== before.view)
-        return finish("ok", "تم «" + label + "» — انتقلت إلى القسم الظاهر الآن.");
-      if (isToggle && (el.className !== before.cls || el.getAttribute("aria-pressed") !== null))
-        return finish("ok", "تم «" + label + "» — تغيّرت حالته كما يظهر على الزر نفسه" +
-          (el.hasAttribute("data-eye") ? " (إظهار/إخفاء كلمة المرور)." : el.classList.contains("on") ? " (مفعّل الآن)." : " (غير مفعّل الآن)."));
+      if (visibleView() !== before.view) { // silent navigation: no message
+        clearInterval(timer);
+        if (el.isConnected) { el.removeAttribute("aria-busy"); el.disabled = false; }
+        hideActionStatus(); return;
+      }
       if (!el.isConnected)
         return finish("ok", "تم «" + label + "» — حُدّثت الصفحة بالنتيجة الظاهرة.");
       if (el.disabled || el.querySelector(".spinner")) { sawWorking = true; deadline = Math.max(deadline, Date.now() + 15000); }
@@ -159,7 +161,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=343#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=350#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -195,6 +197,16 @@
   }
   document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
+  document.querySelectorAll("[data-home-jump]").forEach(function (b) { b.onclick = function () {
+    var t = document.getElementById(b.dataset.homeJump);
+    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+  }; });
+  var sideToggle = $("#sideToggle");
+  if (sideToggle) sideToggle.onclick = function () {
+    var nav = $("#dashTabs"), open = nav.classList.toggle("open");
+    sideToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    sideToggle.textContent = open ? "✕ إغلاق القائمة" : "☰ قائمة الخدمات";
+  };
   bindAuthButton();
   var theme = store.get("theme", "mint");
   document.body.dataset.theme = theme; $("#themeSel").value = theme;
@@ -1175,7 +1187,6 @@
         b.onclick = function () {
           var el = panel.querySelector("#" + b.dataset.ownerJump);
           if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-          setActionStatus("ok", "انتقلت إلى قسم «" + b.textContent.trim() + "» في لوحة مالك المنصة.");
         };
       });
       panel.querySelector("#plansSave").onclick = function () {
@@ -1857,6 +1868,9 @@
         (h.checkedAt ? ' <small>آخر فحص: ' + esc(h.checkedAt) + ' — يُعاد الفحص تلقائيًا كل 10 ثوانٍ.</small>' : '') +
         '<div class="row" style="justify-content:center">' + actions + '</div></div>';
       var updStart = store.get("agentUpdateStartedAt", null);
+      if (h.kind === "current" && store.get("agentUpdateDoneVersion", null) === h.version)
+        box.innerHTML += '<p class="agent-update-done" id="agentUpdateDone">✅ نجح تحديث الوسيط إلى الإصدار ' +
+          esc(h.version) + ' ويعمل الآن في الخلفية.</p>';
       if ((h.kind === "old" || h.kind === "stopped") && updStart) {
         var el = Math.max(0, Math.floor((Date.now() - updStart) / 1000));
         box.innerHTML += '<div class="notice">⏱️ التحديث جارٍ منذ ' + el + ' ثانية — المهلة القصوى المتوقعة 35 ثانية، المتبقي ' + Math.max(0, 35 - el) + ' ثانية. المرحلة الحالية: انتظار رد الوسيط الجديد.</div>';
@@ -1895,8 +1909,13 @@
     }
     var prevHealth = state.agent.health || {};
     state.agent.health = h;
-    if (h.kind === "current" && (prevHealth.kind === "old" || prevHealth.kind === "stopped"))
-      store.set("agentUpdateStartedAt", null); setTimeout(function () { toast("✅ نجح تحديث الوسيط إلى الإصدار " + h.version + " ويعمل الآن في الخلفية."); }, 100);
+    // Agent-update success: small inline note in the agent card only,
+    // once per version, never a popup and never repeated on refresh.
+    if (h.kind === "current" && store.get("agentUpdateStartedAt", null) &&
+        store.get("agentUpdateDoneVersion", null) !== h.version) {
+      store.set("agentUpdateStartedAt", null);
+      store.set("agentUpdateDoneVersion", h.version);
+    }
     diagState.agent = found; diagState.scannedAt = new Date().toISOString();
     renderAgentHealth();
     return h;
@@ -1906,11 +1925,7 @@
     opts = opts || {};
     if (healthRefresh) return healthRefresh;
     healthRefresh = scanAgentOnce().then(function (found) {
-      if (opts.manual) setTimeout(function () {
-        toast("نتيجة تحديث الحالة: " + state.agent.health.label +
-          (state.agent.health.running ? " على " + state.agent.base + " بالإصدار " + state.agent.health.version + "." :
-           ". الخطوة التالية: شغّله الآن أو أصلحه بالمثبّت مرة واحدة."));
-      }, 50);
+      // Manual refresh updates the inline agent card only; no popup.
       if (!found) { setAgentHealth(null); return null; }
       var h = setAgentHealth(found);
       // Old agent (e.g. 2.3.1) lacks /api/pair-auto: it is running, not

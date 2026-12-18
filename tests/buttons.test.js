@@ -42,12 +42,12 @@ for (const t of ["universal button feedback: no silent buttons", "actionStatus",
 assert(css.includes(".action-status") && css.includes('button[aria-busy="true"]'), "feedback CSS");
 
 // Previously silent / broken buttons now respond explicitly.
-for (const t of ["renderSupportForm(v.cap)", "نتيجة تحديث الحالة", "نُزّل تقرير التشخيص",
+for (const t of ["renderSupportForm(v.cap)", "نُزّل تقرير التشخيص",
   "نُزّل التقرير الأسبوعي", "تنبيهات مقروءة", "لا تنبيهات غير مقروءة أصلًا",
   "تم تغيير الثيم", "freeSchedBtn", "freeGuestBtn", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.4.3") && js.includes("toastOk"));
+assert(html.includes("3.5.0") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +

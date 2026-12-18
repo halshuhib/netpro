@@ -162,3 +162,39 @@ main>div[id^="view-"]{scroll-margin-top:150px}
 .owner-plan-card{border:2px solid var(--accent);background:linear-gradient(180deg,#fff7e8,var(--surface))}
 .plan-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 @media(max-width:820px){.portal-layout{grid-template-columns:1fr}.side-nav{position:static}.side-nav button{display:inline-block;width:auto}}
+
+/* v3.5.0 redesign (Dana/Omar/Khaled/Noura): grouped RTL sidebars,
+   clear free/locked home, light themes, 44px touch targets */
+.wrap{max-width:1240px}
+.hero{background:linear-gradient(180deg,var(--surface),var(--bg));border:1px solid var(--line);border-radius:24px;padding:40px 24px 28px;margin:18px 0 8px;box-shadow:0 14px 36px rgba(23,53,47,.08)}
+.hero-badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
+.home-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.home-content{min-width:0}
+.home-content h2{scroll-margin-top:170px;margin-top:34px}
+.side-nav{width:260px;max-width:100%;box-shadow:0 10px 28px rgba(23,53,47,.07)}
+.side-nav button{min-height:44px}
+nav.main button{min-height:44px}
+.btn{min-height:44px}
+.service-card{display:flex;flex-direction:column;height:100%;box-shadow:0 8px 24px rgba(23,53,47,.06)}
+.service-card p:last-child{margin-top:auto}
+.service-tag{align-self:flex-start;font-size:13px;font-weight:800;padding:2px 12px;border-radius:99px;margin-bottom:10px}
+.service-tag.free{background:#e3f2ec;color:var(--brand2)}
+.service-tag.locked{background:#fdf0d8;color:#8a5c07}
+.free-card{border-top:4px solid var(--brand)}
+.locked-card{border-top:4px solid var(--accent)}
+.grid{align-items:stretch}
+.agent-update-done{margin:10px 0 0;font-weight:700;color:var(--brand2);background:#e9f6f1;border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.side-toggle{display:none;margin:10px 0}
+.portal-layout{grid-template-columns:260px minmax(0,1fr)}
+@media(max-width:900px){
+  .home-layout{grid-template-columns:1fr}
+  .home-side{position:static;width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .home-side h3,.home-side .side-group{flex-basis:100%}
+  .home-side button{width:auto}
+  .portal-layout{grid-template-columns:1fr}
+  .side-toggle{display:inline-block}
+  #dashTabs{display:none;width:100%}
+  #dashTabs.open{display:block}
+  .hero{padding:28px 16px 20px}
+  .hero h1{font-size:32px}
+}
