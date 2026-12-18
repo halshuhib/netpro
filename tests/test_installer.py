@@ -20,7 +20,9 @@ class InstallerTest(unittest.TestCase):
                              open(os.path.join(ROOT, src), "rb").read(), dest)
     def test_installer_verifies_starts_and_opens(self):
         for t in ["certutil -f -decode", "--install-open", "NetPro-SelfTest.bat",
-                  "netpro-diagnostic.log", "pause >nul", "Python 3."]:
+                  "netpro-diagnostic.log", "pause >nul", "Python 3.",
+                  "NetPro-Disable-Autostart.bat", "NetPro-Enable-Autostart.bat",
+                  "logon autostart", "restart the PC or sign in"]:
             self.assertIn(t, self.bat)
     def test_crlf_ascii(self):
         raw = open(os.path.join(ROOT, "NetPro-Setup.bat"), "rb").read()

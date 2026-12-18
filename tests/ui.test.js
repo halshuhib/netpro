@@ -5,7 +5,7 @@ assert(!js.includes('frame.src = "netpro://'), 'no hidden iframe protocol');
 for (const t of ['تشغيل الوسيط على جهازك','بانتظار تأكيد المتصفح','جارٍ البحث عن الوسيط على المنافذ','وُجد الوسيط — جارٍ الاقتران','لم يرد الوسيط خلال','إعادة المحاولة','autoCancel','متبقٍ ']) assert(js.includes(t), t);
 assert(js.includes('b.disabled = true'), 'button disabled while working');
 assert(js.includes('targetAddressSpace'), 'loopback fetch hint');
-assert(html.includes('id="autoStartStatus"') && html.includes('2.3.1'));
+assert(html.includes('id="autoStartStatus"') && html.includes('2.4.0'));
 assert(css.includes('.auto-status') && css.includes('@keyframes autoPulse'));
 
 for (const t of ['selfTestBtn','reportBtn','فحص ذاتي','إصلاح / إعادة تثبيت','تنزيل تقرير التشخيص','loopback-network','fragmentAutopair','#autopair=','lastAutoStart','Sequential scan']) assert((js+html).includes(t), t);
@@ -20,3 +20,7 @@ for (const t of ['function ensurePaired','المرحلة 1 من 3','المرحل
   assert((js+html).includes(t), t);
 assert(!js.includes('state.demo = false; state.net = C.demoNetwork()'), 'real mode never uses demo data');
 assert(!js.includes('يلزم الاقتران بالوسيط أولًا'), 'UI never demands separate pairing step');
+
+for (const t of ['agentLiveStatus','discoverAndPair','/api/pair-auto','X-NetPro-Page','الوسيط يعمل الآن','يعمل منذ','الوسيط متوقف','تشغيله الآن','إصلاح / إعادة تثبيت','تعطيل البدء التلقائي مع ويندوز','تفعيل البدء التلقائي مع ويندوز','إيقاف الوسيط الآن','البدء التلقائي مع ويندوز','مرة واحدة فقط','يعمل وحده في الخلفية مع كل تسجيل دخول']) assert((js+html).includes(t), t);
+assert(js.includes('discoverAndPair();'), 'page discovers running agent on load');
+console.log('NETPRO UI BACKGROUND AUTOSTART TESTS PASSED');

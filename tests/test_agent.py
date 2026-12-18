@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.3.1")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "2.4.0")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -126,3 +126,56 @@ class AgentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackgroundPairingTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv, cls.port = agent.pick_port(18865)
+        agent.STATE.port = cls.port
+        cls.t = threading.Thread(target=cls.srv.serve_forever, daemon=True); cls.t.start()
+        cls.base = "http://127.0.0.1:%d" % cls.port
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+    def call(self, path, data=None, token=None, origin=None, extra=None):
+        req = urllib.request.Request(self.base + path,
+            data=json.dumps(data).encode() if data is not None else None,
+            headers={"Content-Type": "application/json",
+                     **({"X-NetPro-Token": token} if token else {}),
+                     **({"Origin": origin} if origin else {}),
+                     **(extra or {})},
+            method="POST" if data is not None else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    def test_01_status_has_started_at(self):
+        s, j = self.call("/api/status")
+        self.assertEqual(s, 200); self.assertIn("startedAtEpoch", j)
+        self.assertGreaterEqual(j["uptimeSeconds"], 0)
+        self.assertFalse(j["modemSession"])  # no modem password stored at start
+    def test_02_pair_auto_allowed_origin_only(self):
+        # Foreign origin refused even with the page header.
+        s, _ = self.call("/api/pair-auto", {}, origin="https://evil.example",
+                         extra={"X-NetPro-Page": "1"})
+        self.assertEqual(s, 403)
+        # Allowed origin without custom header (no preflight) refused.
+        s, _ = self.call("/api/pair-auto", {}, origin="https://halshuhib.github.io")
+        self.assertEqual(s, 403)
+        # No origin refused.
+        s, _ = self.call("/api/pair-auto", {}, extra={"X-NetPro-Page": "1"})
+        self.assertEqual(s, 403)
+        # Allowed origin + header: paired automatically, no code copied.
+        s, j = self.call("/api/pair-auto", {}, origin="https://halshuhib.github.io",
+                         extra={"X-NetPro-Page": "1"})
+        self.assertEqual(s, 200); self.assertTrue(j["token"])
+        type(self).token = j["token"]
+    def test_03_autostart_change_requires_auth_and_confirm(self):
+        s, _ = self.call("/api/autostart/disable", {"confirmed": True})
+        self.assertEqual(s, 401)
+        s, _ = self.call("/api/autostart/disable", {}, token=self.token)
+        self.assertEqual(s, 428)
+        s, _ = self.call("/api/autostart/enable", {}, token=self.token)
+        self.assertEqual(s, 428)

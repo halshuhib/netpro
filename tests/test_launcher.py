@@ -1,4 +1,4 @@
-import os, sys, threading, unittest
+import json, os, sys, tempfile, threading, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "agent"))
 import netpro_agent as agent
 import netpro_launcher as launcher
@@ -35,7 +35,7 @@ class LauncherTest(unittest.TestCase):
         port, st = launcher.ensure_agent(nonce)
         self.assertIsNotNone(port, st)
         self.assertEqual(st["service"], "netpro-agent")
-        self.assertEqual(st["version"], "2.3.1")
+        self.assertEqual(st["version"], "2.4.0")
         j = launcher._request(port, "/api/autopair", {"nonce": nonce},
                               headers={"Origin": "https://halshuhib.github.io"})
         self.assertTrue(j["ok"] and j["token"])
@@ -47,3 +47,53 @@ class LauncherTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutostartTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.old_env = os.environ.get("NETPRO_REGISTRY_FILE")
+        os.environ["NETPRO_REGISTRY_FILE"] = os.path.join(self.tmp, "reg.json")
+        self.old = (launcher.PAUSE_FLAG, launcher.DISABLED_FLAG, launcher.LOCK_PATH)
+        launcher.PAUSE_FLAG = os.path.join(self.tmp, "paused.flag")
+        launcher.DISABLED_FLAG = os.path.join(self.tmp, "disabled.flag")
+        launcher.LOCK_PATH = os.path.join(self.tmp, "supervisor.lock")
+    def tearDown(self):
+        launcher.PAUSE_FLAG, launcher.DISABLED_FLAG, launcher.LOCK_PATH = self.old
+        if self.old_env is None:
+            os.environ.pop("NETPRO_REGISTRY_FILE", None)
+        else:
+            os.environ["NETPRO_REGISTRY_FILE"] = self.old_env
+    def test_enable_registers_logon_autostart_and_disable_removes_it(self):
+        self.assertFalse(launcher.autostart_enabled())
+        self.assertTrue(launcher.enable_autostart(spawn_supervisor=False))
+        self.assertTrue(launcher.autostart_enabled())
+        cmd = launcher.reg_get(launcher.RUN_KEY, launcher.RUN_NAME)
+        self.assertIn("--background", cmd)
+        self.assertIn("netpro_launcher.py", cmd)
+        self.assertTrue(launcher.disable_autostart(stop_agent=False))
+        self.assertFalse(launcher.autostart_enabled())
+        self.assertTrue(os.path.exists(launcher.DISABLED_FLAG))
+    def test_supervisor_decisions(self):
+        self.assertEqual(launcher.supervisor_decision(True, False, False), "monitor")
+        self.assertEqual(launcher.supervisor_decision(False, False, False), "start")
+        self.assertEqual(launcher.supervisor_decision(False, True, False), "wait")
+        self.assertEqual(launcher.supervisor_decision(True, False, True), "exit")
+    def test_background_supervisor_starts_agent_and_it_answers(self):
+        launcher.enable_autostart(spawn_supervisor=False)
+        self.assertEqual(launcher.background_supervisor(max_rounds=1), 0)
+        port = launcher.find_running_agent()
+        self.assertIsNotNone(port)
+        st = launcher.agent_status(port)
+        self.assertEqual(st["version"], "2.4.0")
+        self.assertIn("startedAtEpoch", st)
+        # Stop now: pause flag prevents supervisor restart.
+        self.assertTrue(launcher.pause_agent())
+        self.assertTrue(os.path.exists(launcher.PAUSE_FLAG))
+    def test_install_registers_protocol_and_autostart_simulated(self):
+        self.assertEqual(launcher.install(), 0)
+        self.assertEqual(launcher.read_registered_command(), launcher.protocol_command())
+        self.assertTrue(launcher.autostart_enabled())
+        self.assertEqual(launcher.uninstall(), 0)
+        self.assertFalse(launcher.autostart_enabled())
+        self.assertIsNone(launcher.read_registered_command())

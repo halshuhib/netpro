@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Build NetPro-Setup.bat: one free file that installs the local agent and
-local UI, registers netpro:// for the current Windows user (HKCU, no
-admin), verifies the registration, starts the agent, waits for its reply,
-and opens the local NetPro page already paired. Sources are embedded
+"""Build NetPro-Setup.bat: one free file, run ONCE. It installs the local
+agent and UI, registers netpro:// and a hidden logon autostart supervisor
+for the current Windows user (HKCU Run, no admin), verifies both, starts
+the agent in the background, waits for its reply, and opens the local
+NetPro page already paired. After that the agent starts by itself at
+every logon and restarts on crash. Sources are embedded
 base64 and decoded with certutil. The window never closes on error: it
 prints the reason, the fix step, and the diagnostic log path."""
 import base64, os
@@ -28,9 +30,9 @@ def build():
     L += ["@echo off", "setlocal", "title NetPro Setup",
           "echo ============================================================",
           "echo  NetPro setup (free, current user only, no admin)",
-          "echo  Installs the local agent + local page, registers the",
-          "echo  netpro:// button, starts the agent, verifies it replies,",
-          "echo  and opens NetPro already paired. This window stays open",
+          "echo  Run ONCE: installs the local agent + local page, registers",
+          "echo  netpro:// and hidden logon autostart (background, no window),",
+          "echo  starts the agent, verifies it replies, opens NetPro paired.",
           "echo  and explains any error with its fix step.",
           "echo ============================================================",
           'set "BASE=%LOCALAPPDATA%\\NetPro"',
@@ -57,18 +59,25 @@ def build():
     L += ['> "%BASE%\\NetPro-Uninstall.bat" echo @echo off',
           '>> "%BASE%\\NetPro-Uninstall.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --uninstall',
           '>> "%BASE%\\NetPro-Uninstall.bat" echo pause',
+          '> "%BASE%\\NetPro-Disable-Autostart.bat" echo @echo off',
+          '>> "%BASE%\\NetPro-Disable-Autostart.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --disable-autostart',
+          '>> "%BASE%\\NetPro-Disable-Autostart.bat" echo pause',
+          '> "%BASE%\\NetPro-Enable-Autostart.bat" echo @echo off',
+          '>> "%BASE%\\NetPro-Enable-Autostart.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --enable-autostart',
+          '>> "%BASE%\\NetPro-Enable-Autostart.bat" echo pause',
           '> "%BASE%\\NetPro-SelfTest.bat" echo @echo off',
           '>> "%BASE%\\NetPro-SelfTest.bat" echo %PY% "%%LOCALAPPDATA%%\\NetPro\\agent\\netpro_launcher.py" --selftest',
           '>> "%BASE%\\NetPro-SelfTest.bat" echo pause',
           '%PY% "%DEST%\\netpro_launcher.py" --install-open',
           "if errorlevel 1 goto failed",
           "echo.",
-          "echo [OK] Setup finished AND verified: protocol registered,",
-          "echo      agent started and replied, local NetPro page opened",
-          "echo      already paired. Keep using that local page, or press",
-          "echo      the auto-start button on the public page - if Chrome",
-          "echo      asks to allow local network access or opening NetPro,",
-          "echo      allow it once.",
+          "echo [OK] Setup finished AND verified: protocol + logon autostart",
+          "echo      registered, agent running in the background and replied,",
+          "echo      local NetPro page opened already paired.",
+          "echo      From now on: restart the PC or sign in, open the NetPro",
+          "echo      page, and it finds the running agent and pairs by itself.",
+          "echo      No button, no BAT, no code. Allow Chrome local-network",
+          "echo      access once if asked. Stop/disable buttons are on the page.",
           "goto end",
           ":decode_failed",
           "echo [ERROR] A setup file could not be written or decoded.",

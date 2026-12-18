@@ -31,3 +31,14 @@
 ## الأدوار
 دخول اشتراك مالك الشبكة (باقة/ترقية/دعم) يُقفل عند دخول النظام؛
 داخل النظام: مالك/مدير، مسؤول أسرة، مشاهدة فقط. تبديل المختص لا يفتح الاشتراك.
+
+## Background autostart (v2.4.0)
+- Installer (run once) registers HKCU Run `NetProAgent` ->
+  `pythonw netpro_launcher.py --background` (no admin, no window).
+- Supervisor: single instance lock, starts agent, monitors, restarts on
+  crash with backoff, respects pause flag (stop now) and disabled flag
+  (disable autostart / uninstall). Fresh logon clears pause.
+- Agent starts with no modem password stored; password is memory-only
+  after explicit modem connect, wiped on disconnect/stop/disable.
+- Page discovers running agent on load and pairs via `/api/pair-auto`
+  from allowed origin only with `X-NetPro-Page` preflight header.

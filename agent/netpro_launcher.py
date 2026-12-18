@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""NetPro protocol launcher: netpro://start?nonce=<one-time>
+"""NetPro launcher + background supervisor.
 
-Installed per-user (HKCU, no admin). When the NetPro page button navigates
-to netpro://start?nonce=..., Windows runs this script. It either arms the
-already-running agent with the nonce or starts the agent detached with it,
-waits until the agent actually answers, and logs every step (no secrets).
-The installer path (--install-open) also verifies the registry readback,
-starts the agent, and opens the local NetPro page already paired, so a
-public page blocked from loopback discovery by Chrome Local Network Access
-still ends in a working, paired local UI. No modem password ever travels
-in the protocol URL or the log.
+Installed per-user (HKCU, no admin). First install registers both the
+netpro:// protocol and a Windows logon autostart entry (HKCU Run) that
+starts this script with --background: a hidden supervisor keeps the local
+agent running in the background from logon, restarts it if it crashes,
+and respects an explicit pause (stop now) or disable (no autostart).
+The page then discovers the already-running agent and pairs automatically
+from its allowed origin only; no manual start button or copied code.
+No modem password is stored at agent start or travels in any URL/log.
 """
 import json, os, re, secrets, socket, subprocess, sys, time
 import urllib.request, urllib.error, webbrowser
@@ -22,6 +21,11 @@ ROOT = os.path.dirname(HERE)
 AGENT = os.path.join(HERE, "netpro_agent.py")
 LOG_PATH = os.path.join(ROOT, "netpro-diagnostic.log")
 REG_KEY = r"Software\Classes\netpro\shell\open\command"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NAME = "NetProAgent"
+PAUSE_FLAG = os.path.join(ROOT, "netpro-paused.flag")
+DISABLED_FLAG = os.path.join(ROOT, "netpro-autostart-disabled.flag")
+LOCK_PATH = os.path.join(ROOT, "netpro-supervisor.lock")
 
 def diag(msg):
     try:
@@ -30,6 +34,229 @@ def diag(msg):
             f.write("%s launcher: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
     except OSError:
         pass
+
+# ---- registry backend (real HKCU on Windows; JSON file simulation in tests)
+def _fake_registry_path():
+    return os.environ.get("NETPRO_REGISTRY_FILE") or None
+
+def _fake_registry():
+    path = _fake_registry_path()
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+def _fake_registry_save(data):
+    with open(_fake_registry_path(), "w", encoding="utf-8") as f:
+        json.dump(data, f)
+
+def reg_get(key, name=""):
+    if _fake_registry_path():
+        return _fake_registry().get(key + "|" + name)
+    if os.name != "nt":
+        return None
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except OSError:
+        return None
+
+def reg_set(key, name, value):
+    if _fake_registry_path():
+        data = _fake_registry(); data[key + "|" + name] = value
+        _fake_registry_save(data); return True
+    if os.name != "nt":
+        return False
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+        winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
+    return reg_get(key, name) == value
+
+def reg_delete(key, name=""):
+    if _fake_registry_path():
+        data = _fake_registry(); data.pop(key + "|" + name, None)
+        _fake_registry_save(data); return True
+    if os.name != "nt":
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, name)
+    except OSError:
+        pass
+    return reg_get(key, name) is None
+
+def pythonw_executable():
+    exe = sys.executable
+    if exe.lower().endswith("python.exe"):
+        cand = exe[:-len("python.exe")] + "pythonw.exe"
+        if os.path.isfile(cand):
+            return cand
+    return exe
+
+def autostart_command():
+    # pythonw = no console window at logon; supervisor keeps agent alive.
+    return '"%s" "%s" --background' % (pythonw_executable(), os.path.abspath(__file__))
+
+def autostart_enabled():
+    return reg_get(RUN_KEY, RUN_NAME) == autostart_command()
+
+def set_flag(path, on):
+    try:
+        if on:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S"))
+        elif os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+
+def enable_autostart(spawn_supervisor=True):
+    """Register logon autostart (HKCU Run, no admin) and start supervisor."""
+    set_flag(DISABLED_FLAG, False)
+    set_flag(PAUSE_FLAG, False)
+    ok = reg_set(RUN_KEY, RUN_NAME, autostart_command())
+    diag("autostart enable ok=%s command=%s" % (ok, autostart_command()))
+    if ok and spawn_supervisor:
+        spawn_supervisor_process()
+    return ok
+
+def disable_autostart(stop_agent=True):
+    """Remove logon autostart; supervisor exits, agent stops, modem wiped."""
+    set_flag(DISABLED_FLAG, True)
+    set_flag(PAUSE_FLAG, True)
+    ok = reg_delete(RUN_KEY, RUN_NAME)
+    diag("autostart disabled ok=%s" % ok)
+    if stop_agent:
+        port = find_running_agent()
+        if port:
+            try:
+                _request(port, "/api/stop", {}, headers={"X-NetPro-Launcher": "1"})
+            except Exception:
+                pass
+    return ok
+
+def pause_agent():
+    """Stop now; supervisor will not restart until manual start/next logon."""
+    set_flag(PAUSE_FLAG, True)
+    port = find_running_agent()
+    if port:
+        try:
+            _request(port, "/api/stop", {}, headers={"X-NetPro-Launcher": "1"})
+        except Exception:
+            pass
+    diag("agent paused by user")
+    return True
+
+def spawn_supervisor_process():
+    kwargs = {"cwd": ROOT, "stdout": subprocess.DEVNULL,
+              "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
+    if os.name == "nt":
+        # CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        kwargs["creationflags"] = 0x08000000 | 0x00000008 | 0x00000200
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        return subprocess.Popen([pythonw_executable(), os.path.abspath(__file__),
+                                 "--background"], **kwargs)
+    except OSError as e:
+        diag("supervisor spawn failed err=%s" % type(e).__name__)
+        return None
+
+def supervisor_decision(agent_running, paused, disabled):
+    if disabled:
+        return "exit"
+    if paused:
+        return "wait"
+    return "monitor" if agent_running else "start"
+
+def _acquire_supervisor_lock():
+    """Single supervisor instance; returns lock handle or None."""
+    try:
+        os.makedirs(ROOT, exist_ok=True)
+        fh = open(LOCK_PATH, "a+")
+    except OSError:
+        return None
+    try:
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0); msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close(); return None
+    return fh
+
+def background_supervisor(max_rounds=None):
+    """Logon entry: hidden, keeps agent running, restarts it on crash."""
+    lock = _acquire_supervisor_lock()
+    if lock is None:
+        diag("supervisor already running; exiting duplicate")
+        return 0
+    # A fresh logon/manual background start clears an old pause, unless
+    # autostart was explicitly disabled.
+    if not os.path.exists(DISABLED_FLAG):
+        set_flag(PAUSE_FLAG, False)
+    diag("supervisor started pid=%d" % os.getpid())
+    backoff, stable_since, rounds = 2, None, 0
+    try:
+        while max_rounds is None or rounds < max_rounds:
+            rounds += 1
+            decision = supervisor_decision(
+                bool(find_running_agent()),
+                os.path.exists(PAUSE_FLAG),
+                os.path.exists(DISABLED_FLAG))
+            if decision == "exit":
+                diag("supervisor exiting: autostart disabled")
+                return 0
+            if decision == "wait":
+                stable_since = None
+                time.sleep(2); continue
+            if decision == "monitor":
+                if stable_since is None:
+                    stable_since = time.time()
+                elif time.time() - stable_since > 60:
+                    backoff = 2
+                time.sleep(5); continue
+            # start / restart after crash
+            stable_since = None
+            port = pick_free_port()
+            if not port or not os.path.isfile(AGENT):
+                diag("supervisor cannot start agent port=%s agent=%s" % (port, os.path.isfile(AGENT)))
+                time.sleep(backoff); backoff = min(backoff * 2, 30); continue
+            diag("supervisor starting agent port=%d" % port)
+            try:
+                proc = spawn_agent("", port)
+            except OSError as e:
+                diag("supervisor spawn failed err=%s" % type(e).__name__)
+                time.sleep(backoff); backoff = min(backoff * 2, 30); continue
+            if not wait_agent(port, 10):
+                diag("supervisor agent did not answer port=%d exit=%s" % (port, proc.poll()))
+                time.sleep(backoff); backoff = min(backoff * 2, 30); continue
+            diag("supervisor agent answering port=%d" % port)
+            # Monitor this child; if it crashes, loop restarts it.
+            while proc.poll() is None:
+                if os.path.exists(DISABLED_FLAG):
+                    diag("supervisor stopping agent: autostart disabled")
+                    try:
+                        _request(port, "/api/stop", {}, headers={"X-NetPro-Launcher": "1"})
+                    except Exception:
+                        proc.terminate()
+                    return 0
+                if os.path.exists(PAUSE_FLAG):
+                    break  # agent stop endpoint ends it; outer loop waits
+                if max_rounds is not None:
+                    return 0
+                time.sleep(2)
+            diag("supervisor agent exited code=%s; will restart" % proc.poll())
+            time.sleep(backoff); backoff = min(backoff * 2, 30)
+    finally:
+        try: lock.close()
+        except Exception: pass
+    return 0
 
 def parse_protocol_url(url):
     """Return nonce for netpro://start?nonce=..., else None."""
@@ -87,12 +314,14 @@ def spawn_agent(nonce, port):
               "stdout": open(log_path, "ab"), "stderr": subprocess.STDOUT,
               "stdin": subprocess.DEVNULL}
     if os.name == "nt":
-        kwargs["creationflags"] = 0x00000008 | 0x00000200  # DETACHED | NEW_GROUP
+        # CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        kwargs["creationflags"] = 0x08000000 | 0x00000008 | 0x00000200
     else:
         kwargs["start_new_session"] = True
-    return subprocess.Popen([sys.executable, AGENT, "--no-browser",
-                             "--port", str(port),
-                             "--autopair-nonce", nonce], **kwargs)
+    cmd = [pythonw_executable(), AGENT, "--no-browser", "--port", str(port)]
+    if nonce:
+        cmd += ["--autopair-nonce", nonce]
+    return subprocess.Popen(cmd, **kwargs)
 
 def wait_agent(port, seconds=10):
     deadline = time.time() + seconds
@@ -105,6 +334,7 @@ def wait_agent(port, seconds=10):
 
 def ensure_agent(nonce):
     """Return (port, status) with autopair armed, or (None, reason)."""
+    set_flag(PAUSE_FLAG, False)  # explicit manual start clears pause
     port = find_running_agent()
     if port:
         diag("running agent found port=%d; arming autopair" % port)
@@ -155,47 +385,35 @@ def handle_url(url):
     return 0
 
 def protocol_command():
-    pythonw = sys.executable
-    if pythonw.lower().endswith("python.exe"):
-        cand = pythonw[:-len("python.exe")] + "pythonw.exe"
-        if os.path.isfile(cand):
-            pythonw = cand
-    return '"%s" "%s" "%%1"' % (pythonw, os.path.abspath(__file__))
+    return '"%s" "%s" "%%1"' % (pythonw_executable(), os.path.abspath(__file__))
 
 def read_registered_command():
-    if os.name != "nt":
-        return None
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_KEY) as k:
-            return winreg.QueryValueEx(k, "")[0]
-    except OSError:
-        return None
+    return reg_get(REG_KEY, "")
 
 def install():
-    """Register netpro:// for the current user only (HKCU, no admin)."""
-    if os.name != "nt":
-        print("Protocol registration is Windows-only.")
+    """Register protocol + logon autostart (HKCU only, no admin), verify."""
+    if os.name != "nt" and not _fake_registry_path():
+        print("Protocol/autostart registration is Windows-only.")
         return 1
-    import winreg
     cmd = protocol_command()
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\netpro") as k:
-        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:NetPro Protocol")
-        winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_KEY) as k:
-        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
-    back = read_registered_command()
-    diag("protocol registered readback_ok=%s command=%s" % (back == cmd, cmd))
-    if back != cmd:
-        print("[ERROR] Protocol registration did not verify in HKCU.")
-        print("Registered value:", back)
+    reg_set(r"Software\Classes\netpro", "", "URL:NetPro Protocol")
+    reg_set(r"Software\Classes\netpro", "URL Protocol", "")
+    ok_proto = reg_set(REG_KEY, "", cmd)
+    ok_auto = enable_autostart(spawn_supervisor=True)
+    diag("install protocol_ok=%s autostart_ok=%s" % (ok_proto, ok_auto))
+    if not ok_proto or not ok_auto:
+        print("[ERROR] Registration did not verify in HKCU.")
+        print("Protocol value:", read_registered_command())
+        print("Autostart value:", reg_get(RUN_KEY, RUN_NAME))
         return 1
     print("[OK] netpro:// protocol registered and verified for this Windows user.")
+    print("[OK] Background autostart registered: the agent will start by")
+    print("     itself at every Windows logon, hidden, and restart on crash.")
     return 0
 
 def install_and_open():
     """Installer finish: register, verify, start agent, open paired local UI."""
-    print("Step 1/3: registering netpro:// protocol ...")
+    print("Step 1/3: registering netpro:// protocol + logon autostart ...")
     rc = install()
     if rc:
         return rc
@@ -216,9 +434,10 @@ def install_and_open():
         print("Open this address in your browser: http://127.0.0.1:%d/" % port)
     diag("installer opened local paired UI port=%d" % port)
     print("[OK] Setup finished. The NetPro page should now show the agent working.")
-    print("After this, the auto-start button on the public page also works;")
-    print("if Chrome blocks that page from finding the agent, use the local")
-    print("page that just opened - it is the same NetPro, paired automatically.")
+    print("From now on the agent starts by itself in the background at every")
+    print("Windows logon - no button, no BAT, no code to copy. Just open the")
+    print("NetPro page; it discovers the running agent and pairs automatically.")
+    print("To stop it now or disable autostart, use the buttons on the page.")
     return 0
 
 def selftest():
@@ -227,10 +446,17 @@ def selftest():
     checks.append(("agent file exists", os.path.isfile(AGENT)))
     checks.append(("launcher file exists", os.path.isfile(os.path.abspath(__file__))))
     checks.append(("local UI exists", os.path.isfile(os.path.join(ROOT, "index.html"))))
-    reg = read_registered_command() if os.name == "nt" else "windows-only"
+    win = os.name == "nt" or bool(_fake_registry_path())
+    reg = read_registered_command() if win else "windows-only"
     checks.append(("protocol registered command", reg))
     checks.append(("protocol command matches this install",
-                   reg == protocol_command() if os.name == "nt" else "windows-only"))
+                   reg == protocol_command() if win else "windows-only"))
+    checks.append(("logon autostart registered command",
+                   reg_get(RUN_KEY, RUN_NAME) if win else "windows-only"))
+    checks.append(("logon autostart enabled",
+                   autostart_enabled() if win else "windows-only"))
+    checks.append(("autostart paused", os.path.exists(PAUSE_FLAG)))
+    checks.append(("autostart disabled flag", os.path.exists(DISABLED_FLAG)))
     port = find_running_agent()
     checks.append(("agent answering port", port))
     if port:
@@ -238,22 +464,30 @@ def selftest():
     for name, value in checks:
         print("%s: %s" % (name, value))
         diag("selftest %s=%s" % (name, value))
-    ok = os.path.isfile(AGENT) and (os.name != "nt" or reg == protocol_command())
+    ok = os.path.isfile(AGENT) and (not win or
+         (reg == protocol_command() and autostart_enabled()))
     return 0 if ok else 1
 
 def uninstall():
-    if os.name != "nt":
-        return 1
-    import winreg
-    for sub in (r"Software\Classes\netpro\shell\open\command",
-                r"Software\Classes\netpro\shell\open",
-                r"Software\Classes\netpro\shell",
-                r"Software\Classes\netpro"):
-        try:
-            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
-        except OSError:
-            pass
-    print("NetPro protocol unregistered. You may delete the NetPro folder.")
+    """Remove protocol + autostart, stop supervisor/agent, wipe modem session."""
+    disable_autostart(stop_agent=True)
+    if os.name == "nt":
+        import winreg
+        for sub in (r"Software\Classes\netpro\shell\open\command",
+                    r"Software\Classes\netpro\shell\open",
+                    r"Software\Classes\netpro\shell",
+                    r"Software\Classes\netpro"):
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
+            except OSError:
+                pass
+    elif _fake_registry_path():
+        for key, name in [(REG_KEY, ""), (r"Software\Classes\netpro", ""),
+                          (r"Software\Classes\netpro", "URL Protocol")]:
+            reg_delete(key, name)
+    diag("uninstalled protocol+autostart")
+    print("NetPro protocol and logon autostart removed; agent stopped.")
+    print("You may delete the NetPro folder.")
     return 0
 
 if __name__ == "__main__":
@@ -262,6 +496,25 @@ if __name__ == "__main__":
         sys.exit(install())
     if arg == "--install-open":
         sys.exit(install_and_open())
+    if arg == "--background":
+        sys.exit(background_supervisor())
+    if arg == "--enable-autostart":
+        ok = enable_autostart()
+        print("[OK] Background autostart enabled." if ok else "[ERROR] Could not enable autostart.")
+        sys.exit(0 if ok else 1)
+    if arg == "--disable-autostart":
+        ok = disable_autostart(stop_agent="--no-stop" not in sys.argv)
+        print("[OK] Background autostart disabled and agent stopped." if ok
+              else "[ERROR] Could not disable autostart.")
+        sys.exit(0 if ok else 1)
+    if arg == "--pause":
+        sys.exit(0 if pause_agent() else 1)
+    if arg == "--autostart-status":
+        print(json.dumps({"enabled": autostart_enabled(),
+                          "paused": os.path.exists(PAUSE_FLAG),
+                          "disabled": os.path.exists(DISABLED_FLAG),
+                          "agentPort": find_running_agent()}))
+        sys.exit(0)
     if arg == "--selftest":
         sys.exit(selftest())
     if arg == "--uninstall":

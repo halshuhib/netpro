@@ -12,7 +12,7 @@
     account: store.get("account", null),       // subscription account (owner)
     systemUser: null,                          // specialist inside the system
     net: null, demo: false,
-    agent: { base: agentBase(), token: null, paired: false, modemConnected: false }
+    agent: { base: agentBase(), token: null, paired: false, modemConnected: false, startedAt: null, startedAtEpoch: null, autostart: null }
   };
   function agentBase() {
     var q = new URLSearchParams(location.search).get("agentPort");
@@ -256,11 +256,75 @@
       '<div><label>كلمة مرور المودم</label><div class="pw"><input id="modemPass" type="password" autocomplete="off"><button type="button" data-eye="modemPass">👁</button></div></div></div>' +
       "<p>كلمة مرور المودم تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة ولا في أي رابط.</p>";
   }
+  function autostartLine() {
+    var a = state.agent;
+    if (!a.autostart) return "<p>جارٍ قراءة حالة البدء التلقائي مع ويندوز…</p>";
+    return "<p>البدء التلقائي مع ويندوز: <strong>" +
+      (a.autostart.enabled ? "مفعّل ✅ يعمل في الخلفية مع تسجيل الدخول ويعيد تشغيل نفسه إن تعطل"
+                           : "معطّل — لن يعمل وحده بعد إعادة تشغيل الكمبيوتر") + "</strong></p>";
+  }
+  function agentGet(path) {
+    var headers = {};
+    if (state.agent.token) headers["X-NetPro-Token"] = state.agent.token;
+    var opts = { method: "GET", headers: headers, mode: "cors", credentials: "omit", cache: "no-store" };
+    try { opts.targetAddressSpace = "loopback"; } catch (e) {}
+    return fetch(state.agent.base + path, opts).then(function (r) { return r.json(); });
+  }
+  function fetchAutostart() {
+    return agentGet("/api/autostart").then(function (r) {
+      state.agent.autostart = (r && r.autostart) || { enabled: null };
+      renderAgent();
+    }).catch(function () { state.agent.autostart = { enabled: null }; renderAgent(); });
+  }
+  function renderAgentLive(running) {
+    var box = $("#agentLiveStatus"); if (!box) return;
+    if (running && state.agent.paired) {
+      box.innerHTML = '<div class="notice"><span class="badge">الوسيط يعمل الآن</span> ' +
+        'اكتشفته الصفحة واقترنت به تلقائيًا دون زر تشغيل يدوي' +
+        (state.agent.startedAt ? ' — يعمل منذ ' + esc(state.agent.startedAt) : '') +
+        '. <button class="btn" id="liveConnectBtn" type="button">اتصال بالمودم</button></div>';
+      var b = $("#liveConnectBtn");
+      if (b) b.onclick = function () {
+        if (!state.systemUser) state.systemUser = ROLES[0];
+        state.demo = false; if (!state.net) state.net = C.emptyNetwork();
+        openDash();
+      };
+    } else {
+      box.innerHTML = '<div class="notice warn"><span class="badge off">الوسيط متوقف</span> ' +
+        'لا يرد الوسيط الآن. إن ثبّته من قبل فشغّله الآن أو أصلحه بالمثبّت؛ وبعد التثبيت سيعمل وحده في الخلفية مع كل تسجيل دخول لويندوز.' +
+        '<div class="row" style="justify-content:center"><button class="btn" id="liveStartBtn" type="button">تشغيله الآن</button>' +
+        '<a class="btn warn" href="NetPro-Setup.bat" download>إصلاح / إعادة تثبيت</a></div></div>';
+      var sb = $("#liveStartBtn");
+      if (sb) sb.onclick = function () { autoStartAgent($("#autoStartStatus")); };
+    }
+  }
+  function discoverAndPair() {
+    return scanAgentOnce().then(function (found) {
+      if (!found) { renderAgentLive(false); return null; }
+      state.agent.base = found.base;
+      state.agent.startedAt = found.status.startedAt || null;
+      state.agent.startedAtEpoch = found.status.startedAtEpoch || null;
+      return fetch(found.base + "/api/pair-auto", { method: "POST",
+        headers: { "Content-Type": "application/json", "X-NetPro-Page": "1" },
+        body: "{}", mode: "cors", credentials: "omit", cache: "no-store" })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.ok) throw new Error(j.error || "pair-auto");
+          state.agent.token = j.token; state.agent.paired = true;
+          if (j.startedAt) state.agent.startedAt = j.startedAt;
+          store.set("lastAutoStart", { ok: true, msg: "اكتشاف واقتران تلقائي بالوسيط العامل في الخلفية",
+            at: new Date().toISOString(), origin: location.origin, agentBase: state.agent.base });
+          renderAgentLive(true);
+          if (!$("#view-dash").classList.contains("hidden")) renderAgent();
+          return j;
+        });
+    }).catch(function () { renderAgentLive(false); return null; });
+  }
   function renderAgent() {
     var a = state.agent;
     $("#agentBox").innerHTML = "<h3>الاتصال بمودمك الحقيقي</h3>" +
       (a.paired
-        ? '<p><span class="badge">الوسيط يعمل الآن — مقترن</span> العنوان ' + esc(a.base) + "</p>"
+        ? '<p><span class="badge">الوسيط يعمل الآن — مقترن تلقائيًا</span> العنوان ' + esc(a.base) + (a.startedAt ? ' — يعمل منذ ' + esc(a.startedAt) : '') + "</p>" + autostartLine()
         : '<p><span class="badge off">الوسيط غير مقترن بعد</span> لا خطوة منفصلة عليك: زر الاتصال بالمودم سيشغّله ويقترن به تلقائيًا أولًا.</p>') +
       (a.modemConnected
         ? "<p>✅ جلسة المودم متصلة ومحفوظة في ذاكرة الوسيط فقط.</p>"
@@ -269,8 +333,11 @@
           '<div id="modemFlowStatus" class="flow-status" aria-live="polite"><p>تسلسل واحد عند الضغط: تشغيل الوسيط إن لزم ← الاقتران التلقائي ← الاتصال بالمودم.</p></div>') +
       '<div class="row">' +
       (a.paired ? '<button class="btn ghost" id="agentDisconnect">فصل جلسة المودم ومسح كلمة مروره</button>' +
-                  '<button class="btn danger" id="agentStop">إيقاف الوسيط</button>'
-                : '<button class="btn ghost" id="autoStartBtn2">▶ تشغيل الوسيط فقط</button>') +
+                  '<button class="btn danger" id="agentStop">إيقاف الوسيط الآن</button>' +
+                  (a.autostart && a.autostart.enabled === false
+                    ? '<button class="btn" id="autostartEnable">تفعيل البدء التلقائي مع ويندوز</button>'
+                    : '<button class="btn warn" id="autostartDisable">تعطيل البدء التلقائي مع ويندوز</button>')
+                : '<button class="btn ghost" id="autoStartBtn2">▶ تشغيله الآن</button>') +
       "</div>" +
       (a.paired ? "" :
         '<div id="autoStartStatus2" aria-live="polite"></div>' +
@@ -290,10 +357,30 @@
     if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {}).then(function (r) { state.agent.modemConnected = false; renderAgent(); toast(r.message || "تم الفصل."); }); };
     var st = $("#agentStop");
     if (st) st.onclick = function () {
-      confirmAction("إيقاف الوسيط", "سيتوقف الوسيط المحلي وتُمسح جلسة المودم. يمكنك تشغيله مجددًا بزر الاتصال بالمودم.", function () {
-        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; renderAgent(); toast("توقف الوسيط."); });
+      confirmAction("إيقاف الوسيط الآن", "سيتوقف الوسيط وتُمسح جلسة المودم وكلمة مروره، ولن يعيد المشرف تشغيله حتى تشغّله يدويًا أو تسجل دخول ويندوز من جديد. البدء التلقائي نفسه يبقى مفعّلًا.", function () {
+        agentPost("/api/stop", {}).then(function () { state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false; renderAgent(); renderAgentLive(false); toast("توقف الوسيط الآن."); });
       });
     };
+    var ad = $("#autostartDisable");
+    if (ad) ad.onclick = function () {
+      confirmAction("تعطيل البدء التلقائي", "لن يعمل الوسيط مع تشغيل ويندوز بعد الآن، وسيُوقف الآن وتُمسح جلسة المودم. يمكنك إعادة تفعيله لاحقًا من المثبّت.", function () {
+        agentPost("/api/autostart/disable", { confirmed: true }).then(function (r) {
+          state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false;
+          if (state.agent.autostart) state.agent.autostart.enabled = false;
+          renderAgent(); renderAgentLive(false); toast(r.message || "عُطّل البدء التلقائي.");
+        }).catch(function (e) { toast("تعذر تعطيل البدء التلقائي: " + e.message); });
+      });
+    };
+    var ae = $("#autostartEnable");
+    if (ae) ae.onclick = function () {
+      confirmAction("تفعيل البدء التلقائي", "سيعمل الوسيط في الخلفية مع كل تسجيل دخول لويندوز دون نافذة، ويعيد تشغيل نفسه إن تعطل.", function () {
+        agentPost("/api/autostart/enable", { confirmed: true }).then(function (r) {
+          if (state.agent.autostart) state.agent.autostart.enabled = true;
+          renderAgent(); toast(r.message || "فُعّل البدء التلقائي.");
+        }).catch(function (e) { toast("تعذر تفعيل البدء التلقائي: " + e.message); });
+      });
+    };
+    if (a.paired && !a.autostart) fetchAutostart();
   }
   function agentPost(path, data, timeoutMs) {
     var headers = { "Content-Type": "application/json" };
@@ -509,7 +596,7 @@
     }
     autoStartRun.promise = round().then(function (r) {
       state.agent.base = r.base; state.agent.token = r.token; state.agent.paired = true;
-      finish(true, "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه.");
+      finish(true, "يعمل الآن — اقترن الوسيط تلقائيًا دون أي رمز تنسخه."); renderAgentLive(true);
       if (!opts.embedded) {
         if (state.demo || !state.net) { state.demo = false; state.net = C.emptyNetwork(); }
         if (!state.systemUser) state.systemUser = ROLES[0];
@@ -528,6 +615,8 @@
     });
     return autoStartRun.promise;
   }
+  discoverAndPair();
+  setInterval(function () { if (!state.agent.paired && !document.hidden) discoverAndPair(); }, 20000);
   var heroAuto = $("#autoStartBtn");
   if (heroAuto) heroAuto.onclick = function () { autoStartAgent($("#autoStartStatus")); };
   // ---- diagnostics: honest page-side checks + report (no secrets) ----
@@ -543,6 +632,8 @@
   }
   function scanAgentOnce() {
     var ports = []; for (var p = 8765; p < 8785; p++) ports.push(p);
+    var known = parseInt((state.agent.base.match(/:(\d+)$/) || [])[1], 10);
+    if (known && ports.indexOf(known) !== -1) { ports.splice(ports.indexOf(known), 1); ports.unshift(known); }
     function step(i) {
       if (i >= ports.length) return Promise.resolve(null);
       var base = "http://127.0.0.1:" + ports[i];
@@ -581,7 +672,7 @@
     });
   }
   function downloadReport() {
-    var report = { product: "NetPro", pageVersion: "2.3.1", at: new Date().toISOString(),
+    var report = { product: "NetPro", pageVersion: "2.4.0", at: new Date().toISOString(),
       origin: location.origin, userAgent: navigator.userAgent,
       loopbackPermission: diagState.permission,
       agentFound: diagState.agent ? { base: diagState.agent.base, status: diagState.agent.status } : null,
