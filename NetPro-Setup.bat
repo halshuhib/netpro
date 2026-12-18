@@ -23,7 +23,7 @@ set "PY=python"
 goto install
 :install
 echo Installing NetPro agent to %DEST% ...
-> "%DEST%\netpro_agent.py.b64" echo IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJOZXRQcm8gbG9jYWwgYWdlbnQgdjIuMS4wIC0gc3Rk
+> "%DEST%\netpro_agent.py.b64" echo IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJOZXRQcm8gbG9jYWwgYWdlbnQgdjIuMS4xIC0gc3Rk
 >> "%DEST%\netpro_agent.py.b64" echo bGliIG9ubHksIGJpbmRzIDEyNy4wLjAuMS4KClNlY3VyaXR5IG1vZGVsOgotIE9uZS10aW1lIHBh
 >> "%DEST%\netpro_agent.py.b64" echo aXJpbmcgY29kZSAoNSBtaW4pIHByaW50ZWQgaW4gdGhpcyB3aW5kb3cgLT4gc2Vzc2lvbiB0b2tl
 >> "%DEST%\netpro_agent.py.b64" echo bi4KLSBBdXRvLXBhaXJpbmc6IHRoZSBwYWdlIG1pbnRzIGEgc2hvcnQtbGl2ZWQgbm9uY2UsIHBh
@@ -38,7 +38,7 @@ echo Installing NetPro agent to %DEST% ...
 >> "%DEST%\netpro_agent.py.b64" echo cywgc29ja2V0LCBzdWJwcm9jZXNzLCBzeXMsIHRocmVhZGluZywgdGltZSwgd2ViYnJvd3Nlcgpm
 >> "%DEST%\netpro_agent.py.b64" echo cm9tIGh0dHAuc2VydmVyIGltcG9ydCBCYXNlSFRUUFJlcXVlc3RIYW5kbGVyLCBUaHJlYWRpbmdI
 >> "%DEST%\netpro_agent.py.b64" echo VFRQU2VydmVyCmZyb20gdXJsbGliLnBhcnNlIGltcG9ydCB1cmxwYXJzZSwgcGFyc2VfcXMKClZF
->> "%DEST%\netpro_agent.py.b64" echo UlNJT04gPSAiMi4xLjAiCk5PTkNFX1JFID0gcmUuY29tcGlsZShyIl5bQS1aYS16MC05X1wtXXsx
+>> "%DEST%\netpro_agent.py.b64" echo UlNJT04gPSAiMi4xLjEiCk5PTkNFX1JFID0gcmUuY29tcGlsZShyIl5bQS1aYS16MC05X1wtXXsx
 >> "%DEST%\netpro_agent.py.b64" echo Niw2NH0kIikKQUxMT1dFRF9PUklHSU5TID0geyJodHRwczovL2hhbHNodWhpYi5naXRodWIuaW8i
 >> "%DEST%\netpro_agent.py.b64" echo fQpMT0NBTF9PUklHSU4gPSByZS5jb21waWxlKHIiXmh0dHA6Ly8oMTI3XC4wXC4wXC4xfGxvY2Fs
 >> "%DEST%\netpro_agent.py.b64" echo aG9zdCkoOlxkKyk/JCIpCkhPU1RfUkUgPSByZS5jb21waWxlKHIiXltBLVphLXowLTkuXC1dezEs
