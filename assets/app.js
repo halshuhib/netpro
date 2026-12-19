@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3136#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3138#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -533,8 +533,30 @@
       var status = $("#homeSpeedStatus");
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner light"></span> جارٍ فحص السرعة الحقيقي…';
-      if (status) status.innerHTML = '<div class="notice"><span class="spinner"></span> نشغّل الوسيط ونقترن به ثم نقيس التنزيل والرفع والبنق من جهازك؛ مهلة حتى 60 ثانية، لا تغلق الصفحة.</div>';
-      ensurePaired(status).then(function () { return agentPost("/api/speedtest", {}, 65000); })
+      if (status) status.innerHTML = '<div class="notice"><span class="spinner"></span> نقيس التنزيل والرفع والبنق من جهازك الآن؛ لا تغلق الصفحة.</div>';
+      function browserSpeed() {
+        var t0 = performance.now();
+        return fetch("https://speed.cloudflare.com/__down?bytes=1000&r=" + Date.now(), { cache: "no-store" })
+          .then(function (r) { return r.arrayBuffer(); })
+          .then(function () {
+            var ping = Math.round(performance.now() - t0);
+            var d0 = performance.now(), bytes = 8000000;
+            return fetch("https://speed.cloudflare.com/__down?bytes=" + bytes + "&r=" + Date.now(), { cache: "no-store" })
+              .then(function (r) { return r.arrayBuffer(); })
+              .then(function (buf) {
+                var down = Math.round(buf.byteLength * 8 / ((performance.now() - d0) / 1000) / 1e5) / 10;
+                var upBytes = 2000000, payload = new Uint8Array(upBytes), u0 = performance.now();
+                return fetch("https://speed.cloudflare.com/__up", { method: "POST", body: payload, cache: "no-store" })
+                  .then(function () {
+                    var up = Math.round(upBytes * 8 / ((performance.now() - u0) / 1000) / 1e5) / 10;
+                    return { ok: true, sample: { down: down, up: up, ping: ping, at: Date.now(), source: "browser" } };
+                  });
+              });
+          });
+      }
+      var isMobile = window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
+      (isMobile ? browserSpeed() : ensurePaired(status).then(function () { return agentPost("/api/speedtest", {}, 65000); })
+        .catch(function () { return browserSpeed(); }))
         .then(function (r) {
           if (!r.ok) throw new Error(r.error || "تعذر قياس السرعة");
           var sample = r.sample;
@@ -545,7 +567,7 @@
           if (status) status.innerHTML = '<div class="notice">✅ اكتمل فحص السرعة الحقيقي: تنزيل <strong>' +
             sample.down + ' Mbps</strong>، رفع <strong>' + sample.up + ' Mbps</strong>، بنق <strong>' +
             (sample.ping == null ? "--" : sample.ping + "ms") + '</strong>.</div>';
-          toast("فحص السرعة الحقيقي: تنزيل " + sample.down + " Mbps، رفع " + sample.up + " Mbps.");
+          toast("فحص السرعة الحقيقي: تنزيل " + sample.down + " Mbps، رفع " + sample.up + " Mbps" + (sample.source === "browser" ? " — قياس من متصفح جهازك مباشرة دون وسيط." : "."));
         }).catch(function (e) {
           if (status) status.innerHTML = '<div class="notice err">تعذر فحص السرعة: ' + esc(e.message) +
             ' الخطوة التالية: تأكد من الإنترنت وأن الوسيط يعمل في الخلفية، ثم أعد المحاولة. لم نعرض أي قيمة وهمية.</div>';
@@ -3753,7 +3775,7 @@
     });
   }
 
-  // ---- v3.13.6 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.13.8 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
       var t = document.getElementById(b.dataset.mobileTarget || "") ||
@@ -3807,7 +3829,16 @@
   notifyStateText();
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        reg.update();
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden) reg.update();
+        });
+      }).catch(function () {});
+      var swReloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (swReloaded) return; swReloaded = true; location.reload();
+      });
     });
   }
   var initialView = (location.hash || "").replace("#", "");
