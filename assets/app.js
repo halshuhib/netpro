@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3135#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3136#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -3753,7 +3753,7 @@
     });
   }
 
-  // ---- v3.13.5 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.13.6 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
       var t = document.getElementById(b.dataset.mobileTarget || "") ||
