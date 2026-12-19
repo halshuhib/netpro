@@ -1,8 +1,8 @@
-// NetPro service worker v3.13.3 — app-shell cache only; never cache account/API data.
-var CACHE = "netpro-shell-v3.13.3";
+// NetPro service worker v3.13.4 — app-shell cache only; never cache account/API data.
+var CACHE = "netpro-shell-v3.13.4";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/app.css?v=3133", "./assets/core.js?v=3133",
-  "./assets/cloud.js?v=3133", "./assets/app.js?v=3133",
+  "./assets/app.css?v=3134", "./assets/core.js?v=3134",
+  "./assets/cloud.js?v=3134", "./assets/app.js?v=3134",
   "./assets/icons/icon-192.png", "./assets/icons/icon-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
