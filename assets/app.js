@@ -89,7 +89,7 @@
     var label = btnLabel(el), seq = ++actionSeq;
     var isDownload = el.tagName === "A" && el.hasAttribute("download");
     var navTarget = el.dataset ? (el.dataset.view || el.dataset.go || null) : null;
-    var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye") || el.id === "podcastBtn";
+    var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye") || el.id === "podcastBtn" || el.id === "homeSpeedBtn";
     // Silent navigation (Dana/Khaled): moving between sections/tabs/side
     // menus shows NO status message at all; the new section is the result.
     var isNav = !!navTarget || el.hasAttribute("data-tab") || el.hasAttribute("data-auth-tab") ||
@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3138#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3139#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -3775,7 +3775,7 @@
     });
   }
 
-  // ---- v3.13.8 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.13.9 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
       var t = document.getElementById(b.dataset.mobileTarget || "") ||
