@@ -537,3 +537,5 @@ html{scrollbar-gutter:stable;scroll-behavior:auto}
   input,select,textarea{font-size:16px}
   .main button{min-height:48px;padding:10px 14px}
 }
+
+.mobile-flash{outline:3px solid #10b981;outline-offset:3px;transition:outline-color .3s}
