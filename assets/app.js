@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3129#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3130#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -3750,6 +3750,60 @@
         if (v === "login") renderLogin();
         if (v === "subscribe") renderAccount();
       }).catch(function () {});
+    });
+  }
+
+  // ---- v3.13.0 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
+    b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump); };
+  });
+  var mobileAccountBtn = $("#mobileAccountBtn");
+  if (mobileAccountBtn) mobileAccountBtn.onclick = function () {
+    if (typeof signedInRole === "function" && signedInRole()) show("subscribe");
+    else openAuthModal("login");
+  };
+  var deferredInstall = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); deferredInstall = e;
+    var b = $("#mobileInstallBtn"); if (b) b.classList.remove("hidden");
+  });
+  var mobileInstallBtn = $("#mobileInstallBtn");
+  if (mobileInstallBtn) mobileInstallBtn.onclick = function () {
+    if (!deferredInstall) { toast("التثبيت غير متاح الآن من هذا المتصفح؛ من قائمة المتصفح اختر «إضافة إلى الشاشة الرئيسية»."); return; }
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(function (r) {
+      toast(r && r.outcome === "accepted" ? "بدأ تثبيت NetPro على جوالك." : "أُلغي التثبيت؛ يمكنك المحاولة لاحقًا من نفس الزر.");
+      deferredInstall = null; mobileInstallBtn.classList.add("hidden");
+    });
+  };
+  function notifyStateText() {
+    var el = $("#mobileNotifyState"); if (!el) return;
+    if (!("Notification" in window)) { el.textContent = "متصفح هذا الجوال لا يدعم التنبيهات"; return; }
+    el.textContent = Notification.permission === "granted" ? "مفعّلة على هذا الجوال ✅ — اضغط لإرسال تنبيه تجريبي"
+      : Notification.permission === "denied" ? "محظورة من إعدادات المتصفح؛ فعّلها من إعدادات الموقع"
+      : "اضغط للتفعيل على هذا الجوال";
+  }
+  var mobileNotifyBtn = $("#mobileNotifyBtn");
+  if (mobileNotifyBtn) mobileNotifyBtn.onclick = function () {
+    if (!("Notification" in window)) { toast("متصفح هذا الجوال لا يدعم التنبيهات؛ جرّب تثبيت NetPro كتطبيق أو متصفحًا آخر."); return; }
+    function fire() {
+      try { new Notification("NetPro", { body: "تنبيهات الجوال مفعّلة. تعمل أثناء فتح البوابة أو بعد تثبيتها كتطبيق.", icon: "assets/icons/icon-192.png" }); }
+      catch (e) { toast("تعذر إظهار التنبيه على هذا الجوال؛ تحقق من إعدادات إشعارات المتصفح."); return; }
+      store.set("mobileNotify", true); notifyStateText();
+      toast("فُعّلت تنبيهات الجوال على هذا الجهاز.");
+    }
+    if (Notification.permission === "granted") fire();
+    else if (Notification.permission === "denied") toast("التنبيهات محظورة لهذا الموقع من إعدادات المتصفح؛ فعّلها من إعدادات الموقع ثم عد هنا.");
+    else Notification.requestPermission().then(function (r) {
+      notifyStateText();
+      if (r === "granted") fire();
+      else toast("لم تُفعَّل التنبيهات؛ يمكنك تفعيلها لاحقًا من نفس الزر.");
+    });
+  };
+  notifyStateText();
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
     });
   }
   var initialView = (location.hash || "").replace("#", "");
