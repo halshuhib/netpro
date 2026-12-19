@@ -28,16 +28,16 @@ for (const t of ["حساب الاشتراك", "دخول نظام الشبكة", 
 
 // 4) Upgrade/renew/support/internal mail + owner approval, no sale yet
 for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew", "addSubRequest",
-  "بانتظار اعتماد مالك المنصة", "الدعم والبريد الداخلي", "mailSend", "internalMail",
+  "بانتظار اعتماد Administrator", "الدعم والبريد الداخلي", "mailSend", "internalMail",
   "ownerMailSend", "data-approve", "data-reject",
   "لا بيع أو قبض قبل الحسم النظامي", "التفعيل بعد الاستلام"])
   assert(src.includes(t), "upgrade/mail/owner missing: " + t);
 
 // 5) Owner only, never subscriber; no demo anywhere in UI
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
-assert(src.includes("لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات"));
+assert(!src.includes("حسابك منفصل تمامًا") && src.includes("سيتعرف النظام على حسابك تلقائيًا"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.12.9"));
+assert(html.includes("3.12.11"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
@@ -47,13 +47,13 @@ assert(html.includes('id="authBtn"') && html.includes('>دخول</button>'), "si
 assert(!html.includes('data-view="login"') && !html.includes('data-view="owner"'), "no separate login buttons");
 for (const t of ["renderAuth()", "authLoginForm", "authEmail", "authPass", "authRemember",
   "نسيت كلمة المرور؟", "مشترك جديد", "updateAuthButton", "signOutAll",
-  "يميّز النظام مالك المنصة عن المشترك تلقائيًا", "مالك المنصة", "خروج",
+  "يميّز النظام Administrator عن المشترك تلقائيًا", "Administrator", "خروج",
   "liveClock", "Asia/Riyadh", "islamic-umalqura", "podcastBtn",
   "تك الخليج — أحدث حلقة", "netguard-pro/podcast/latest.json", "podcastAudio",
   "podcast-bar", "podcastProgress", "setInterval(loadPodcastLatest", "homeSpeedBtn", "افحص السرعة الآن",
   "داش بورد فحص السرعة", "homeSpeedChart", "speed-chart", "/api/speedtest", "سجل آخر القياسات"])
   assert(src.includes(t), "unified login/clock/podcast missing: " + t);
-for (const t of ["platformOwner()", 'role: "platform_owner"', "حساب مالك المنصة منشأ",
+for (const t of ["platformOwner()", 'role: "platform_owner"', "حساب Administrator منشأ",
   "أول دخول", "ownerSetPass", "ownerLogin", "ownerLogout", "renderOwner()",
   "renderLogin()", "loginBtn", "دخول المشترك", "لا توجد كلمة مرور جاهزة في الكود",
   "Silent navigation"])
@@ -78,9 +78,9 @@ for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}"
   assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
 
-// v3.12.9 owner current plan + subscriber extend/upgrade/expired + sidebar
-for (const s of ["باقتي الحالية","مالك المنصة","لا باقة اشتراك تشتريها","تمديد باقتي الحالية",
- "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة بوابة إدارة الشبكة المنزلية الذكية","قائمة مالك البوابة Super Admin",
+// v3.12.11 owner current plan + subscriber extend/upgrade/expired + sidebar
+for (const s of ["باقتي الحالية","Administrator","لا باقة اشتراك تشتريها","تمديد باقتي الحالية",
+ "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة بوابة إدارة الشبكة المنزلية الذكية","قائمة Administrator Super Admin",
  "إدارة الباقات والاشتراكات","الدعم الفني","الخدمات السريعة","data-owner-jump"])
   assert(src.includes(s), "v3.4 portal missing: " + s);
 const basic={id:"basic",name:"الأساسية",price:19}, family={id:"family",name:"العائلية",price:39};
@@ -93,9 +93,9 @@ assert.strictEqual(C.planActionFor({status:"active",currentPlanId:"family",expir
 assert.strictEqual(C.planActionFor({status:"trial",currentPlanId:"basic"},family,basic).action,"choose");
 
 for (const s of ["كامل مواصفات أعلى باقة","دون حدود مجانية ودون اشتراك","استخدم كل خدمات أعلى باقة",
- "إدارة البوابة — مالك المنصة","ownerEnterSystem","topPlan()"])
+ "إدارة البوابة — Administrator","ownerEnterSystem","topPlan()"])
   assert(src.includes(s), "owner top-plan missing: " + s);
-for(const s of ["مالك البوابة","Super Admin","إدارة المشتركين","إدارة الباقات","الاشتراكات","المدفوعات والفواتير","الشبكات والراوترات","إدارة الخدمات","إدارة الخصومات","المستخدمون والصلاحيات RBAC","الإشعارات","التقارير","إعدادات النظام","سجل العمليات","إنشاء باقة جديدة","إعدادات الفترة التجريبية","منع تكرار التجربة","التفعيل بعد تأكيد الدفع","MRR / ARR","لا قيم وهمية","staffRoles","auditLogs","loginLogs"])
+for(const s of ["Administrator","Super Admin","إدارة المشتركين","إدارة الباقات","الاشتراكات","المدفوعات والفواتير","الشبكات والراوترات","إدارة الخدمات","إدارة الخصومات","المستخدمون والصلاحيات RBAC","الإشعارات","التقارير","إعدادات النظام","سجل العمليات","إنشاء باقة جديدة","إعدادات الفترة التجريبية","منع تكرار التجربة","التفعيل بعد تأكيد الدفع","MRR / ARR","لا قيم وهمية","staffRoles","auditLogs","loginLogs"])
  assert(src.includes(s)||rules.includes(s),"SaaS missing: "+s);
 assert(!src.includes("فُعّلت باقتك.\" :"),"approval must not activate");
 console.log("NETPRO SAAS PORTAL TESTS PASSED");

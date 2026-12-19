@@ -1,4 +1,4 @@
-// Portal view audit (v3.12.9): no blank section, owner form visible at top,
+// Portal view audit (v3.12.11): no blank section, owner form visible at top,
 // footer pinned to page bottom, cache-busted assets (stale JS caused the
 // blank owner page in v3.1.0: old app.js hid every view then threw).
 const fs = require("fs"), assert = require("assert");
@@ -9,7 +9,7 @@ const css = fs.readFileSync("assets/app.css", "utf8");
 // 1) Cache-busting: index and assets always move together.
 for (const t of ['assets/app.css?v=3129', 'assets/core.js?v=3129', 'assets/app.js?v=3129'])
   assert(html.includes(t), "asset not cache-busted: " + t);
-assert(html.includes("3.12.9"), "version label");
+assert(html.includes("3.12.11"), "version label");
 
 // 2) Every portal view ships visible, non-empty static content.
 const views = ["home", "support", "plans", "auth", "subscribe", "login", "owner", "system", "dash"];
@@ -27,7 +27,7 @@ for (const v of views) {
 //    so it appears immediately even before/without JS rendering.
 const ownerStart = html.indexOf('id="view-owner"');
 const ownerChunk = html.slice(ownerStart, html.indexOf('id="view-system"'));
-for (const t of ["حساب مالك المنصة منشأ", "أول دخول", "halshuhiyb@gmail.com",
+for (const t of ["حساب Administrator منشأ", "أول دخول", "halshuhiyb@gmail.com",
   'id="ownerEmail"', 'id="ownerPass1"', 'id="ownerPass2"', 'id="ownerSetPass"',
   "ضبط كلمة المرور وتوثيق البريد", "owner-first-card"])
   assert(ownerChunk.includes(t), "owner static form missing: " + t);

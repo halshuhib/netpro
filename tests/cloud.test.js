@@ -1,4 +1,4 @@
-// Firebase/Firestore integration audit (v3.12.9): cloud config, owner
+// Firebase/Firestore integration audit (v3.12.11): cloud config, owner
 // primary+verified, pricing single source, coupons, free vs locked home.
 const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
@@ -16,13 +16,13 @@ for (const t of ["netpro-a4814", "netpro-a4814.firebaseapp.com", "80379275640",
 // Owner primary sole + verified, never subscriber, cannot read tenants
 assert(rules.includes("halshuhiyb@gmail.com") && rules.includes("email_verified == true"));
 assert(rules.includes("match /tenants/{tenantId}") && rules.includes("notOwner()"));
-assert(js.includes("مالك المنصة الأساسي الوحيد"));
+assert(js.includes("Administrator الأساسي الوحيد"));
 assert(!js.includes("passHash: hash") && !cloud.includes("passHash"), "no local password hashes");
 
 // Pricing single source + trial + coupon default none + annual rule
 for (const t of ["platform/pricing", "annualDiscountPercent", "بلا خصم", "couponApply",
   "يمكن منح كود خصم للاشتراك السنوي", "trialEndsAt", "تنبيه: متبقي من تجربتك",
-  "بانتظار اعتماد مالك المنصة", "لا بيع أو قبض قبل الحسم النظامي"])
+  "بانتظار اعتماد Administrator", "لا بيع أو قبض قبل الحسم النظامي"])
   assert(src.includes(t), "pricing/subscription missing: " + t);
 assert(rules.includes("match /platform/pricing") && rules.includes("allow read: if true"));
 assert(rules.includes("match /coupons/{code}"));
@@ -39,9 +39,9 @@ for (const t of ["خدمات مجانية محدودة", "freeSchedBtn", "freeCo
   "يشترط الاشتراك", "اشترك وافتحها", "locked-card"])
   assert(src.includes(t), "free/locked home missing: " + t);
 assert((html.match(/locked-card/g) || []).length >= 6, "six locked cards");
-assert(html.includes("3.12.9"));
+assert(html.includes("3.12.11"));
 assert(js.includes("Cloud.savePricing({ plans: defaultPlans()"), "owner first verified login seeds pricing");
-// Remember-me + browser password save + forgot password (v3.12.9)
+// Remember-me + browser password save + forgot password (v3.12.11)
 for (const t of ["تذكرني على هذا الجهاز", "ownerRemember", "loginRemember", "accRemember",
   "setPersistence", "Auth.Persistence", "P.LOCAL", "P.SESSION",
   'id="ownerLoginForm"', 'id="loginForm"', 'id="subscribeForm"',
