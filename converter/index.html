@@ -169,13 +169,16 @@ body.drawMode .pageWrap{cursor:crosshair;outline:3px solid #fca5a5}
 #fsBar select{flex:0 0 auto;width:auto;margin:0;padding:7px}
 #fsBar input[type=color]{flex:0 0 auto;width:44px;height:38px;margin:0;padding:2px}
 #fsBar input[type=range]{flex:0 0 auto;width:84px;margin:0;padding:0}
-#fsStage{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:10px;box-sizing:border-box}
-.fsWrap{width:min(100%,1100px,calc((100dvh - 215px)*var(--ar,.707)));margin:auto;touch-action:none;box-shadow:0 6px 28px #0f172a33}
+#fsStage{flex:1;position:relative;overflow:hidden;padding:0;box-sizing:border-box;touch-action:none;background:#e8edf3}
+#fsPage{position:absolute;inset:0}
+.fsWrap{position:absolute;left:0;top:0;width:min(100%,1100px);margin:0;transform-origin:0 0;will-change:transform;touch-action:none;box-shadow:0 6px 28px #0f172a33}
 .fsWrap textarea{touch-action:auto}
+#fsStage.panMode{cursor:grab}
+#fsStage.panMode:active{cursor:grabbing}
+#fsZoomLabel{flex:0 0 auto;min-width:54px;text-align:center;font-weight:900;font-size:15px;color:#991b1b;background:#fff7f7;border:1.5px solid #fecaca;border-radius:10px;padding:9px 4px}
 .openFsBtn{background:var(--brand)!important;color:#fff!important}
-@media(max-width:640px){.fsWrap{width:min(100%,calc((100dvh - 205px)*var(--ar,.707)))}#fsStage{padding:6px}}
 </style></head>
-<body><header><p class="logo">حوّلها<span> 📄</span></p><span class="badge" id="quota">جارٍ التحقق من الحساب…</span><span class="badge" id="pendingBadge" style="display:none;background:#dc2626!important;color:#fff!important"></span><button id="installBtn" class="ghost" style="display:none;padding:8px 14px;min-height:42px">📱 تثبيت التطبيق</button><button class="ghost" style="padding:8px 14px;min-height:42px" onclick="document.getElementById('accountCard').scrollIntoView({behavior:'smooth'})">حسابي والاشتراك</button><span class="badge">نسخة 2026-12-19-7</span></header>
+<body><header><p class="logo">حوّلها<span> 📄</span></p><span class="badge" id="quota">جارٍ التحقق من الحساب…</span><span class="badge" id="pendingBadge" style="display:none;background:#dc2626!important;color:#fff!important"></span><button id="installBtn" class="ghost" style="display:none;padding:8px 14px;min-height:42px">📱 تثبيت التطبيق</button><button class="ghost" style="padding:8px 14px;min-height:42px" onclick="document.getElementById('accountCard').scrollIntoView({behavior:'smooth'})">حسابي والاشتراك</button><span class="badge">نسخة 2026-12-19-8</span></header>
 <main>
 <section id="hero"><h1>كل أدوات PDF والملفات في مكان واحد، <b>بخصوصية مطلقة</b></h1><p>حوّل وادمج واضغط وحرّر ملفاتك العربية مباشرة في متصفحك — ملفاتك لا تُرفع إلى أي خادم، وتبقى على جهازك من البداية إلى النهاية.</p><div class="chips"><span>🔒 معالجة محلية في متصفحك</span><span>🎁 5 ملفات مجانية شهرياً</span><span>⭐ اشتراك 5 ريالات شهرياً بلا حد</span><span>📱 يعمل كتطبيق على آيفون</span></div></section>
 <div class="steps" id="steps"><div class="step on">1️⃣ اختيار نوع التحويل</div><div class="step">2️⃣ اختيار الملف</div><div class="step">3️⃣ تحميل الملف</div><div class="step">4️⃣ المعالجة</div><div class="step">5️⃣ التنزيل</div></div>
@@ -204,7 +207,7 @@ body.drawMode .pageWrap{cursor:crosshair;outline:3px solid #fca5a5}
 <div id="fsEditor" role="dialog" aria-modal="true" aria-label="محرر الصفحة بكامل الشاشة">
 <div id="fsBar">
 <div class="fsRow"><button class="fsClose" onclick="closeFs()">✕ إغلاق والعودة للأوراق</button><button onclick="fsNav(-1)">◀ السابق</button><span id="fsPageLabel">صفحة</span><button onclick="fsNav(1)">التالي ▶</button><button class="fsDl" onclick="downloadEdited()">⬇️ تنزيل PDF بعد التعديل</button></div>
-<div class="fsRow" id="fsModes"><button data-fsmode="text" onclick="setEditMode('text')">✏️ إضافة نص</button><button data-fsmode="image" onclick="setEditMode('image')">🖼 صورة</button><button data-fsmode="pen" onclick="setEditMode('pen')">✍️ قلم</button><button data-fsmode="arrow" onclick="setEditMode('arrow')">➡️ سهم</button><button data-fsmode="line" onclick="setEditMode('line')">📏 خط</button><button data-fsmode="rect" onclick="setEditMode('rect')">▭ مستطيل</button><button data-fsmode="ellipse" onclick="setEditMode('ellipse')">◯ دائرة</button><button onclick="undoEl()">↩ تراجع</button><button onclick="deleteSelEl()">🗑 حذف العنصر</button><button onclick="rotatePage(fsPage)">⟳ تدوير الورقة</button><button onclick="movePage(fsPage,-1)">◀ نقل الورقة</button><button onclick="movePage(fsPage,1)">نقل الورقة ▶</button><button onclick="deletePage(fsPage)">🗑 حذف الورقة</button></div>
+<div class="fsRow" id="fsModes"><button data-fsmode="pan" onclick="setEditMode('pan')" aria-label="تحريك الورقة">✋ تحريك</button><button onclick="zoomFs(0.8)" aria-label="تصغير الورقة" title="تصغير">−</button><span id="fsZoomLabel">100٪</span><button onclick="zoomFs(1.25)" aria-label="تكبير الورقة" title="تكبير">+</button><button onclick="fitFs()" aria-label="ملاءمة الشاشة">⛶ ملاءمة</button><button data-fsmode="text" onclick="setEditMode('text')">✏️ إضافة نص</button><button data-fsmode="image" onclick="setEditMode('image')">🖼 صورة</button><button data-fsmode="pen" onclick="setEditMode('pen')">✍️ قلم</button><button data-fsmode="arrow" onclick="setEditMode('arrow')">➡️ سهم</button><button data-fsmode="line" onclick="setEditMode('line')">📏 خط</button><button data-fsmode="rect" onclick="setEditMode('rect')">▭ مستطيل</button><button data-fsmode="ellipse" onclick="setEditMode('ellipse')">◯ دائرة</button><button onclick="undoEl()">↩ تراجع</button><button onclick="deleteSelEl()">🗑 حذف العنصر</button><button onclick="rotatePage(fsPage)">⟳ تدوير الورقة</button><button onclick="movePage(fsPage,-1)">◀ نقل الورقة</button><button onclick="movePage(fsPage,1)">نقل الورقة ▶</button><button onclick="deletePage(fsPage)">🗑 حذف الورقة</button></div>
 <div class="fsRow"><label>لون الرسم</label><input id="fsElColor" type="color" value="#c81e1e" oninput="document.getElementById('elColor').value=this.value"><label>السماكة</label><input id="fsElWidth" type="range" min="1" max="12" value="3" oninput="document.getElementById('elWidth').value=this.value;document.getElementById('elWidthVal').textContent=this.value"><label>خط النص</label><select id="fsTxtFont" onchange="document.getElementById('txtFont').value=this.value;applyTxtStyle()"><option value="Cairo">Cairo</option><option value="Tahoma">Tahoma</option><option value="Arial">Arial</option><option value="Times New Roman">Times New Roman</option></select><label>حجم النص</label><input id="fsTxtSize" type="range" min="10" max="42" value="18" oninput="document.getElementById('txtSize').value=this.value;applyTxtStyle()"><label>لون النص</label><input id="fsTxtColor" type="color" value="#c81e1e" oninput="document.getElementById('txtColor').value=this.value;applyTxtStyle()"><label>المحاذاة</label><select id="fsTxtAlign" onchange="document.getElementById('txtAlign').value=this.value;applyTxtStyle()"><option value="right">يمين RTL</option><option value="center">وسط</option><option value="left">يسار</option></select></div>
 <div id="fsHint">اختر أداة من الشريط العلوي ثم عدّل على الورقة أسفله.</div>
 </div>
@@ -625,7 +628,7 @@ else if(tool==='ppt-pdf'){let z=await JSZip.loadAsync(f),slides=Object.keys(z.fi
 else if(tool==='edit'){clearTimeout(window._watch);status('استخدم معاينة الأوراق أسفل: اضغط «✏️ إضافة نص» ثم اضغط على الموضع الذي تريد الكتابة فيه على الورقة، ثم نزّل PDF المعدّل.');$('previewCard').scrollIntoView({behavior:'smooth'});$('processCard').style.display='none'}else if(tool==='ocr'){let src=f;if(f.type.includes('pdf')){let d=await pdfDoc(f),c=await renderPage(await d.getPage(1),2);src=await(await fetch(c.toDataURL('image/png'))).blob()}let r=await Tesseract.recognize(src,'ara+eng');download(new Blob([r.data.text],{type:'text/plain;charset=utf-8'}),base(f)+'-ocr.txt')}
 $('bar').style.width='100%';$('barTxt').textContent='100%'}catch(e){clearTimeout(window._watch);$('processCard').style.display='none';hideSuccess();setStep(3);status('⚠️ '+( /[\u0600-\u06FF]/.test(e.message||'')?e.message:arabicError(e))+'\nجرّب ملفًا أصغر أو أداة أخرى، أو حدّث الصفحة وحاول مجددًا.')}finally{clearInterval(window._prog);$('run').disabled=false;$('run').innerHTML='4️⃣ بدء المعالجة'}}
 
-let editFile=null,editPages=[],fsPage=null,textMode=false,editMode='none',selText=null,textSeq=0,selEl=null,elHistory=[],pendingImg=null,drawing=null;
+let editFile=null,editPages=[],fsPage=null,fsZoom=1,fsTx=0,fsTy=0,fsFitW=0,fsFitH=0,fsPointers=new Map(),fsPinch=null,fsPanDrag=null,fsSuppressUntil=0,textMode=false,editMode='none',selText=null,textSeq=0,selEl=null,elHistory=[],pendingImg=null,drawing=null;
 function escT(x){return String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function clamp01(v){return Math.max(0,Math.min(1,v))}
 let previewToken=0;
@@ -633,9 +636,9 @@ $('file').addEventListener('change',async()=>{let f=$('file').files[0];if(f){set
 function setEditMode(mode){if(!editPages.length)return status('⚠️ ارفع ملف PDF أولاً لتظهر أوراقه، ثم اختر خيار التعديل.');
  if(mode==='text'&&editMode==='text')mode='none';
  editMode=mode;textMode=(mode==='text');document.body.classList.toggle('txtMode',textMode);
- document.body.classList.toggle('drawMode',['pen','arrow','line','rect','ellipse','image'].includes(mode));
+ document.body.classList.toggle('drawMode',['pen','arrow','line','rect','ellipse','image'].includes(mode));let _st=$('fsStage');if(_st)_st.classList.toggle('panMode',mode==='pan');
  ['Text','Move','Delete','Rotate','Image','Pen','Arrow','Line','Rect','Ellipse'].forEach(k=>{let b=$('opt'+k);if(b)b.classList.toggle('on',editMode===k.toLowerCase())});document.querySelectorAll('[data-fsmode]').forEach(b=>b.classList.toggle('on',b.dataset.fsmode===editMode));
- let hints={text:'👆 وضع «إضافة نص» يعمل: اضغط على الموضع الذي تريد الكتابة فيه على الورقة، وسيظهر مربع نص هناك.',move:'↔️ وضع «نقل الأوراق»: استخدم زري «◀ نقل» و«نقل ▶» أسفل كل ورقة لتبديل ترتيبها.',delete:'🗑 وضع «حذف ورقة»: اضغط على الورقة التي تريد حذفها من الناتج، وسيطلب تأكيداً قبل الحذف.',rotate:'⟳ وضع «تدوير ورقة»: اضغط على الورقة لتدويرها 90°، ومربعات نصها تدور معها.',image:'🖼 وضع «إضافة صورة»: اضغط على الموضع الذي تريد وضع الصورة فيه على الورقة، ثم اختر الصورة من جهازك.',pen:'✍️ وضع «قلم / كتابة»: اكتب أو ارسم بإصبعك أو الفأرة على الورقة مباشرة.',arrow:'➡️ وضع «سهم»: اسحب على الورقة من بداية السهم إلى رأسه.',line:'📏 وضع «خط»: اسحب على الورقة من بداية الخط إلى نهايته.',rect:'▭ وضع «مستطيل»: اسحب على الورقة لرسم مستطيل حول ما تريد تحديده.',ellipse:'◯ وضع «دائرة / تحديد»: اسحب على الورقة لرسم دائرة حول ما تريد تحديده.',none:'اختر خياراً من خيارات التعديل على ملف PDF: إضافة نص، إضافة صورة، قلم/كتابة، سهم، خط، مستطيل، دائرة، نقل الأوراق، حذف ورقة، أو تدوير ورقة.'};
+ let hints={text:'👆 وضع «إضافة نص» يعمل: اضغط على الموضع الذي تريد الكتابة فيه على الورقة، وسيظهر مربع نص هناك.',move:'↔️ وضع «نقل الأوراق»: استخدم زري «◀ نقل» و«نقل ▶» أسفل كل ورقة لتبديل ترتيبها.',delete:'🗑 وضع «حذف ورقة»: اضغط على الورقة التي تريد حذفها من الناتج، وسيطلب تأكيداً قبل الحذف.',rotate:'⟳ وضع «تدوير ورقة»: اضغط على الورقة لتدويرها 90°، ومربعات نصها تدور معها.',pan:'✋ وضع «تحريك»: اسحب الورقة بإصبعك لتحريكها، أو قرّب بإصبعين للتكبير والتصغير. اختر أداة تعديل للعودة للكتابة والرسم.',image:'🖼 وضع «إضافة صورة»: اضغط على الموضع الذي تريد وضع الصورة فيه على الورقة، ثم اختر الصورة من جهازك.',pen:'✍️ وضع «قلم / كتابة»: اكتب أو ارسم بإصبعك أو الفأرة على الورقة مباشرة.',arrow:'➡️ وضع «سهم»: اسحب على الورقة من بداية السهم إلى رأسه.',line:'📏 وضع «خط»: اسحب على الورقة من بداية الخط إلى نهايته.',rect:'▭ وضع «مستطيل»: اسحب على الورقة لرسم مستطيل حول ما تريد تحديده.',ellipse:'◯ وضع «دائرة / تحديد»: اسحب على الورقة لرسم دائرة حول ما تريد تحديده.',none:'اختر خياراً من خيارات التعديل على ملف PDF: إضافة نص، إضافة صورة، قلم/كتابة، سهم، خط، مستطيل، دائرة، نقل الأوراق، حذف ورقة، أو تدوير ورقة.'};
  $('txtHint').textContent=hints[mode];let fh=$('fsHint');if(fh)fh.textContent=hints[mode];status(hints[mode]);
  if(mode!=='none'&&fsPage===null)$('thumbs').scrollIntoView({behavior:'smooth',block:'start'})}
 function toggleTextMode(){setEditMode('text')}
@@ -648,18 +651,69 @@ function confirmText(i,id){let t=editPages[i].texts.find(x=>x.id===id);if(!t)ret
 function deleteText(i,id){if(!confirm('حذف مربع النص هذا من الورقة؟'))return;editPages[i].texts=editPages[i].texts.filter(x=>x.id!==id);if(selText&&selText.text.id===id)selText=null;drawThumbs();status('حُذف مربع النص.')}
 function fitTextSizes(){document.querySelectorAll('.txtBox').forEach(box=>{let wrap=box.closest('.pageWrap'),ta=box.querySelector('textarea');if(wrap&&ta)ta.style.fontSize=Math.max(9,wrap.clientWidth*(+box.dataset.sizefrac))+'px'})}
 window.addEventListener('resize',fitTextSizes);
-function pageInner(p,i){return `<img src="${p.img}" alt="ورقة ${p.idx+1}">${elsSvg(p)}${(p.els||[]).filter(e=>e.type==='image').map(e=>`<div class="elBox${selEl&&selEl.el===e?' sel':''}" data-page="${i}" data-id="${e.id}" style="left:${e.x*100}%;top:${e.y*100}%;width:${e.w*100}%;height:${e.h*100}%"><img src="${e.src}" alt="صورة مضافة"><div class="txtResize" title="اسحب لتغيير الحجم"></div></div>`).join('')}${(p.texts||[]).map(t=>`<div class="txtBox${selText&&selText.text===t?' sel':''}${t.y<.08?' low':''}" data-page="${i}" data-id="${t.id}" data-sizefrac="${t.sizeFrac}" style="left:${t.x*100}%;top:${t.y*100}%;width:${t.w*100}%;height:${t.h*100}%"><div class="txtBar"><span class="txtDrag">⠿ اسحب لتحريك النص</span><button type="button" class="txtOk" title="تأكيد النص">✓</button><button type="button" class="txtDel" title="حذف النص">🗑</button></div><textarea dir="rtl" placeholder="اكتب نصك هنا…" style="font-family:${escT(t.font)};color:${escT(t.color)};-webkit-text-fill-color:${escT(t.color)};text-align:${t.align}">${escT(t.text)}</textarea><div class="txtResize" title="اسحب لتغيير الحجم"></div></div>`).join('')}`}
+function pageInner(p,i,hi){return `<img src="${hi&&p.hiImg&&p.hiRot===p.rot?p.hiImg:p.img}" alt="ورقة ${p.idx+1}">${elsSvg(p)}${(p.els||[]).filter(e=>e.type==='image').map(e=>`<div class="elBox${selEl&&selEl.el===e?' sel':''}" data-page="${i}" data-id="${e.id}" style="left:${e.x*100}%;top:${e.y*100}%;width:${e.w*100}%;height:${e.h*100}%"><img src="${e.src}" alt="صورة مضافة"><div class="txtResize" title="اسحب لتغيير الحجم"></div></div>`).join('')}${(p.texts||[]).map(t=>`<div class="txtBox${selText&&selText.text===t?' sel':''}${t.y<.08?' low':''}" data-page="${i}" data-id="${t.id}" data-sizefrac="${t.sizeFrac}" style="left:${t.x*100}%;top:${t.y*100}%;width:${t.w*100}%;height:${t.h*100}%"><div class="txtBar"><span class="txtDrag">⠿ اسحب لتحريك النص</span><button type="button" class="txtOk" title="تأكيد النص">✓</button><button type="button" class="txtDel" title="حذف النص">🗑</button></div><textarea dir="rtl" placeholder="اكتب نصك هنا…" style="font-family:${escT(t.font)};color:${escT(t.color)};-webkit-text-fill-color:${escT(t.color)};text-align:${t.align}">${escT(t.text)}</textarea><div class="txtResize" title="اسحب لتغيير الحجم"></div></div>`).join('')}`}
 function drawThumbs(){$('previewCard').style.display='block';
  $('thumbs').innerHTML=editPages.map((p,i)=>`<div class="pageCard"><div class="pageWrap" data-page="${i}">${pageInner(p,i)}</div><div style="margin-top:8px;font-weight:800">ورقة ${p.idx+1} — ${p.rot}°${(p.texts&&p.texts.length)||(p.els&&p.els.length)?' — '+((p.texts||[]).length+(p.els||[]).length)+' عنصر تعديل':''}</div><div class="pageBtns"><button class="openFsBtn" onclick="openFs(${i})">⛶ فتح بكامل الشاشة والتعديل</button><button class="ghost" onclick="movePage(${i},-1)">◀ نقل</button><button class="ghost" onclick="movePage(${i},1)">نقل ▶</button><button class="ghost" onclick="rotatePage(${i})">تدوير ⟳</button><button style="background:#dc2626" onclick="deletePage(${i})">حذف الورقة</button></div></div>`).join('')||'<p>لا أوراق متبقية.</p>';
  renderFs();bindPageEvents();requestAnimationFrame(fitTextSizes)}
-function openFs(i){if(!editPages[i])return;fsPage=i;document.body.style.overflow='hidden';renderFs();bindPageEvents();requestAnimationFrame(fitTextSizes);status('⛶ فتحت ورقة '+(editPages[i].idx+1)+' بكامل الشاشة. أدوات التنسيق في الشريط أعلى الورقة؛ اختر أداة ثم عدّل على الورقة أسفله.')}
+function openFs(i){if(!editPages[i])return;fsPage=i;fsZoom=1;document.body.style.overflow='hidden';renderFs();bindPageEvents();bindFsStage();requestAnimationFrame(()=>{fsLayout(true);fitTextSizes()});status('⛶ فتحت ورقة '+(editPages[i].idx+1)+' بكامل الشاشة. كبّر بزر «+ تكبير» أو بقرص إصبعين، وحرّك بأداة «✋ تحريك»، ثم اختر أداة التعديل وضع ملاحظتك في موضعها الدقيق.')}
 function closeFs(){fsPage=null;let ed=$('fsEditor');if(ed)ed.classList.remove('open');document.body.style.overflow='';drawThumbs();status('عدت إلى قائمة الأوراق. تعديلاتك محفوظة على الأوراق، ونزّل PDF بعد التعديل متى انتهيت.');$('previewCard').scrollIntoView({behavior:'smooth'})}
-function fsNav(d){if(fsPage===null)return;let n=fsPage+d;if(n<0||n>=editPages.length){status(d<0?'هذه أول ورقة.':'هذه آخر ورقة.');return}fsPage=n;selText=null;selEl=null;renderFs();bindPageEvents();requestAnimationFrame(fitTextSizes);status('صفحة '+(n+1)+' من '+editPages.length+' (ورقة '+(editPages[n].idx+1)+').')}
+function fsNav(d){if(fsPage===null)return;let n=fsPage+d;if(n<0||n>=editPages.length){status(d<0?'هذه أول ورقة.':'هذه آخر ورقة.');return}fsPage=n;selText=null;selEl=null;fsZoom=1;renderFs();bindPageEvents();requestAnimationFrame(()=>{fsLayout(true);fitTextSizes()});status('صفحة '+(n+1)+' من '+editPages.length+' (ورقة '+(editPages[n].idx+1)+') بملاءمة الشاشة 100٪.')}
 function renderFs(){let ed=$('fsEditor');if(!ed)return;if(fsPage===null||!editPages[fsPage]){ed.classList.remove('open');return}
  ed.classList.add('open');let p=editPages[fsPage];
  $('fsPageLabel').textContent='صفحة '+(fsPage+1)+' من '+editPages.length+' — ورقة '+(p.idx+1);
- $('fsPage').innerHTML=`<div class="pageWrap fsWrap" data-page="${fsPage}" style="--ar:${p.ratio||.707}">${pageInner(p,fsPage)}</div>`;
- document.querySelectorAll('[data-fsmode]').forEach(b=>b.classList.toggle('on',b.dataset.fsmode===editMode))}
+ $('fsPage').innerHTML=`<div class="pageWrap fsWrap" data-page="${fsPage}" style="--ar:${p.ratio||.707}">${pageInner(p,fsPage,true)}</div>`;
+ document.querySelectorAll('[data-fsmode]').forEach(b=>b.classList.toggle('on',b.dataset.fsmode===editMode));
+ let st=$('fsStage');if(st)st.classList.toggle('panMode',editMode==='pan');
+ fsLayout(false);ensureFsHiRes(p)}
+function fsClamp(){let stage=$('fsStage');if(!stage||!fsFitW)return;let sw=stage.clientWidth,sh=stage.clientHeight,w=fsFitW*fsZoom,h=fsFitH*fsZoom;
+ fsTx=w<=sw?(sw-w)/2:Math.min(24,Math.max(sw-w-24,fsTx));
+ fsTy=h<=sh?(sh-h)/2:Math.min(24,Math.max(sh-h-24,fsTy))}
+function fsApply(){let wrap=document.querySelector('#fsEditor .fsWrap');if(wrap)wrap.style.transform='translate('+fsTx+'px,'+fsTy+'px) scale('+fsZoom+')';
+ let lb=$('fsZoomLabel');if(lb)lb.textContent=Math.round(fsZoom*100)+'٪'}
+function fsLayout(reset){let stage=$('fsStage'),wrap=document.querySelector('#fsEditor .fsWrap');if(!stage||!wrap||fsPage===null||!editPages[fsPage])return;
+ let p=editPages[fsPage],ratio=p.ratio||.707,sw=stage.clientWidth,sh=stage.clientHeight;if(!sw||!sh)return;
+ fsFitW=Math.min(sw-12,(sh-12)*ratio,1100);fsFitH=fsFitW/ratio;wrap.style.width=fsFitW+'px';
+ if(reset){fsZoom=1;fsTx=(sw-fsFitW)/2;fsTy=(sh-fsFitH)/2}
+ fsClamp();fsApply()}
+function zoomFs(factor,cx,cy){if(fsPage===null)return status('افتح ورقة بكامل الشاشة أولاً ثم كبّرها.');
+ let stage=$('fsStage'),nz=Math.max(1,Math.min(4,fsZoom*factor));
+ if(Math.abs(nz-fsZoom)<.001){status(fsZoom>=4?'وصلت لأقصى تكبير 400٪. حرّك الورقة بأداة «✋ تحريك» أو بإصبعين.':'الورقة بملاءمة الشاشة 100٪.');return}
+ if(cx==null){cx=stage.clientWidth/2;cy=stage.clientHeight/2}
+ fsTx=cx-(cx-fsTx)*(nz/fsZoom);fsTy=cy-(cy-fsTy)*(nz/fsZoom);fsZoom=nz;fsClamp();fsApply();
+ status('🔍 تكبير الورقة '+Math.round(fsZoom*100)+'٪. حرّكها بأداة «✋ تحريك» أو بإصبعين، ثم اختر أداة التعديل وضع ملاحظتك بدقة.')}
+function fitFs(){if(fsPage===null)return;fsLayout(true);status('⛶ عادت الورقة لملاءمة الشاشة 100٪.')}
+async function ensureFsHiRes(p){if(!p||!editFile||(p.hiImg&&p.hiRot===p.rot)||p.hiBusy)return;p.hiBusy=true;let rot=p.rot;
+ try{let d=await pdfDoc(editFile),pg=await d.getPage(p.idx+1),vp=pg.getViewport({scale:1,rotation:(pg.rotate+rot)%360});
+  let target=Math.min(2400,Math.max(1400,(fsFitW||400)*4)),scale=Math.min(4,target/Math.max(1,vp.width));
+  let c=await renderPage(pg,scale,(pg.rotate+rot)%360);
+  if(p.rot===rot){p.hiImg=c.toDataURL('image/jpeg',.85);p.hiRot=rot;
+   let img=document.querySelector('#fsEditor .fsWrap > img');if(img&&fsPage!==null&&editPages[fsPage]===p)img.src=p.hiImg}
+ }catch(e){}finally{p.hiBusy=false}}
+function bindFsStage(){let stage=$('fsStage');if(!stage||stage.dataset.boundZoom)return;stage.dataset.boundZoom='1';
+ stage.addEventListener('pointerdown',e=>{if(fsPage===null)return;fsPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fsPointers.size===2){if(drawing){let dp=editPages[drawing.page];if(dp)dp.els=dp.els.filter(x=>x.id!==drawing.el.id);drawing=null;drawThumbs()}
+   let pts=[...fsPointers.values()],r=stage.getBoundingClientRect();
+   fsPinch={d:Math.max(10,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),mx:(pts[0].x+pts[1].x)/2-r.left,my:(pts[0].y+pts[1].y)/2-r.top,z:fsZoom,tx:fsTx,ty:fsTy};
+   fsPanDrag=null;e.preventDefault();e.stopPropagation()}
+  else if(editMode==='pan'){fsPanDrag={x:e.clientX,y:e.clientY,tx:fsTx,ty:fsTy,moved:false};e.preventDefault();e.stopPropagation()}},true);
+ stage.addEventListener('pointermove',e=>{if(!fsPointers.has(e.pointerId))return;fsPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fsPinch&&fsPointers.size>=2){let pts=[...fsPointers.values()],r=stage.getBoundingClientRect();
+   let d=Math.max(10,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),mx=(pts[0].x+pts[1].x)/2-r.left,my=(pts[0].y+pts[1].y)/2-r.top;
+   let nz=Math.max(1,Math.min(4,fsPinch.z*d/fsPinch.d));
+   fsTx=mx-((fsPinch.mx-fsPinch.tx)/fsPinch.z)*nz;fsTy=my-((fsPinch.my-fsPinch.ty)/fsPinch.z)*nz;fsZoom=nz;fsClamp();fsApply();
+   e.preventDefault();e.stopPropagation()}
+  else if(fsPanDrag){let dx=e.clientX-fsPanDrag.x,dy=e.clientY-fsPanDrag.y;if(Math.hypot(dx,dy)>3)fsPanDrag.moved=true;
+   fsTx=fsPanDrag.tx+dx;fsTy=fsPanDrag.ty+dy;fsClamp();fsApply();e.preventDefault();e.stopPropagation()}},true);
+ let end=e=>{fsPointers.delete(e.pointerId);
+  if(fsPinch&&fsPointers.size<2){fsPinch=null;fsSuppressUntil=Date.now()+450;status('🔍 تكبير الورقة '+Math.round(fsZoom*100)+'٪.')}
+  if(fsPanDrag){if(fsPanDrag.moved)fsSuppressUntil=Date.now()+450;fsPanDrag=null}};
+ stage.addEventListener('pointerup',end,true);stage.addEventListener('pointercancel',end,true);
+ stage.addEventListener('click',e=>{if(Date.now()<fsSuppressUntil||editMode==='pan'){e.preventDefault();e.stopPropagation()}},true);
+ stage.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey)||fsPage===null)return;e.preventDefault();
+  let r=stage.getBoundingClientRect();zoomFs(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ stage.addEventListener('dblclick',e=>{if(!['none','pan'].includes(editMode))return;let r=stage.getBoundingClientRect();
+  if(fsZoom>1.05)fitFs();else zoomFs(2,e.clientX-r.left,e.clientY-r.top)});
+ window.addEventListener('resize',()=>{if(fsPage!==null)fsLayout(false)})}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fsPage!==null)closeFs()});
 function bindPageEvents(){
  document.querySelectorAll('.pageWrap').forEach(wrap=>{if(wrap.dataset.bound)return;wrap.dataset.bound='1';let i=+wrap.dataset.page;
@@ -734,7 +788,7 @@ $('imgFile').addEventListener('change',()=>{let f=$('imgFile').files[0];$('imgFi
    status('🖼 وُضعت الصورة على ورقة '+(editPages[pos.page].idx+1)+' في الموضع الذي ضغطته. اسحبها لتحريكها، واسحب الدائرة الحمراء لتغيير حجمها.')};
   img.onerror=()=>status('⚠️ تعذر قراءة هذه الصورة؛ جرّب صورة PNG أو JPG أخرى.');img.src=rd.result};
  rd.onerror=()=>status('⚠️ تعذر قراءة ملف الصورة.');rd.readAsDataURL(f)});
-async function rotatePage(i){if(i==null||!editPages[i])return;let p=editPages[i];p.rot=(p.rot+90)%360;try{let d=await pdfDoc(editFile),pg=await d.getPage(p.idx+1),c=await renderPage(pg,.7,(pg.rotate+p.rot)%360);p.img=c.toDataURL('image/jpeg',.78);p.ratio=c.width/Math.max(1,c.height)}catch(e){}drawThumbs();status('دُوّرت ورقة '+(p.idx+1)+' إلى '+p.rot+'°. مربعات النص تدور مع الورقة وتبقى في موضعها منها.')}
+async function rotatePage(i){if(i==null||!editPages[i])return;let p=editPages[i];p.rot=(p.rot+90)%360;try{let d=await pdfDoc(editFile),pg=await d.getPage(p.idx+1),c=await renderPage(pg,.7,(pg.rotate+p.rot)%360);p.img=c.toDataURL('image/jpeg',.78);p.ratio=c.width/Math.max(1,c.height);p.hiImg=null;p.hiRot=null}catch(e){}if(fsPage!==null)fsZoom=1;drawThumbs();if(fsPage!==null)requestAnimationFrame(()=>fsLayout(true));status('دُوّرت ورقة '+(p.idx+1)+' إلى '+p.rot+'°. مربعات النص تدور مع الورقة وتبقى في موضعها منها.')}
 function deletePage(i){if(i==null||!editPages[i])return;if(!confirm('حذف هذه الورقة من الناتج؟'))return;editPages.splice(i,1);selText=null;selEl=null;if(fsPage!==null){if(!editPages.length){fsPage=null;document.body.style.overflow=''}else fsPage=Math.min(fsPage,editPages.length-1)}drawThumbs();status('حُذفت الورقة من الناتج.')}
 function movePage(i,d){if(i==null)return;let j=i+d;if(j<0||j>=editPages.length){status(d<0?'هذه أول ورقة، لا يمكن نقلها قبلها.':'هذه آخر ورقة، لا يمكن نقلها بعدها.');return}[editPages[i],editPages[j]]=[editPages[j],editPages[i]];if(fsPage===i)fsPage=j;else if(fsPage===j)fsPage=i;drawThumbs();status('نُقلت الورقة، ومربعات نصها معها.')}
 function wrapLines(x,text,maxW){let out=[];String(text).split('\n').forEach(par=>{let words=par.split(/\s+/).filter(Boolean);if(!words.length){out.push('');return}let line='';words.forEach(w=>{let trial=line?line+' '+w:w;if(x.measureText(trial).width>maxW&&line){out.push(line);line=w}else line=trial});out.push(line)});return out}
