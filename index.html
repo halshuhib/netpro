@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="NetPro">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="إدارة الواي فاي وأوقاته والمواقع وسرعة الأجهزة من مكان واحد، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=3132">
+<link rel="stylesheet" href="assets/app.css?v=3133">
 </head>
 <body data-theme="mint">
 <header class="top">
@@ -24,7 +24,7 @@
   <audio id="podcastAudio" preload="metadata"></audio>
 </div></div>
 <div class="wrap topbar">
-  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">بوابة إدارة الشبكة المنزلية الذكية<small>شبكتك .. بين يديك — نت برو NetPro — الإصدار 3.13.2</small></div></div>
+  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">بوابة إدارة الشبكة المنزلية الذكية<small>شبكتك .. بين يديك — نت برو NetPro — الإصدار 3.13.3</small></div></div>
   <span class="portal-system-status" id="portalSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">الرئيسية</button>
@@ -49,9 +49,9 @@
   <p>خدمات تستفيد منها من جوالك مباشرة، سواء سجلت أو كنت زائرًا. التنفيذ على مودم بيتك يتم عبر الوسيط في المنزل.</p>
   <div class="mobile-services-grid">
     <button type="button" class="mobile-service-card" data-go="support"><span>✅</span><strong>فحص دعم المودم</strong><small>مجاني قبل الاشتراك، دون حساب</small></button>
-    <button type="button" class="mobile-service-card" data-mobile-jump="homeSpeed"><span>🚀</span><strong>قياس السرعة</strong><small>قياس حقيقي من جهازك</small></button>
-    <button type="button" class="mobile-service-card" data-mobile-jump="freeServices"><span>🛠️</span><strong>مساعد الإصلاح</strong><small>تشخيص سريع ودعم خطوة بخطوة</small></button>
-    <button type="button" class="mobile-service-card" data-mobile-jump="freeServices"><span>📷</span><strong>QR ضيوف الواي فاي</strong><small>يُولَّد محليًا على جوالك</small></button>
+    <button type="button" class="mobile-service-card" data-mobile-jump="homeSpeed" data-mobile-target="homeSpeedCard"><span>🚀</span><strong>قياس السرعة</strong><small>قياس حقيقي من جهازك</small></button>
+    <button type="button" class="mobile-service-card" data-mobile-jump="freeServices" data-mobile-target="freeDiagCard"><span>🛠️</span><strong>مساعد الإصلاح</strong><small>تشخيص سريع ودعم خطوة بخطوة</small></button>
+    <button type="button" class="mobile-service-card" data-mobile-jump="freeServices" data-mobile-target="freeGuestCard"><span>📷</span><strong>QR ضيوف الواي فاي</strong><small>يُولَّد محليًا على جوالك</small></button>
     <button type="button" class="mobile-service-card" id="mobileNotifyBtn"><span>🔔</span><strong>تذكيرات وتنبيهات الجوال</strong><small id="mobileNotifyState">اضغط للتفعيل على هذا الجوال</small></button>
     <button type="button" class="mobile-service-card hidden" id="mobileInstallBtn"><span>⬇️</span><strong>تثبيت NetPro كتطبيق</strong><small>أيقونة على شاشتك الرئيسية</small></button>
   </div>
@@ -152,11 +152,11 @@
       <p><button class="btn ghost" id="freeCovBtn" type="button">افحص التغطية مجانًا</button></p><div id="freeCovOut" aria-live="polite"></div></div>
     <div class="card service-card free-card"><span class="service-tag free">مجاني محدود</span><h3>✅ دليل DNS العائلي <span class="badge">مجاني محدود: عرضان يوميًا</span></h3><p>قوائم مواقع جاهزة للسماح والحظر وخطوات تطبيقها على مودمك يدويًا، مجانًا.</p>
       <p><button class="btn ghost" id="freeDnsBtn" type="button">اعرض دليل DNS المجاني</button></p><div id="freeDnsOut" aria-live="polite"></div></div>
-    <div class="card service-card free-card"><span class="service-tag free">مجاني محدود</span><h3>✅ QR واي فاي الضيوف الأساسي <span class="badge">مجاني محدود: 3 رموز يوميًا</span></h3><p>ولّد رمز QR لشبكة ضيوفك محليًا على جهازك؛ كلمة المرور داخل الرمز فقط ولا تُرسل لأي خادم.</p>
+    <div class="card service-card free-card" id="freeGuestCard"><span class="service-tag free">مجاني محدود</span><h3>✅ QR واي فاي الضيوف الأساسي <span class="badge">مجاني محدود: 3 رموز يوميًا</span></h3><p>ولّد رمز QR لشبكة ضيوفك محليًا على جهازك؛ كلمة المرور داخل الرمز فقط ولا تُرسل لأي خادم.</p>
       <div class="row"><div><label>اسم شبكة الضيوف</label><input id="freeGuestSsid" placeholder="NetPro-Guest"></div>
       <div><label>كلمة مرور الضيوف</label><input id="freeGuestPass" type="text" autocomplete="off"></div></div>
       <p><button class="btn ghost" id="freeGuestBtn" type="button">ولّد QR الضيوف مجانًا</button></p><div id="freeGuestOut" aria-live="polite"></div></div>
-    <div class="card service-card free-card"><span class="service-tag free">مجاني محدود</span><h3>✅ مساعد تشخيص سريع <span class="badge">مجاني محدود: فحصان يوميًا</span></h3><p>فحص ذاتي للوسيط وإذن الشبكة المحلية وتقرير تشخيص دون كلمات مرور، من بطاقة التشخيص أعلى الصفحة.</p><p><button class="btn ghost" id="freeDiagBtn" type="button">شغّل الفحص الذاتي المجاني</button></p></div>
+    <div class="card service-card free-card" id="freeDiagCard"><span class="service-tag free">مجاني محدود</span><h3>✅ مساعد تشخيص سريع <span class="badge">مجاني محدود: فحصان يوميًا</span></h3><p>فحص ذاتي للوسيط وإذن الشبكة المحلية وتقرير تشخيص دون كلمات مرور، من بطاقة التشخيص أعلى الصفحة.</p><p><button class="btn ghost" id="freeDiagBtn" type="button">شغّل الفحص الذاتي المجاني</button></p></div>
   </div>
 </div>
 <div class="home-panel hidden" data-home-panel="lockedServices">
@@ -250,7 +250,7 @@
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3132#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3133#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -266,13 +266,13 @@
   <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة Administrator</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
   <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=3132#owner'">تحديث صفحة Administrator</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=3133#owner'">تحديث صفحة Administrator</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3132#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3133#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -318,7 +318,7 @@
 </main>
 
 <footer class="portal-footer"><div class="wrap portal-footer-inner">
-  <span>الإصدار v3.13.2</span>
+  <span>الإصدار v3.13.3</span>
   <span>جميع الحقوق محفوظة - بوابة إدارة الشبكة المنزلية الذكية ©2026 — لا حظر أجهزة، وكلمة مرور مودمك تبقى على جهازك فقط</span>
   <span>آخر تحديث: <span id="footerUpdated">--</span></span><button class="btn ghost" type="button" data-go="terms">الشروط والسياسات</button>
 </div></footer>
@@ -359,7 +359,7 @@
     <section data-auth-panel="signup" class="hidden"><div id="accountModalSlot"></div></section>
   </div>
 </div>
-<div id="accountHolder" class="hidden"><div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3132#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+<div id="accountHolder" class="hidden"><div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3133#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 <nav class="mobile-bottom-nav" aria-label="تنقل الجوال">
   <button type="button" data-go="home"><span>🏠</span>الرئيسية</button>
@@ -370,8 +370,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=3132"></script>
-<script src="assets/cloud.js?v=3132"></script>
-<script src="assets/app.js?v=3132"></script>
+<script src="assets/core.js?v=3133"></script>
+<script src="assets/cloud.js?v=3133"></script>
+<script src="assets/app.js?v=3133"></script>
 </body>
 </html>
