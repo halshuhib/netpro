@@ -1,0 +1,15 @@
+name: بلاغ خلل
+description: الإبلاغ عن خلل في NetPro
+title: "[خلل] "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: ماذا حدث؟}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: ماذا توقعت؟}
+  - type: input
+    id: version
+    attributes: {label: رقم الإصدار}
