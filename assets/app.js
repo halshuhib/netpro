@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3133#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3134#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -3753,12 +3753,12 @@
     });
   }
 
-  // ---- v3.13.3 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.13.4 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
       var t = document.getElementById(b.dataset.mobileTarget || "") ||
         document.querySelector('[data-home-panel="' + b.dataset.mobileJump + '"]');
-      if (t) { t.scrollIntoView({ behavior: "auto", block: "start" });
+      if (t) { setTimeout(function () { t.scrollIntoView({ behavior: "auto", block: "start" }); }, 90);
         t.classList.add("mobile-flash"); setTimeout(function () { t.classList.remove("mobile-flash"); }, 1600); } };
   });
   var mobileAccountBtn = $("#mobileAccountBtn");
