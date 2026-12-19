@@ -5,7 +5,7 @@ const js = fs.readFileSync('assets/app.js', 'utf8');
 const core = fs.readFileSync('assets/core.js', 'utf8');
 
 // Version
-assert(html.includes('3.13.1') && core.includes('"3.13.1"'), 'version 3.13.1');
+assert(html.includes('3.13.2') && core.includes('"3.13.2"'), 'version 3.13.2');
 assert(!html.includes('مالك المنصة') && !js.includes('مالك المنصة'), 'Administrator label only');
 
 // PWA: manifest + service worker exist and are linked
@@ -21,11 +21,12 @@ assert(html.includes('theme-color') && html.includes('viewport-fit=cover'), 'the
 assert(js.includes('serviceWorker.register("sw.js")'), 'sw registered');
 assert(js.includes('beforeinstallprompt') && js.includes('mobileInstallBtn'), 'install prompt wired');
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert(sw.includes('netpro-shell-v3.13.1') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
+assert(sw.includes('netpro-shell-v3.13.2') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
 
 // Mobile bottom nav + mobile services present and wired
 assert(html.includes('mobile-bottom-nav'), 'bottom nav present');
 for (const t of ['الرئيسية', 'التحقق', 'الباقات', 'حسابي']) assert(html.includes(t), 'bottom nav ' + t);
+assert(html.indexOf('mobile-bottom-nav') < html.indexOf('assets/app.js'), 'bottom nav parsed before app.js binds its buttons');
 assert(html.includes('id="mobileAccountBtn"') && js.includes('mobileAccountBtn'), 'account button wired');
 assert(html.includes('خدمات الجوال') && html.includes('mobile-services'), 'mobile services section');
 for (const t of ['فحص دعم المودم', 'قياس السرعة', 'مساعد الإصلاح', 'QR ضيوف الواي فاي', 'تذكيرات وتنبيهات الجوال'])
