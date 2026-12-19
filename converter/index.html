@@ -1,0 +1,63 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حوّلها | بوابة تحويل الملفات العربية</title>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptx.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>body{font-family:system-ui,Tahoma;background:#f4f8ff;color:#0a2540;margin:0}header{background:linear-gradient(135deg,#0a2540,#0b63ce);color:#fff;padding:28px}main{max-width:1100px;margin:auto;padding:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 4px 20px #0001}button{background:#0b63ce;color:#fff;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;font-size:16px}button:disabled{opacity:.5}input,select{padding:10px;border:1px solid #bcd;border-radius:9px;width:100%;box-sizing:border-box;margin:5px 0}.tool{cursor:pointer}.tool:hover{outline:2px solid #38bdf8}.badge{background:#e0f2fe;padding:4px 10px;border-radius:99px}#status{white-space:pre-wrap;background:#fff;padding:14px;border-radius:12px;margin:14px 0}.small{color:#456;font-size:14px}</style></head>
+<body><header><h1>حوّلها 📄</h1><p>بوابة تحويل ملفات عربية RTL وإنجليزية — ملفاتك تُعالج في متصفحك ولا تُرفع لخادم.</p><span class="badge" id="quota"></span></header>
+<main>
+<section class="card"><h2>التسجيل</h2><p class="small">مجاني 5 ملفات شهريًا، بعدها 5 ريالات للملف (الدفع معطّل حاليًا حتى الحسم النظامي). Administrator بلا حد.</p>
+<input id="name" placeholder="الاسم"><input id="mobile" placeholder="رقم الجوال السعودي"><input id="email" placeholder="البريد الإلكتروني"><button onclick="register()">تسجيل / دخول</button> <span id="user"></span></section>
+<div id="status">اختر أداة ثم ملفًا.</div>
+<section class="card"><h2 id="toolTitle">الأداة</h2><input type="file" id="file" multiple>
+<label>خيار إضافي</label><select id="opt"><option value="normal">ضغط عادي / افتراضي</option><option value="medium">ضغط متوسط</option><option value="max">ضغط قصوى</option><option value="90">تدوير 90°</option><option value="180">تدوير 180°</option><option value="270">تدوير 270°</option></select>
+<input id="pages" placeholder="صفحات للتقسيم مثال 1-3,5 (اختياري)"><input id="pass" type="password" placeholder="كلمة مرور الحماية (لأداة الحماية)">
+<button id="run" onclick="run()">تنفيذ وتحميل</button></section>
+<h2>الأدوات</h2><div class="grid" id="tools"></div>
+<p class="small">حدود صادقة: PDF إلى Word/Excel يستخرج النص والجداول البسيطة بترتيب RTL؛ الجداول المعقدة والممسوحات تحتاج مراجعة. الضغط المتوسط/القصوى يعيد رسم الصفحات صورًا فيفقد النص القابل للنسخ. الحماية تضع كلمة مرور فتح عبر تشفير المتصفح المتاح؛ إن تعذر تظهر رسالة صريحة.</p>
+</main><script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+const TOOLS=[['pdf-word','PDF إلى Word'],['pdf-excel','PDF إلى Excel'],['pdf-ppt','PDF إلى PowerPoint'],['pdf-images','PDF إلى صور'],['word-pdf','Word إلى PDF'],['excel-pdf','Excel إلى PDF'],['ppt-pdf','PowerPoint إلى PDF'],['images-pdf','صور إلى PDF'],['compress','ضغط PDF'],['merge','دمج PDF'],['split','تقسيم PDF'],['rotate','تدوير PDF'],['protect','حماية PDF بكلمة مرور'],['ocr','OCR عربي/إنجليزي']];
+let tool='pdf-word';const $=id=>document.getElementById(id);
+$('tools').innerHTML=TOOLS.map(t=>`<div class="card tool" onclick="pick('${t[0]}','${t[1]}')"><h3>${t[1]}</h3></div>`).join('');
+function pick(t,n){tool=t;$('toolTitle').textContent=n;status('اختر ملفًا ثم تنفيذ.')}
+function status(s){$('status').textContent=s}
+function user(){try{return JSON.parse(localStorage.getItem('convUser'))}catch{return null}}
+function register(){let n=$('name').value.trim(),m=$('mobile').value.trim(),e=$('email').value.trim();if(!n||!/^(\+966|0)?5\d{8}$/.test(m.replace(/\s/g,''))||!/^\S+@\S+\.\S+$/.test(e))return status('أدخل اسمًا وجوالًا سعوديًا وبريدًا صحيحًا.');localStorage.setItem('convUser',JSON.stringify({n,m,e}));show()}
+function show(){let u=user();$('user').textContent=u?('مرحبًا '+u.n+(u.e==='halshuhiyb@gmail.com'?' — Administrator بلا حد':'')):'';quota()}
+function quota(){let u=user(),k='convCount-'+new Date().toISOString().slice(0,7),c=+localStorage.getItem(k)||0;$('quota').textContent=u&&u.e==='halshuhiyb@gmail.com'?'Administrator: بلا حد':`المجاني هذا الشهر: ${Math.max(0,5-c)} من 5 — بعدها 5 ريالات للملف (الدفع معطّل)`;return c}
+function gate(){let u=user();if(!u){status('سجّل أولًا بالاسم والجوال والبريد.');return false}if(u.e==='halshuhiyb@gmail.com')return true;let k='convCount-'+new Date().toISOString().slice(0,7),c=+localStorage.getItem(k)||0;if(c>=5){status('انتهى المجاني هذا الشهر. السعر 5 ريالات للملف، والدفع معطّل حاليًا حتى الحسم النظامي.');return false}localStorage.setItem(k,c+1);quota();return true}
+function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+async function pdfDoc(f){return pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise}
+async function pageText(p){let t=await p.getTextContent();let lines={},items=t.items.map(i=>({s:i.str,x:i.transform[4],y:Math.round(i.transform[5])}));items.forEach(i=>{(lines[i.y]=lines[i.y]||[]).push(i)});return Object.keys(lines).sort((a,b)=>b-a).map(y=>lines[y].sort((a,b)=>b.x-a.x).map(i=>i.s).join(' '))}
+async function allText(f){let d=await pdfDoc(f),out=[];for(let i=1;i<=d.numPages;i++)out.push(await pageText(await d.getPage(i)));return out}
+async function renderPage(p,scale=1.6){let v=p.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c}
+function base(f){return f.name.replace(/\.[^.]+$/,'')}
+async function htmlToPdf(html,name){let d=document.createElement('div');d.dir='rtl';d.style.cssText='position:fixed;left:-9999px;width:794px;padding:40px;background:#fff;font-family:Tahoma';d.innerHTML=html;document.body.appendChild(d);let c=await html2canvas(d,{scale:1.5});d.remove();let pdf=new jspdf.jsPDF('p','mm','a4'),img=c.toDataURL('image/jpeg',.9),h=c.height*210/c.width;pdf.addImage(img,'JPEG',0,0,210,Math.min(h,297));download(pdf.output('blob'),name)}
+async function run(){let fs=[...$('file').files];if(!fs.length)return status('اختر ملفًا أولًا.');if(!gate())return;$('run').disabled=true;status('جارٍ المعالجة في متصفحك…');
+try{let f=fs[0];
+if(tool==='merge'){let out=await PDFLib.PDFDocument.create();for(let x of fs){let d=await PDFLib.PDFDocument.load(await x.arrayBuffer());(await out.copyPages(d,d.getPageIndices())).forEach(p=>out.addPage(p))}download(new Blob([await out.save()],{type:'application/pdf'}),'merged.pdf')}
+else if(tool==='split'||tool==='rotate'||tool==='protect'){let d=await PDFLib.PDFDocument.load(await f.arrayBuffer());
+ if(tool==='rotate'){d.getPages().forEach(p=>p.setRotation(PDFLib.degrees((p.getRotation().angle+ +$('opt').value)%360)));download(new Blob([await d.save()],{type:'application/pdf'}),base(f)+'-rotated.pdf')}
+ else if(tool==='split'){let spec=$('pages').value.trim(),idx=[];if(spec)spec.split(',').forEach(s=>{let[a,b]=s.split('-').map(Number);for(let i=a;i<=(b||a);i++)idx.push(i-1)});else idx=d.getPageIndices();let out=await PDFLib.PDFDocument.create();(await out.copyPages(d,idx.filter(i=>i>=0&&i<d.getPageCount()))).forEach(p=>out.addPage(p));download(new Blob([await out.save()],{type:'application/pdf'}),base(f)+'-split.pdf')}
+ else{let pw=$('pass').value;if(!pw)throw Error('أدخل كلمة مرور الحماية.');if(!d.encrypt)throw Error('تشفير PDF غير متاح في مكتبة المتصفح الحالية؛ لم يُنشأ ملف وهمي.');await d.encrypt({userPassword:pw,ownerPassword:pw});download(new Blob([await d.save()],{type:'application/pdf'}),base(f)+'-protected.pdf')}}
+else if(tool==='compress'){let level=$('opt').value;if(level==='normal'){let d=await PDFLib.PDFDocument.load(await f.arrayBuffer());download(new Blob([await d.save({useObjectStreams:true})],{type:'application/pdf'}),base(f)+'-compressed.pdf')}
+ else{let src=await pdfDoc(f),out=await PDFLib.PDFDocument.create(),scale=level==='max'?1.1:1.6,q=level==='max'?.45:.7;for(let i=1;i<=src.numPages;i++){let c=await renderPage(await src.getPage(i),scale),jpg=await out.embedJpg(await(await fetch(c.toDataURL('image/jpeg',q))).arrayBuffer()),p=out.addPage([595,842]);p.drawImage(jpg,{x:0,y:0,width:595,height:842})}download(new Blob([await out.save()],{type:'application/pdf'}),base(f)+'-compressed-'+level+'.pdf')}}
+else if(tool==='pdf-images'){let d=await pdfDoc(f),z=new JSZip();for(let i=1;i<=d.numPages;i++){let c=await renderPage(await d.getPage(i));z.file('page-'+i+'.png',await(await fetch(c.toDataURL('image/png'))).blob())}download(await z.generateAsync({type:'blob'}),base(f)+'-images.zip')}
+else if(tool==='images-pdf'){let out=await PDFLib.PDFDocument.create();for(let x of fs){let b=await x.arrayBuffer(),img=x.type.includes('png')?await out.embedPng(b):await out.embedJpg(b),p=out.addPage([595,842]),s=Math.min(555/img.width,802/img.height);p.drawImage(img,{x:(595-img.width*s)/2,y:(842-img.height*s)/2,width:img.width*s,height:img.height*s})}download(new Blob([await out.save()],{type:'application/pdf'}),'images.pdf')}
+else if(tool==='pdf-word'){let pages=await allText(f),html='<html dir="rtl"><body>'+pages.map(p=>p.map(l=>'<p>'+l+'</p>').join('')+'<hr>').join('')+'</body></html>';download(new Blob(['\ufeff'+html],{type:'application/msword'}),base(f)+'.doc')}
+else if(tool==='pdf-excel'){let pages=await allText(f),rows=pages.flatMap((p,i)=>p.map(l=>[i+1,...l.split(/\s{2,}|\t/)]));let ws=XLSX.utils.aoa_to_sheet([['الصفحة','النص'],...rows]);ws['!rtl']=true;let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'النص');XLSX.writeFile(wb,base(f)+'.xlsx')}
+else if(tool==='pdf-ppt'){let d=await pdfDoc(f),ppt=new PptxGenJS();ppt.rtlMode=true;for(let i=1;i<=d.numPages;i++){let c=await renderPage(await d.getPage(i),1.4),s=ppt.addSlide();s.addImage({data:c.toDataURL('image/jpeg',.85),x:0,y:0,w:10,h:5.63})}await ppt.writeFile({fileName:base(f)+'.pptx'})}
+else if(tool==='word-pdf'){let r=await mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()});await htmlToPdf(r.value,base(f)+'.pdf')}
+else if(tool==='excel-pdf'){let wb=XLSX.read(await f.arrayBuffer()),ws=wb.Sheets[wb.SheetNames[0]];await htmlToPdf(XLSX.utils.sheet_to_html(ws),base(f)+'.pdf')}
+else if(tool==='ppt-pdf'){let z=await JSZip.loadAsync(f),slides=Object.keys(z.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort(),html='';for(let n of slides){let x=await z.file(n).async('string'),txt=[...x.matchAll(/<a:t>([^<]+)<\/a:t>/g)].map(m=>m[1]).join(' ');html+='<section style="page-break-after:always"><p>'+txt+'</p></section>'}await htmlToPdf(html||'<p>لا نص في العرض</p>',base(f)+'.pdf')}
+else if(tool==='ocr'){let src=f;if(f.type.includes('pdf')){let d=await pdfDoc(f),c=await renderPage(await d.getPage(1),2);src=await(await fetch(c.toDataURL('image/png'))).blob()}let r=await Tesseract.recognize(src,'ara+eng');download(new Blob([r.data.text],{type:'text/plain;charset=utf-8'}),base(f)+'-ocr.txt')}
+status('تم بنجاح ✅ تحقق من ملف التحميل.')}catch(e){status('تعذر التنفيذ: '+e.message+'\nجرّب ملفًا أصغر أو أداة أخرى.')}finally{$('run').disabled=false}}
+show();pick('pdf-word','PDF إلى Word');
+</script></body></html>
