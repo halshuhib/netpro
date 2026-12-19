@@ -33,7 +33,7 @@
     if (c === "auth/invalid-email") return "البريد الإلكتروني غير صحيح.";
     if (c === "auth/too-many-requests") return "محاولات كثيرة؛ انتظر قليلًا ثم أعد المحاولة.";
     if (c === "auth/network-request-failed") return "لا اتصال بالإنترنت؛ تحقق من الشبكة ثم أعد المحاولة.";
-    if (c === "permission-denied") return "رفضت قواعد Firestore العملية؛ إن كنت مالك المنصة فتحقق من توثيق بريدك ونشر القواعد.";
+    if (c === "permission-denied") return "رفضت قواعد Firestore العملية؛ إن كنت Administrator فتحقق من توثيق بريدك ونشر القواعد.";
     if (c === "unavailable") return "Firestore غير متاح مؤقتًا؛ أعد المحاولة بعد قليل.";
     return (e && e.message) || "حدث خطأ غير متوقع.";
   }

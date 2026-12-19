@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.12.9";
+  var VERSION = "3.12.11";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
@@ -93,7 +93,7 @@
   // re-subscribe to the current/lower plan; after expiry any plan is open.
   function planActionState(opts) {
     opts = opts || {};
-    if (opts.isOwner) return { kind: "owner", currentPlanName: "مالك المنصة",
+    if (opts.isOwner) return { kind: "owner", currentPlanName: "Administrator",
       canSubscribe: false, canExtend: false, canUpgrade: false, canChooseAny: false };
     var expired = !!opts.expired || opts.status === "expired" || opts.status === "cancelled";
     if (expired || !opts.currentPlanId)
@@ -104,7 +104,7 @@
   }
   function planActionFor(opts, plan, currentPlan) {
     var st = planActionState(opts);
-    if (st.kind === "owner") return { action: "owner", label: "باقتك الحالية: مالك المنصة", disabled: true };
+    if (st.kind === "owner") return { action: "owner", label: "باقتك الحالية: Administrator", disabled: true };
     if (st.canChooseAny) return { action: "choose", label: "اختيار باقة " + plan.name, disabled: false };
     if (currentPlan && plan.id === currentPlan.id)
       return { action: "extend", label: "تمديد باقتي الحالية " + plan.name, disabled: false, current: true };
@@ -438,7 +438,7 @@
     {id:"support",label:"الدعم والبريد الداخلي"},{id:"prioritySupport",label:"دعم أولوية"}];
   var PERMISSIONS=["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","payments.manage","networks.view","services.manage","discounts.manage","users.manage","support.manage","notifications.send","reports.view","settings.manage","audit.view","finance.manage","admin.manage","crm.manage","sales.manage","marketing.manage","governance.manage","legal.manage","vendors.manage","operations.manage"];
   var DEFAULT_ROLES=[
-    {id:"super_admin",label:"مالك البوابة",permissions:PERMISSIONS.slice(),locked:true},
+    {id:"super_admin",label:"Administrator",permissions:PERMISSIONS.slice(),locked:true},
     {id:"executive",label:"المدير التنفيذي",permissions:PERMISSIONS.filter(function(x){return x!=="users.manage";})},
     {id:"finance_manager",label:"المدير المالي",permissions:["dashboard.view","subscribers.view","subscriptions.manage","payments.manage","finance.manage","discounts.manage","reports.view","vendors.manage"]},
     {id:"subscriptions_manager",label:"مدير الاشتراكات",permissions:["dashboard.view","subscribers.view","subscribers.manage","plans.manage","subscriptions.manage","discounts.manage","notifications.send","reports.view","crm.manage"]},

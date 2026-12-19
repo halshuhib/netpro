@@ -179,14 +179,14 @@
     terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية التي تملكها أو تخول إدارتها، دون حظر أجهزة ودون إساءة أو وصول غير مصرح، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا، وقد تتوقف خدمة مدفوعة عند انتهاء الاشتراك مع بقاء بياناتك للاطلاع والتجديد.",
     privacy: "نجمع بيانات الحساب والتواصل والاشتراك والدعم والبيانات التقنية اللازمة للخدمة بموافقتك، وكلمة مرور مودمك تبقى في ذاكرة الوسيط المحلي على جهازك فقط، وبيانات كل مشترك معزولة عن غيره، ولا تُباع بياناتك ولا تُستخدم للترويج إلا بموافقتك، ويمكنك طلب تصحيح بياناتك أو أرشفتها عبر الدعم.",
     subscription: "لا توجد باقة مجانية دائمة. أول تسجيل يمنح تجربة 14 يومًا بالخدمات الأساسية فقط، ثم يلزم الترقية لاستمرار خدمات الاشتراك. الخروج من الحساب أو إلغاء التجديد لا يقطع اشتراكًا مدفوعًا؛ يستمر حتى نهاية مدته المدفوعة. التفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء.",
-    support: "الدعم داخل البوابة بتذكرة موثقة ورد من مالك المنصة أو موظف مخول، ولا تُطلب كلمة مرور المودم أو رمز تحقق في رسائل الدعم.",
+    support: "الدعم داخل البوابة بتذكرة موثقة ورد من Administrator أو موظف مخول، ولا تُطلب كلمة مرور المودم أو رمز تحقق في رسائل الدعم.",
     security: "أمن المعلومات: عزل بيانات كل مشترك، صلاحيات حسب الدور، سجل تدقيق، وكلمة مرور المودم في ذاكرة الوسيط المحلي فقط؛ لا ادعاء شهادة امتثال أو اعتماد حكومي قبل تحققه رسميًا.",
-    billing: "الدفع والفوترة: السداد تحويل أو محفظة باعتماد مالك المنصة بعد الاستلام، والفاتورة من المنصة ليست فوترة ZATCA معتمدة ما لم يُربط النظام ويُعتمد رسميًا؛ إن سُجل رقم ضريبي صحيح كان السعر شامل الضريبة وتُستخرج منه، وإن لم يوجد فلا ضريبة."
+    billing: "الدفع والفوترة: السداد تحويل أو محفظة باعتماد Administrator بعد الاستلام، والفاتورة من المنصة ليست فوترة ZATCA معتمدة ما لم يُربط النظام ويُعتمد رسميًا؛ إن سُجل رقم ضريبي صحيح كان السعر شامل الضريبة وتُستخرج منه، وإن لم يوجد فلا ضريبة."
   };
   function renderTerms() {
     var s = (pricingCache && pricingCache.settings) || {}, box = $("#termsBox"); if (!box) return;
     box.innerHTML = '<div class="card"><h2>الشروط والسياسات</h2>' +
-      "<p>هذه النصوص يضبطها مالك المنصة (الأدمن) وحده من لوحته، وتظهر لك هنا للقراءة فقط.</p>" +
+      "<p>هذه النصوص يضبطها Administrator (الأدمن) وحده من لوحته، وتظهر لك هنا للقراءة فقط.</p>" +
       "<h3>شروط الاستخدام</h3><p>" + esc(s.terms || DEFAULT_TERMS.terms) + "</p>" +
       "<h3>سياسة الخصوصية</h3><p>" + esc(s.privacy || DEFAULT_TERMS.privacy) + "</p>" +
       "<h3>الاشتراك والتجديد والإلغاء والاسترداد</h3><p>" + esc(s.subscriptionTerms || DEFAULT_TERMS.subscription) + "</p>" +
@@ -330,7 +330,7 @@
     return { all: all, used: all[key] || 0, limit: freeLimit(key) };
   }
   function freeCounterText(key) {
-    if (freeUnlimited()) return ownerSession ? "مالك المنصة: كامل خدمات أعلى باقة دون حد يومي ودون اشتراك." : "اشتراكك يفتح هذه الخدمة دون حد يومي.";
+    if (freeUnlimited()) return ownerSession ? "Administrator: كامل خدمات أعلى باقة دون حد يومي ودون اشتراك." : "اشتراكك يفتح هذه الخدمة دون حد يومي.";
     var u = freeUsage(key);
     return "المجاني اليوم: استخدمت " + u.used + " من " + u.limit + "، المتبقي " + Math.max(0, u.limit - u.used) + ".";
   }
@@ -648,11 +648,11 @@
   // ---- unified login: one «دخول» button, owner vs subscriber by email ----
   function signedInRole() {
     if (ownerSession && cloudUser && Cloud && Cloud.isOwner(cloudUser))
-      return { kind: "owner", label: "حسين — مالك المنصة" };
+      return { kind: "owner", label: "حسين — Administrator" };
     if (subscriberSession && state.account)
       return { kind: "subscriber", label: state.account.name + " — مشترك" };
     if (cloudUser && Cloud && Cloud.isOwner(cloudUser) && cloudUser.emailVerified)
-      return { kind: "owner", label: "حسين — مالك المنصة" };
+      return { kind: "owner", label: "حسين — Administrator" };
     return null;
   }
   function updateAuthButton() {
@@ -685,7 +685,7 @@
     return Cloud.signIn(OWNER_EMAIL, pw, remember).then(function (u) {
       if (!u.emailVerified) {
         return Cloud.sendVerify(u).then(function () { return Cloud.signOut(); })
-          .then(function () { throw new Error("بريد مالك المنصة غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق إلى بريدك. وثّقه ثم سجّل دخولك."); });
+          .then(function () { throw new Error("بريد Administrator غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق إلى بريدك. وثّقه ثم سجّل دخولك."); });
       }
       ownerSession = true; cloudUser = u; Cloud.loginLog({email:u.email,role:"super_admin"});
       return Cloud.ensureOwnerRecord().catch(function () {})
@@ -697,7 +697,7 @@
         }).catch(function () {})
         .then(function () {
           updateAuthButton(); closeAuthModal(); show("owner");
-          toast("أهلًا حسين، دخلت لوحة مالك المنصة." + (remember ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
+          toast("أهلًا حسين، دخلت لوحة Administrator." + (remember ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
         });
     });
   }
@@ -707,7 +707,7 @@
     var role = signedInRole();
     if (role && role.kind === "owner") {
       box.innerHTML = '<div class="card"><h3>أهلًا حسين ✅</h3>' +
-        ownerPlanCardHtml() + '<p>أنت داخل بصفتك <strong>مالك المنصة الأساسي</strong> (' + OWNER_EMAIL + ').</p>' +
+        ownerPlanCardHtml() + '<p>أنت داخل بصفتك <strong>Administrator الأساسي</strong> (' + OWNER_EMAIL + ').</p>' +
         '<div class="row"><button class="btn" id="authGoSystemOwner">دخول نظام الشبكة — كل الخدمات</button>' +
         '<button class="btn ghost" id="authGoOwner">إدارة البوابة</button>' +
         '<button class="btn ghost" id="authLogout">خروج</button></div></div>';
@@ -728,13 +728,13 @@
       return;
     }
     box.innerHTML = '<div class="card"><h3>دخول</h3>' +
-      '<p>أدخل بريدك وكلمة مرورك؛ يميّز النظام مالك المنصة عن المشترك تلقائيًا بالبريد.</p>' +
+      '<p>أدخل بريدك وكلمة مرورك؛ يميّز النظام Administrator عن المشترك تلقائيًا بالبريد.</p>' +
       '<form id="authLoginForm" method="post" autocomplete="on">' +
       '<label>البريد الإلكتروني</label><input id="authEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حسابك">' +
       '<label>كلمة المرور</label><div class="pw"><input id="authPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="authPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
       rememberHtml("authRemember") +
       '<p><button class="btn" id="authLoginBtn" type="submit">دخول</button></p>' +
-      '<p id="authOwnerFirst" class="hidden">أول مرة لمالك المنصة؟ ' +
+      '<p id="authOwnerFirst" class="hidden">أول مرة لدى Administrator؟ ' +
       '<button class="btn ghost" id="authOwnerSetPass" type="button">ضبط كلمة المرور وتوثيق البريد</button></p>' +
       '<div id="authResetStatus" aria-live="polite"></div></form></div>';
     bindEyes(box); bindRemember(box, "authRemember");
@@ -750,7 +750,7 @@
       Cloud.signUp(OWNER_EMAIL, pw, rememberValue(box, "authRemember"))
         .then(function (u) { return Cloud.sendVerify(u); })
         .then(function () { return Cloud.signOut(); })
-        .then(function () { toast("ضُبطت كلمة مرور مالك المنصة وأُرسل بريد التوثيق. وثّق بريدك ثم ادخل من زر «دخول»."); })
+        .then(function () { toast("ضُبطت كلمة مرور Administrator وأُرسل بريد التوثيق. وثّق بريدك ثم ادخل من زر «دخول»."); })
         .catch(function (e) { toast(Cloud.errAr(e)); });
     };
     box.querySelector("#authLoginForm").onsubmit = function (ev) {
@@ -782,30 +782,30 @@
   function renderOwner() {
     var box = $("#ownerBox"); if (!box) return;
     if (!Cloud || !Cloud.ready) {
-      box.innerHTML = '<div class="card"><h3>دخول مالك المنصة</h3><div class="notice err">' +
+      box.innerHTML = '<div class="card"><h3>دخول Administrator</h3><div class="notice err">' +
         esc(Cloud ? Cloud.initError : "Firebase غير محمّل") + ' حدّث الصفحة وتحقق من الإنترنت.</div></div>';
       return;
     }
     if (ownerSession && cloudUser && Cloud.isOwner(cloudUser)) {
-      box.innerHTML = ownerPlanCardHtml() + '<div class="card"><h3>لوحة مالك المنصة ✅</h3>' +
-        '<p>أهلًا حسين — حسابك مالك المنصة الأساسي الوحيد في Firebase: <strong dir="ltr">' + OWNER_EMAIL + '</strong> ' +
+      box.innerHTML = ownerPlanCardHtml() + '<div class="card"><h3>لوحة Administrator ✅</h3>' +
+        '<p>أهلًا حسين — حسابك Administrator الأساسي الوحيد في Firebase: <strong dir="ltr">' + OWNER_EMAIL + '</strong> ' +
         '(مالك فقط، لا مشترك، ولا يدخل عدّ العملاء أو الإيرادات، ولا يرى شبكات المشتركين).</p>' +
-        '<div class="row"><button class="btn ghost" id="ownerLogout">خروج مالك المنصة</button></div>' +
+        '<div class="row"><button class="btn ghost" id="ownerLogout">خروج Administrator</button></div>' +
         '<div id="ownerPanel"><p><span class="spinner"></span> جارٍ تحميل بيانات المنصة من Firestore…</p></div></div>';
       bindGo(box); renderOwnerPanel(box.querySelector("#ownerPanel"));
       box.querySelector("#ownerLogout").onclick = function () {
-        Cloud.signOut().then(function () { ownerSession = false; cloudUser = null; updateAuthButton(); renderOwner(); toast("خرجت من لوحة مالك المنصة ومُسحت جلستك من هذا الجهاز."); });
+        Cloud.signOut().then(function () { ownerSession = false; cloudUser = null; updateAuthButton(); renderOwner(); toast("خرجت من لوحة Administrator ومُسحت جلستك من هذا الجهاز."); });
       };
       return;
     }
-    box.innerHTML = '<div class="card"><h3>حساب مالك المنصة منشأ ✅ — دخول Firebase</h3>' +
-      '<p>حسابك مالك المنصة الأساسي الوحيد: <strong dir="ltr">' + OWNER_EMAIL + '</strong>. ' +
+    box.innerHTML = '<div class="card"><h3>حساب Administrator منشأ ✅ — دخول Firebase</h3>' +
+      '<p>حسابك Administrator الأساسي الوحيد: <strong dir="ltr">' + OWNER_EMAIL + '</strong>. ' +
       'أول مرة: اضبط كلمة مرورك بنفسك وسيصلك بريد توثيق؛ لا توجد كلمة مرور جاهزة في الكود، واللوحة لا تُفتح قبل توثيق بريدك.</p>' +
       '<form id="ownerLoginForm" method="post" autocomplete="on">' +
-      '<label>بريد مالك المنصة</label><input id="ownerEmail" name="username" type="email" dir="ltr" autocomplete="username" value="' + OWNER_EMAIL + '" readonly>' +
+      '<label>بريد Administrator</label><input id="ownerEmail" name="username" type="email" dir="ltr" autocomplete="username" value="' + OWNER_EMAIL + '" readonly>' +
       '<label>كلمة المرور (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="ownerPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
       rememberHtml("ownerRemember") +
-      '<p><button class="btn" id="ownerLogin" type="submit">دخول لوحة مالك المنصة</button> ' +
+      '<p><button class="btn" id="ownerLogin" type="submit">دخول لوحة Administrator</button> ' +
       '<button class="btn ghost" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> ' +
       '<button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>' +
       '<div id="ownerResetStatus" aria-live="polite"></div></form></div>';
@@ -822,16 +822,16 @@
       if (pw.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
       Cloud.signUp(OWNER_EMAIL, pw, rememberValue(box, "ownerRemember")).then(function (u) { return Cloud.sendVerify(u); })
         .then(function () { return Cloud.signOut(); })
-        .then(function () { toast("ضُبطت كلمة مرور مالك المنصة وأُرسل بريد التوثيق إلى " + OWNER_EMAIL + ". افتح بريدك ووثّقه ثم عد وسجّل دخولك."); })
+        .then(function () { toast("ضُبطت كلمة مرور Administrator وأُرسل بريد التوثيق إلى " + OWNER_EMAIL + ". افتح بريدك ووثّقه ثم عد وسجّل دخولك."); })
         .catch(function (e) { toast(Cloud.errAr(e)); });
     };
     box.querySelector("#ownerLogin").onclick = function () {
       var pw = box.querySelector("#ownerPass").value;
-      if (!pw) return toast("أدخل كلمة مرور مالك المنصة.");
+      if (!pw) return toast("أدخل كلمة مرور Administrator.");
       Cloud.signIn(OWNER_EMAIL, pw, rememberValue(box, "ownerRemember")).then(function (u) {
         if (!u.emailVerified) {
           return Cloud.sendVerify(u).then(function () { return Cloud.signOut(); })
-            .then(function () { toast("بريد مالك المنصة غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق. وثّق بريدك ثم سجّل دخولك."); });
+            .then(function () { toast("بريد Administrator غير موثّق بعد؛ أعدنا إرسال رسالة التوثيق. وثّق بريدك ثم سجّل دخولك."); });
         }
         ownerSession = true;
         return Cloud.ensureOwnerRecord().catch(function () {})
@@ -843,7 +843,7 @@
           })
           .catch(function () {})
           .then(function () {
-            updateAuthButton(); renderOwner(); toast("أهلًا حسين، دخلت لوحة مالك المنصة من Firebase." + (rememberValue(box, "ownerRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
+            updateAuthButton(); renderOwner(); toast("أهلًا حسين، دخلت لوحة Administrator من Firebase." + (rememberValue(box, "ownerRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط."));
           });
       }).catch(function (e) { toast(Cloud.errAr(e)); });
     };
@@ -888,7 +888,7 @@
     };
     box.querySelector("#loginBtn").onclick = function () {
       var email = box.querySelector("#loginEmail").value.trim().toLowerCase();
-      if (email === OWNER_EMAIL) { show("auth"); return toast("هذا بريد مالك المنصة؛ ادخل من لوحة «دخول» الموحدة وسيتعرف النظام عليك تلقائيًا."); }
+      if (email === OWNER_EMAIL) { show("auth"); return toast("هذا بريد Administrator؛ ادخل من لوحة «دخول» الموحدة وسيتعرف النظام عليك تلقائيًا."); }
       Cloud.signIn(email, box.querySelector("#loginPass").value, rememberValue(box, "loginRemember"))
         .then(function (u) { return loadCloudProfile(u); })
         .then(function () { updateAuthButton(); renderLogin(); toast("أهلًا " + state.account.name + "، دخلت حساب اشتراكك السحابي." + (rememberValue(box, "loginRemember") ? " جلستك محفوظة على هذا الجهاز." : " جلستك لهذا المتصفح فقط.")); })
@@ -962,7 +962,7 @@
   function ownerPlanCardHtml() {
     var top = topPlan();
     return '<div class="card owner-plan-card"><h3>باقتي الحالية</h3>' +
-      '<div class="price">مالك المنصة</div>' +
+      '<div class="price">Administrator</div>' +
       '<p><span class="badge">تعمل الآن</span> لك كامل مواصفات أعلى باقة' +
       (top ? ' «' + esc(top.name) + '»' : '') + ' بجميع خدماتها دون حدود مجانية ودون اشتراك، ' +
       'بالإضافة إلى إدارة البوابة. لا باقة اشتراك تشتريها، ولا تدخل عدّ العملاء أو الإيرادات، ولا ترى شبكات المشتركين.</p>' +
@@ -989,7 +989,7 @@
       g.innerHTML = ownerPlanCardHtml() + platformPlans().map(function (pl) {
         return '<div class="card"><h3>' + esc(pl.name) + '</h3><div class="price">' + pl.price +
           ' ر.س' + (pl.price ? '<small>/شهر</small>' : '') + '</div>' + priceVatNote(pl.price) +
-          '<p>' + esc(pl.desc) + '</p><p><span class="badge off">للمشتركين فقط — أنت مالك المنصة</span> ' +
+          '<p>' + esc(pl.desc) + '</p><p><span class="badge off">للمشتركين فقط — أنت Administrator</span> ' +
           '<button class="btn ghost" data-go="owner">إدارة هذه الباقة من لوحتي</button></p></div>';
       }).join("");
       g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
@@ -1012,7 +1012,7 @@
     }).join("");
     g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
     g.querySelectorAll("[data-plan-action]").forEach(function (b) {
-      b.onclick = function () { show("subscribe"); toast("اختر مدة الاشتراك والكوبون ثم اضغط زر باقتك لإرسال الطلب لاعتماد مالك المنصة."); };
+      b.onclick = function () { show("subscribe"); toast("اختر مدة الاشتراك والكوبون ثم اضغط زر باقتك لإرسال الطلب لاعتماد Administrator."); };
     });
   }
   renderPlans();
@@ -1289,7 +1289,7 @@
         var cloudSave = (Cloud && Cloud.ready)
           ? Cloud.createModelRequest(Object.assign({}, req, { consent: true }))
           : Promise.reject(new Error("cloud unavailable"));
-        cloudSave.then(function () { done("وصل طلب الإدراج إلى مالك المنصة في Firestore."); })
+        cloudSave.then(function () { done("وصل طلب الإدراج إلى Administrator في Firestore."); })
           .catch(function () {
             if (state.agent.paired) {
               agentPost("/api/support-request", { consent: true, request: req })
@@ -1445,9 +1445,9 @@
         }).join("") : '<div class="picture-empty"><strong>--</strong><p>لا اشتراكات نشطة أو تجريبية بعد.</p></div>') +
         '<p><button type="button" class="btn ghost saas-add" data-owner-jump="ownerContact">+ إدارة الاشتراكات</button></p></aside></div>';
       panel.innerHTML =
-        '<div class="portal-layout saas-layout"><aside class="side-nav saas-side approved-side" aria-label="قائمة مالك البوابة Super Admin">' +
-        '<h3>👑 مالك البوابة</h3><span class="badge">Super Admin — كامل الصلاحيات</span>' +
-         '<p class="side-subtitle">باقتي: مالك المنصة · أعلى باقة كاملة</p>' +
+        '<div class="portal-layout saas-layout"><aside class="side-nav saas-side approved-side" aria-label="قائمة Administrator Super Admin">' +
+        '<h3>👑 Administrator</h3><span class="badge">Super Admin — كامل الصلاحيات</span>' +
+         '<p class="side-subtitle">باقتي: Administrator · أعلى باقة كاملة</p>' +
         '<div class="side-group">التشغيل</div>' +
         '<button type="button" data-owner-jump="ownerHome">🏠 الرئيسية والإحصائيات</button>' +
         '<button type="button" data-owner-jump="ownerContact">👥 إدارة المشتركين</button>' +
@@ -1468,8 +1468,8 @@
         '<button type="button" data-owner-jump="ownerAudit">🧾 سجل العمليات</button></aside>' +
         '<div class="portal-content">' +
         '<div class="notice"><strong>Firebase مربوط ✅</strong> مشروع netpro-a4814 (Spark مجاني). ' +
-        'أنت مالك المنصة الأساسي الوحيد، وبيانات شبكات المشتركين معزولة عنك بقواعد Firestore.</div>' +
-        '<h4 id="ownerHome">رئيسية مالك البوابة — إحصائيات المنصة SaaS</h4>' +
+        'أنت Administrator الأساسي الوحيد، وبيانات شبكات المشتركين معزولة عنك بقواعد Firestore.</div>' +
+        '<h4 id="ownerHome">رئيسية Administrator — إحصائيات المنصة SaaS</h4>' +
         saasOverviewHtml +
         '<div class="grid saas-stats">' +
         '<div class="card stat-card"><h3>إجمالي المشتركين</h3><div class="price">'+stats.total+'</div><p>لا تشملك كمالك بوابة، والمؤرشفون مستبعدون.</p></div>' +
@@ -1610,7 +1610,7 @@
         '<p><button class="btn ghost" id="expAdd">تسجيل مصروف (قيد مزدوج)</button> ' +
         '<button class="btn ghost" id="financeExport">تصدير التقرير المالي CSV</button></p>' +
         '<h4>بيانات السجل الضريبي</h4><p>القاعدة حرفيًا: إن سجلت رقمًا ضريبيًا صحيحًا (15 رقمًا يبدأ وينتهي بـ3) فُرضت ضريبة 15% إجبارية على الفواتير، وسعر الباقة شامل وتُستخرج منه مع QR. وإن كان الحقل فارغًا أو غير صحيح فلا ضريبة إطلاقًا ولا تفعيل يدوي.</p>' +
-        '<div class="row"><div><label>الرقم الضريبي لمالك المنصة</label><input id="vatNumber" dir="ltr" placeholder="3xxxxxxxxxxxxx3" value="' +
+        '<div class="row"><div><label>الرقم الضريبي لدى Administrator</label><input id="vatNumber" dir="ltr" placeholder="3xxxxxxxxxxxxx3" value="' +
         esc((pricingCache && pricingCache.vatNumber) || "") + '"></div></div>' +
         '<p><span class="badge">' + (/^3\d{13}3$/.test((pricingCache && pricingCache.vatNumber) || "")
           ? "الضريبة مفروضة 15% برقم ضريبي صحيح مسجل" : "لا ضريبة — لا رقم ضريبي صحيح مسجل") + '</span></p>' +
@@ -1627,8 +1627,8 @@
         '<h4 id="ownerServices">التحكم المركزي بالخدمات</h4><p>فعّل أو عطّل أو قيّد خدمة لكل باقة من محرر الباقات، وامنح استثناء لمشترك من إعدادات خدمته، أو أوقف خدمة للصيانة على مستوى المنصة.</p>' +
         '<div class="check-grid">'+C.SERVICE_CATALOG.map(function(sv){var off=(pset.maintenanceServices||[]).indexOf(sv.id)!==-1;return '<label><input type="checkbox" style="width:auto" data-maintenance-service value="'+sv.id+'"'+(off?' checked':'')+'> صيانة/إيقاف '+esc(sv.label)+'</label>';}).join("")+'</div>' +
         '<p><button class="btn ghost" id="maintenanceSave">حفظ إيقاف الخدمات للصيانة</button></p>' +
-        '<h4 id="ownerUsers">إدارة المستخدمين والصلاحيات RBAC</h4><p>مالك البوابة Super Admin كامل الصلاحيات ولا يُعطّل ولا تُسحب صلاحياته. بقية الأدوار قابلة للتعديل وإنشاء أدوار جديدة.</p>' +
-        roles.map(function(r){return '<div class="card"><h3>'+esc(r.label)+' <small dir="ltr">'+esc(r.id)+'</small></h3><div class="check-grid">'+C.PERMISSIONS.map(function(pm){return '<label><input type="checkbox" style="width:auto" data-role-perm="'+esc(r.id)+'" value="'+pm+'"'+(r.locked||r.permissions.indexOf(pm)!==-1?' checked':'')+(r.locked?' disabled':'')+'> '+pm+'</label>';}).join("")+'</div>'+(r.locked?'<span class="badge">مقفل — مالك البوابة</span>':'<button class="btn ghost" data-role-save="'+esc(r.id)+'">حفظ صلاحيات الدور</button>')+'</div>';}).join("") +
+        '<h4 id="ownerUsers">إدارة المستخدمين والصلاحيات RBAC</h4><p>Administrator Super Admin كامل الصلاحيات ولا يُعطّل ولا تُسحب صلاحياته. بقية الأدوار قابلة للتعديل وإنشاء أدوار جديدة.</p>' +
+        roles.map(function(r){return '<div class="card"><h3>'+esc(r.label)+' <small dir="ltr">'+esc(r.id)+'</small></h3><div class="check-grid">'+C.PERMISSIONS.map(function(pm){return '<label><input type="checkbox" style="width:auto" data-role-perm="'+esc(r.id)+'" value="'+pm+'"'+(r.locked||r.permissions.indexOf(pm)!==-1?' checked':'')+(r.locked?' disabled':'')+'> '+pm+'</label>';}).join("")+'</div>'+(r.locked?'<span class="badge">مقفل — Administrator</span>':'<button class="btn ghost" data-role-save="'+esc(r.id)+'">حفظ صلاحيات الدور</button>')+'</div>';}).join("") +
         '<div class="row"><div><label>اسم دور جديد</label><input id="newRoleName" placeholder="مثال: مشرف منطقة"></div><div><label>معرف الدور</label><input id="newRoleId" dir="ltr" placeholder="region_admin"></div></div>' +
         '<p><button class="btn ghost" id="roleCreate">إنشاء دور جديد</button></p>' +
         '<h4>الموظفون</h4>'+(staffUsers.length?staffUsers.map(function(u){return '<p><strong>'+esc(u.name||"--")+'</strong> — '+esc(u.email)+' — الدور: '+esc(u.role)+' — '+(u.archived?'مؤرشف':'يعمل الآن')+' <button class="btn ghost" data-staff-archive="'+u.id+'">'+(u.archived?'استعادة الموظف':'أرشفة الموظف')+'</button></p>';}).join(""):'<p>لا موظفين بعد؛ أنشئ حساباتهم في Firebase Auth ثم عيّن الدور هنا ببريدهم.</p>') +
@@ -1637,7 +1637,7 @@
         '<p><button class="btn ghost" id="staffAdd">تعيين دور موظف</button></p>' +
         '<h4 id="ownerNotifications">الإشعارات</h4><p>إشعارات النظام والبريد الداخلي تعمل الآن. SMS وبوابات الدفع قابلة للتكامل لاحقًا دون ادعاء ربط أو تكلفة الآن.</p>' +
         '<h4 id="ownerReports">مركز التقارير التنفيذية</h4><p>مالي ومشتركون واشتراكات وباقات وتحويل تجربة وإلغاء وتجديد وموظفون ومبيعات ودعم وتشغيل وموردون وجودة — من بيانات حقيقية أو --. الإيرادات الصافية '+stats.netRevenue+' ر.س، المصروفات '+stats.expenses+'، الربح '+stats.netProfit+'، الأكثر مبيعًا '+esc(stats.bestPlan||"--")+'.</p><p><button type="button" class="btn" id="businessCsvBtn">تصدير سجلات الإدارة Excel/CSV</button> <button type="button" class="btn ghost" id="businessPrintBtn">طباعة / PDF التقرير</button></p>' +
-        '<h4 id="ownerSettings">إعدادات النظام والقيود والشروط — تحكم الأدمن فقط</h4><p>كل إعدادات النظام والقيود والشروط من هنا بيدك وحدك يا مالك المنصة؛ المشترك والزائر يريان نتيجتها قراءة فقط ولا يعدّلانها. الدفع تحويل باعتمادك بعد الاستلام، والأمان عزل Multi-Tenant وقواعد Firestore وتدقيق.</p>' +
+        '<h4 id="ownerSettings">إعدادات النظام والقيود والشروط — تحكم الأدمن فقط</h4><p>كل إعدادات النظام والقيود والشروط من هنا بيدك وحدك يا Administrator؛ المشترك والزائر يريان نتيجتها قراءة فقط ولا يعدّلانها. الدفع تحويل باعتمادك بعد الاستلام، والأمان عزل Multi-Tenant وقواعد Firestore وتدقيق.</p>' +
         '<div class="row"><div><label>اسم المنصة</label><input id="platformName" value="'+esc(pset.name||"نت برو NetPro")+'"></div></div>' +
         '<h5>قيود الخدمات المجانية اليومية (0 = إيقاف الخدمة مجانًا)</h5><div class="row">' +
         [["support","فحص الدعم"],["speed","فحص السرعة"],["coverage","فاحص التغطية"],["qr","QR الضيوف"],["schedule","حاسبة الجدولة"],["dns","دليل DNS"],["diag","التشخيص"]].map(function(f){
@@ -1754,7 +1754,7 @@
           if(act==="suspend")patch={status:"suspended"};
           if(act==="reactivate")patch={status:(x.expiresAt&&x.expiresAt>now)?"active":"expired",archived:false};
           Cloud.updateSubscriber(x.id,patch).then(function(){Cloud.audit({action:"subscriber."+act,by:OWNER_EMAIL,detail:x.email});
-            Cloud.notify({toUid:x.id,title:labels[act],body:"حدّث مالك البوابة حالة اشتراكك: "+labels[act]+". بياناتك محفوظة."}).catch(function(){});
+            Cloud.notify({toUid:x.id,title:labels[act],body:"حدّث Administrator حالة اشتراكك: "+labels[act]+". بياناتك محفوظة."}).catch(function(){});
             toast("تم «"+labels[act]+"» للمشترك "+x.name+".");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});});};});
       panel.querySelectorAll("[data-role-save]").forEach(function(b){b.onclick=function(){var role=roles.filter(function(r){return r.id===b.dataset.roleSave;})[0];var perms=[];
         panel.querySelectorAll('[data-role-perm="'+role.id+'"]:checked').forEach(function(el){perms.push(el.value);});
@@ -1764,7 +1764,7 @@
         if(!/^[a-z][a-z0-9_]{2,40}$/.test(id)||!name)return toast("أدخل اسم دور ومعرفًا إنجليزيًا صحيحًا.");
         Cloud.setDoc("staffRoles/"+id,{id:id,label:name,permissions:["dashboard.view"]}).then(function(){toast("أُنشئ الدور "+name+"; حدد صلاحياته ثم احفظ.");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
       panel.querySelector("#staffAdd").onclick=function(){var email=panel.querySelector("#staffEmail").value.trim().toLowerCase();var name=panel.querySelector("#staffName").value.trim();var role=panel.querySelector("#staffRole").value;
-        if(email===OWNER_EMAIL)return toast("مالك البوابة Super Admin لا يُعيّن موظفًا ولا تُسحب صلاحياته.");
+        if(email===OWNER_EMAIL)return toast("Administrator Super Admin لا يُعيّن موظفًا ولا تُسحب صلاحياته.");
         if(!name||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return toast("أدخل اسم الموظف وبريدًا صحيحًا.");
         Cloud.setDoc("staffUsers/"+email.replace(/[^a-z0-9]/g,"_"),{name:name,email:email,role:role,archived:false}).then(function(){Cloud.audit({action:"staff.assign",by:OWNER_EMAIL,detail:email+" "+role});
           toast("عُيّن دور الموظف "+name+".");renderOwnerPanel(panel);}).catch(function(e){toast(Cloud.errAr(e));});};
@@ -1812,8 +1812,8 @@
         b.onclick = function () {
           var approve = b.hasAttribute("data-approve");
           var r = reqs.filter(function (x) { return x.id === (b.dataset.approve || b.dataset.reject); })[0];
-          var note = approve ? "معتمد من مالك المنصة — التفعيل بعد الاستلام والحسم النظامي"
-                             : "مرفوض من مالك المنصة — تواصل بالبريد الداخلي";
+          var note = approve ? "معتمد من Administrator — التفعيل بعد الاستلام والحسم النظامي"
+                             : "مرفوض من Administrator — تواصل بالبريد الداخلي";
           confirmAction(approve ? "اعتماد طلب" : "رفض طلب",
             (approve ? "سيُعتمد طلب " : "سيُرفض طلب ") + r.kind + " — " + r.planName +
             " للمشترك " + r.username + ". الاعتماد لا يعني قبضًا؛ لا بيع أو قبض قبل الحسم النظامي.",
@@ -1834,7 +1834,7 @@
         b.onclick = function () {
           confirmAction("إغلاق وأرشفة طلب دعم", "سيُغلق الطلب ويُؤرشف دون حذف، ويبقى ظاهرًا في سجل الدعم.",
             function () {
-              Cloud.updateTicket(b.dataset.ticketClose, { status: "مغلق — رد مالك المنصة", archived: true })
+              Cloud.updateTicket(b.dataset.ticketClose, { status: "مغلق — رد Administrator", archived: true })
                 .then(function () { toast("أُغلق طلب الدعم وأُرشف دون حذف."); renderOwnerPanel(panel); })
                 .catch(function (e) { toast(Cloud.errAr(e)); });
             });
@@ -2006,7 +2006,7 @@
               Cloud.addLedger({ kind: "revenue", requestId: r.id, amount: r.finalPrice,
                 title: "إيراد " + r.kind + " — " + r.planName + " — " + r.username,
                 debit: "نقدية/محفظة", credit: "إيرادات اشتراكات", by: OWNER_EMAIL,
-                note: "سداد تحويل مثبت باعتماد مالك المنصة" })
+                note: "سداد تحويل مثبت باعتماد Administrator" })
                 .then(function () { var months=r.billing==="annual"?12:1;
                   return Promise.all([Cloud.updateRequest(r.id,{status:"paid",paymentConfirmedAt:Date.now()}),
                     Cloud.updateSubscriber(r.tenantId,{planId:r.planId,planName:r.planName,status:"active",
@@ -2157,7 +2157,7 @@
     var box = $("#accountBox");
     if (signedInRole() && signedInRole().kind === "owner") {
       box.innerHTML = ownerPlanCardHtml() +
-        '<div class="notice">أنت مالك المنصة؛ لا طلب اشتراك لك. استخدم كل خدمات أعلى باقة من نظام الشبكة، وأدر البوابة من لوحة مالك المنصة.</div>';
+        '<div class="notice">أنت Administrator؛ لا طلب اشتراك لك. استخدم كل خدمات أعلى باقة من نظام الشبكة، وأدر البوابة من لوحة Administrator.</div>';
       bindGo(box); return;
     }
     if (!state.account) {
@@ -2167,13 +2167,13 @@
         '<label>رقم الجوال *</label><input id="accMobile" name="tel" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">' +
         '<label>البريد الإلكتروني *</label><input id="accEmail" name="username" type="email" autocomplete="username">' +
         '<label>كود إحالة صديق (اختياري)</label><input id="accReferral" dir="ltr" placeholder="NP-XXXXXX">' +
-        '<p>الإحالة: إن اعتمد مالك المنصة إحالتك تحصل أنت وصاحب الكود على 10 أيام إضافية (بحد 5 إحالات معتمدة لصاحب الكود).</p>' +
+        '<p>الإحالة: إن اعتمد Administrator إحالتك تحصل أنت وصاحب الكود على 10 أيام إضافية (بحد 5 إحالات معتمدة لصاحب الكود).</p>' +
         '<p><label><input type="checkbox" id="accMarketing" style="width:auto"> أوافق على رسائل الترويج والعروض بالبريد أو واتساب (اختياري، ويمكن إلغاؤه)</label></p>' +
         '<p>لا توجد باقة مجانية دائمة. عند إنشاء حسابك تُمنح تجربة 14 يومًا بكامل الخدمات الأساسية فقط دون بطاقة، وبعدها تُطالب بالترقية لاستمرار خدمات الاشتراك. اختيار الباقة والمدة والكوبون يكون بعد انتهاء التجربة عند الترقية فقط، ولا بيع أو قبض قبل الحسم النظامي.</p>' +
         '<label>كلمة المرور</label><div class="pw"><input id="accPass" name="password" type="password" autocomplete="new-password"><button type="button" data-eye="accPass" aria-label="إظهار كلمة المرور">👁</button></div>' +
         rememberHtml("accRemember") +
         '<p><button class="btn" id="accCreate" type="submit">إنشاء الحساب وبدء تجربة 14 يومًا أساسية</button></p></form>' +
-        '</div><div class="notice">مالك المنصة؟ حسابك منفصل تمامًا: اضغط «دخول مالك المنصة» في الشريط العلوي.</div>';
+        '</div>';
       bindEyes(box); bindRemember(box, "accRemember");
       box.querySelector("#subscribeForm").onsubmit = function (ev) { ev.preventDefault(); };
       $("#accCreate").onclick = function () {
@@ -2182,8 +2182,8 @@
         if (!$("#accName").value.trim()) return toast("اسم المستخدم إلزامي؛ أدخله من فضلك.");
         if (!mobile) return toast("رقم الجوال غير صحيح؛ أدخل رقمًا سعوديًا يبدأ بـ05.");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("البريد الإلكتروني غير صحيح.");
-        if (email === OWNER_EMAIL) { show("owner");
-          return toast("هذا بريد مالك المنصة؛ لا يُسجل مشتركًا ولا يدخل عدّ العملاء أو الإيرادات. دخولك من «دخول مالك المنصة»."); }
+        if (email === OWNER_EMAIL) { show("auth");
+          return toast("هذا الحساب مسجل مسبقًا؛ سجّل دخولك من «دخول» وسيتعرف النظام على حسابك تلقائيًا."); }
         if ($("#accPass").value.length < 8) return toast("كلمة المرور 8 أحرف على الأقل.");
         var now = Date.now();
         Cloud.signUp(email, $("#accPass").value, rememberValue(box, "accRemember")).then(function (u) {
@@ -2240,7 +2240,7 @@
       "<p>اسم المستخدم: " + esc(state.account.name) + " — الجوال: " + esc(state.account.mobile) +
       " — البريد: " + esc(state.account.email) + " — موافقة الترويج: " + (state.account.marketingConsent ? "نعم" : "لا") + "</p></div>" +
       '<div class="card"><h3>الترقية والتمديد</h3><p>أثناء اشتراكك: تمديد باقتك الحالية أو الترقية لباقة أعلى فقط، ولا اشتراك جديد بباقتك الحالية أو أقل منها. بعد انتهاء الفترة يحق لك اختيار أي باقة.</p>' +
-      '<p>الطلبات المدفوعة بانتظار اعتماد مالك المنصة؛ لا بيع أو قبض قبل الحسم النظامي، والتفعيل بعد الاستلام واعتماده.</p>' +
+      '<p>الطلبات المدفوعة بانتظار اعتماد Administrator؛ لا بيع أو قبض قبل الحسم النظامي، والتفعيل بعد الاستلام واعتماده.</p>' +
       '<label>مدة الاشتراك</label><select id="upBilling"><option value="monthly">شهري</option>' +
       '<option value="annual">سنوي' + (annualDiscount() ? ' — خصم ' + annualDiscount() + '٪' : '') + '</option></select>' +
       couponFieldHtml() +
@@ -2254,12 +2254,12 @@
         return '<p><strong>' + esc(pl.name) + '</strong> — ' + pl.price + ' ر.س/شهر' + (vatRegistered() ? ' شامل الضريبة' : '') + ' — سنويًا ' + annualPrice(pl) + ' ر.س ' + btn + '</p>';
       }).join("") + '<div id="myRequests"><p><span class="spinner"></span> جارٍ تحميل طلباتي من Firestore…</p></div></div>' +
       '<div class="card"><h3>الإحالة والإشعارات</h3>' +
-      '<p>كود إحالتك: <strong dir="ltr">' + esc(state.account.referralCode || "--") + '</strong> — شاركه مع صديق؛ عند اعتماد مالك المنصة إحالته تحصلان على 10 أيام إضافية (بحد 5 إحالات معتمدة).</p>' +
+      '<p>كود إحالتك: <strong dir="ltr">' + esc(state.account.referralCode || "--") + '</strong> — شاركه مع صديق؛ عند اعتماد Administrator إحالته تحصلان على 10 أيام إضافية (بحد 5 إحالات معتمدة).</p>' +
       '<div id="myNotifications"><p><span class="spinner"></span> جارٍ تحميل إشعاراتك…</p></div></div>' +
       '<div class="card"><h3>الدعم والبريد الداخلي</h3>' +
-      '<label>موضوع الرسالة لمالك المنصة</label><input id="mailSubject" placeholder="مثال: سؤال عن الترقية">' +
+      '<label>موضوع الرسالة لدى Administrator</label><input id="mailSubject" placeholder="مثال: سؤال عن الترقية">' +
       '<label>رسالتك</label><textarea id="mailBody" rows="4" placeholder="اشرح طلبك دون كلمات مرور"></textarea>' +
-      '<p><button class="btn" id="mailSend">إرسال لمالك المنصة بالبريد الداخلي</button></p>' +
+      '<p><button class="btn" id="mailSend">إرسال لدى Administrator بالبريد الداخلي</button></p>' +
       '<div id="myMail"><p><span class="spinner"></span> جارٍ تحميل البريد الداخلي…</p></div></div>';
     var holder2 = { coupon: null }; bindCoupon(box, holder2);
     $("#goSystem").onclick = function () { show("system"); };
@@ -2282,20 +2282,20 @@
         var kind = b.hasAttribute("data-upgrade") ? (subscriptionExpired() ? "طلب اشتراك" : "طلب ترقية") : "طلب تمديد";
         var billing = $("#upBilling").value;
         confirmAction(kind + " إلى " + plan.name,
-          "سيُرسل الطلب لمالك المنصة بانتظار اعتماده. لا بيع أو قبض الآن، والتفعيل بعد الاستلام والحسم النظامي.",
+          "سيُرسل الطلب لدى Administrator بانتظار اعتماده. لا بيع أو قبض الآن، والتفعيل بعد الاستلام والحسم النظامي.",
           function () {
             addSubRequest(kind, plan, billing, holder2.coupon)
-              .then(function () { toast("أُرسل " + kind + " إلى " + plan.name + " وهو بانتظار اعتماد مالك المنصة."); renderAccount(); })
+              .then(function () { toast("أُرسل " + kind + " إلى " + plan.name + " وهو بانتظار اعتماد Administrator."); renderAccount(); })
               .catch(function (e) { toast(Cloud.errAr(e)); });
           });
       };
     });
     $("#mailSend").onclick = function () {
       var subject = $("#mailSubject").value.trim(), body = $("#mailBody").value.trim();
-      if (!subject || body.length < 3) return toast("اكتب موضوعًا ورسالة قصيرة لمالك المنصة.");
+      if (!subject || body.length < 3) return toast("اكتب موضوعًا ورسالة قصيرة لدى Administrator.");
       Cloud.sendMail({ fromUid: cloudUser.uid, fromEmail: state.account.email,
         toUid: "platform-owner", toEmail: OWNER_EMAIL, subject: subject, body: body })
-        .then(function () { toast("أُرسلت رسالتك لمالك المنصة بالبريد الداخلي."); renderAccount(); })
+        .then(function () { toast("أُرسلت رسالتك لدى Administrator بالبريد الداخلي."); renderAccount(); })
         .catch(function (e) { toast(Cloud.errAr(e)); });
     };
     $("#accLogout").onclick = function () {
@@ -2310,7 +2310,7 @@
       var el = $("#myRequests"); if (!el) return;
       el.innerHTML = reqs.length ? '<h4>طلباتي</h4>' + reqs.slice().reverse().map(function (r) {
         return '<p>' + esc(r.kind) + ' — ' + esc(r.planName) + ' — ' + r.finalPrice + ' ر.س — ' +
-          esc(r.status === "pending" ? "بانتظار اعتماد مالك المنصة" : r.status) +
+          esc(r.status === "pending" ? "بانتظار اعتماد Administrator" : r.status) +
           (r.ownerNote ? ' — ' + esc(r.ownerNote) : '') + ' — ' + fmtDate(r.createdAt) + '</p>';
       }).join("") : '<p>لا طلبات ترقية أو تجديد بعد.</p>';
     }).catch(function (e) { var el = $("#myRequests"); if (el) el.innerHTML = '<div class="notice err">' + esc(Cloud.errAr(e)) + '</div>'; });
@@ -2376,13 +2376,13 @@
   function renderSystem() {
     var box = $("#systemBox");
     if (signedInRole() && signedInRole().kind === "owner") {
-      box.innerHTML = ownerPlanCardHtml() + '<div class="card"><h3>دخول نظام الشبكة — مالك المنصة</h3>' +
+      box.innerHTML = ownerPlanCardHtml() + '<div class="card"><h3>دخول نظام الشبكة — Administrator</h3>' +
         '<p>تدخل بكامل مواصفات أعلى باقة وجميع خدماتها دون حدود مجانية ودون اشتراك، ' +
         'وتظهر أقسام إدارة البوابة منفصلة في القائمة الجانبية.</p>' +
         '<p><button class="btn" id="ownerEnterSystem">دخول كل الخدمات الآن</button></p></div>';
       bindGo(box);
       box.querySelector("#ownerEnterSystem").onclick = function () {
-        state.systemUser = { id: "owner", label: "مالك المنصة — أعلى باقة كاملة",
+        state.systemUser = { id: "owner", label: "Administrator — أعلى باقة كاملة",
           tabs: ["overview", "wifi", "sites", "speed", "devices", "services", "diag"] };
         state.net = C.emptyNetwork(); state.net.services = store.get("servicesReal", C.emptyServices());
         openDash();
@@ -2434,14 +2434,14 @@
     if (oldOwnerGroup) oldOwnerGroup.remove();
     if (signedInRole() && signedInRole().kind === "owner") {
       var grp = document.createElement("div"); grp.id = "ownerSideGroup";
-      grp.innerHTML = '<div class="side-group">إدارة البوابة — مالك المنصة</div>' +
-        '<button type="button" data-go="owner">👑 لوحة مالك المنصة</button>' +
+      grp.innerHTML = '<div class="side-group">إدارة البوابة — Administrator</div>' +
+        '<button type="button" data-go="owner">👑 لوحة Administrator</button>' +
         '<button type="button" data-go="owner">📦 إدارة الباقات والمشتركين</button>' +
         '<button type="button" data-go="owner">💰 الإدارة المالية والفوترة</button>' +
         '<button type="button" data-go="owner">💬 التواصل والدعم</button>';
       $("#dashTabs").appendChild(grp); bindGo(grp);
       $("#dashTitle").textContent = "بوابة إدارة الشبكة المنزلية الذكية";
-      banner.innerHTML = "👑 <strong>مالك المنصة:</strong> كامل مواصفات أعلى باقة بجميع خدماتها دون حدود مجانية ودون اشتراك، وأقسام إدارة البوابة منفصلة أسفل القائمة الجانبية. شبكتك الحقيقية فقط؛ ما لم يأتِ من مودمك يظهر فارغًا أو «--».";
+      banner.innerHTML = "👑 <strong>Administrator:</strong> كامل مواصفات أعلى باقة بجميع خدماتها دون حدود مجانية ودون اشتراك، وأقسام إدارة البوابة منفصلة أسفل القائمة الجانبية. شبكتك الحقيقية فقط؛ ما لم يأتِ من مودمك يظهر فارغًا أو «--».";
     }
     document.querySelectorAll("#dashTabs button[data-tab]").forEach(function (b) {
       b.classList.toggle("hidden", state.systemUser.tabs.indexOf(b.dataset.tab) === -1);
@@ -3238,7 +3238,7 @@
         pst = $("#portalSystemStatus"), bell = $("#dashBellCount");
     var userName = role && role.kind === "owner" ? "حسين الشهيب" :
       (state.account ? state.account.name : "--");
-    var userRole = role && role.kind === "owner" ? "مالك البوابة" :
+    var userRole = role && role.kind === "owner" ? "Administrator" :
       (state.systemUser ? state.systemUser.label : "--");
     if (name) name.textContent = userName;
     if (r) r.textContent = userRole;
@@ -3270,7 +3270,7 @@
     }
     var subName, subNote, subPct = null, subBtn;
     if (role && role.kind === "owner") {
-      subName = "مالك البوابة"; subNote = "كامل مواصفات أعلى باقة بجميع خدماتها دون اشتراك";
+      subName = "Administrator"; subNote = "كامل مواصفات أعلى باقة بجميع خدماتها دون اشتراك";
       subBtn = '<button type="button" class="btn picture-upgrade" data-go="owner">إدارة البوابة</button>';
     } else if (state.account) {
       var eff = C.effectiveSubscriptionStatus(state.account);
@@ -3474,7 +3474,7 @@
       '<p><button class="btn" id="covAdd"'+ro+'>إضافة نقطة قياس</button></p><p>قس الإشارة من جوالك في كل غرفة وأدخلها؛ نقاط أضعف من -75 تحتاج موسّعًا أو نقل المودم.</p></div>'+
     '<div class="card"><h3>10) دعم داخل النظام وطلب تطوير طراز</h3>'+
       '<label>نوع الطلب</label><select id="ticketCat"><option>مشكلة اتصال</option><option>طلب تطوير طراز مودم</option><option>سؤال عن خدمة</option><option>أخرى</option></select>'+
-      '<label>رسالتك لمالك المنصة</label><textarea id="ticketMsg" rows="4" placeholder="اشرح المشكلة أو طراز مودمك دون كلمات مرور"></textarea>'+
+      '<label>رسالتك لدى Administrator</label><textarea id="ticketMsg" rows="4" placeholder="اشرح المشكلة أو طراز مودمك دون كلمات مرور"></textarea>'+
       '<p><button class="btn" id="ticketBtn">إرسال طلب الدعم</button> <button class="btn ghost" data-go-support="1">طلب إدراج طراز غير مدرج</button></p>'+
       (v.tickets.length?'<h4>طلباتي</h4>'+v.tickets.slice().reverse().map(function(t){return '<p>'+esc(t.at)+' — '+esc(t.category)+' — '+esc(t.status)+'<br>'+esc(t.message)+'</p>';}).join(""):'<p>لا طلبات دعم بعد.</p>')+'</div>';
     // bindings
@@ -3558,12 +3558,12 @@
     var tb=$("#ticketBtn"); if(tb)tb.onclick=function(){
       var msg=$("#ticketMsg").value.trim();
       if(msg.length<5)return toast("اكتب وصفًا قصيرًا للمشكلة دون كلمات مرور.");
-      confirmAction("إرسال طلب الدعم","سيُحفظ طلبك لمالك المنصة داخل النظام. لا ترسل كلمة مرور مودمك أبدًا.",function(){
-        var ticket={at:new Date().toISOString(),category:$("#ticketCat").value,message:msg,status:"مفتوح — بانتظار مالك المنصة"};
+      confirmAction("إرسال طلب الدعم","سيُحفظ طلبك لدى Administrator داخل النظام. لا ترسل كلمة مرور مودمك أبدًا.",function(){
+        var ticket={at:new Date().toISOString(),category:$("#ticketCat").value,message:msg,status:"مفتوح — بانتظار Administrator"};
         v.tickets.push(ticket);persistSvc();
         var send=(cloudUser&&state.account)?Cloud.createTicket({tenantId:cloudUser.uid,email:state.account.email,
           category:ticket.category,message:msg,status:ticket.status}):Promise.reject(new Error("no cloud session"));
-        send.then(function(){renderTab("services");toast("وصل طلب الدعم إلى مالك المنصة في Firestore.");})
+        send.then(function(){renderTab("services");toast("وصل طلب الدعم إلى Administrator في Firestore.");})
           .catch(function(){renderTab("services");toast("حُفظ طلب الدعم على هذا الجهاز؛ تعذر إرساله سحابيًا الآن.");});});};
     body.querySelectorAll("[data-go-support]").forEach(function(b){b.onclick=function(){show("support");};});
   }
