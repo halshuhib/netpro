@@ -95,7 +95,7 @@
     var isNav = !!navTarget || el.hasAttribute("data-tab") || el.hasAttribute("data-auth-tab") ||
       el.hasAttribute("data-open-auth") || el.id === "authModalClose" ||
       el.hasAttribute("data-owner-jump") ||
-      el.hasAttribute("data-home-jump") || el.id === "sideToggle" ||
+      el.hasAttribute("data-home-jump") || el.hasAttribute("data-mobile-jump") || el.id === "mobileAccountBtn" || el.id === "sideToggle" ||
       !!(el.closest && (el.closest(".side-nav") || el.closest("#mainNav")));
     if (isNav || isToggle || el.id === "wizNext" || el.id === "wizRestart" || el.id === "autoStartBtn" || el.id === "autoStartBtn2" || el.id === "autoStopBtn") {
       actionSeq++; clearActionBusy(activeActionEl); hideActionStatus(); return;
@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3130#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3131#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -3753,7 +3753,7 @@
     });
   }
 
-  // ---- v3.13.0 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.13.1 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump); };
   });
