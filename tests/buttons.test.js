@@ -32,7 +32,8 @@ for (const b of buttons) {
     const bound =
       js.includes("[" + d + "]") || js.includes("[" + d + "^=") ||
       (d === "data-view" && js.includes("#mainNav button")) ||
-      (d === "data-tab" && js.includes("#dashTabs button"));
+      (d === "data-tab" && js.includes("#dashTabs button")) ||
+      (d === "data-mobile-target" && js.includes("dataset.mobileTarget"));
     assert(bound, "button " + d + " has no handler binding: " + b);
   }
   audited++;
@@ -51,7 +52,7 @@ for (const t of ["renderSupportForm(v.cap)", "نُزّل تقرير التشخي
   "تم تغيير الثيم", "freeSchedBtn", "freeGuestBtn", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.13.2") && js.includes("toastOk"));
+assert(html.includes("3.13.3") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +
