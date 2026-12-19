@@ -1,6 +1,6 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache">
 <title>حوّلها | بوابة تحويل الملفات العربية</title>
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b63ce"><meta name="color-scheme" content="light"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="حوّلها"><link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png"><link rel="icon" href="../assets/icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet"><meta name="theme-color" content="#e5322d"><meta name="color-scheme" content="light"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="حوّلها"><link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png"><link rel="icon" href="../assets/icons/icon-192.png">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
@@ -35,16 +35,100 @@ button{color:#ffffff}
 #successBox{background:#ffffff!important;color:#0a2540!important}
 .eye button{background:#e8f1ff!important;color:#0a2540!important}
 #barTxt{color:#0a2540;font-weight:bold}
+
+/* ===== v5: reference design (red iLovePDF-like, Cairo, workspace, dropzone) ===== */
+:root{color-scheme:light only;--brand:#e5322d;--brand-d:#c81e1e;--ink:#1e293b;--mut:#475569;--line:#e2e8f0}
+html{background:#f8fafc!important}
+body{font-family:'Cairo',system-ui,Tahoma,sans-serif!important;background:#f8fafc!important;color:var(--ink)!important}
+header{background:#ffffff!important;color:var(--ink)!important;padding:14px 20px!important;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 1px 8px #0000000d}
+header .logo{font-size:26px;font-weight:900;color:var(--brand)!important;margin:0}
+header .logo span{color:var(--ink)}
+header h1,header p{color:var(--ink)!important}
+.badge{background:#fef2f2!important;color:#991b1b!important;border:1px solid #fecaca;font-weight:700}
+main{max-width:1180px;padding:18px 16px 40px}
+#hero{text-align:center;padding:34px 12px 10px}
+#hero h1{font-size:clamp(28px,6vw,44px);font-weight:900;color:var(--ink);margin:0 0 10px;line-height:1.35}
+#hero h1 b{color:var(--brand)}
+#hero p{color:var(--mut);font-size:17px;max-width:720px;margin:0 auto 14px;line-height:1.9}
+#hero .chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#hero .chips span{background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:14px;font-weight:700;color:var(--mut)}
+h1,h2,h3,label{color:var(--ink)}
+.card{background:#fff!important;color:var(--ink)!important;border:1px solid var(--line);border-radius:18px;box-shadow:0 2px 14px #0f172a0d}
+.small,.tool p{color:var(--mut)!important}
+button{background:var(--brand);color:#fff;font-family:inherit;font-weight:800;border-radius:12px;padding:12px 20px;min-height:48px}
+button:hover{background:var(--brand-d)}
+button:disabled{opacity:.55}
+button.ghost{background:#fff!important;color:var(--ink)!important;border:1.5px solid var(--line)}
+.cats{justify-content:center;margin:16px 0}
+.cat{background:#fff!important;color:var(--mut)!important;border:1.5px solid var(--line)!important;font-family:inherit}
+.cat.on{background:var(--brand)!important;color:#fff!important;border-color:var(--brand)!important}
+.grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+@media(max-width:560px){.grid{grid-template-columns:1fr 1fr;gap:10px}.tool p{display:none}.tool h3{font-size:15px}}
+.tool{transition:transform .15s,box-shadow .15s}
+.tool:hover{transform:translateY(-3px);box-shadow:0 10px 26px #0f172a1a;outline:none}
+.tool .ic{width:52px;height:52px;border-radius:14px;display:flex!important;align-items:center;justify-content:center;font-size:28px;background:var(--cbg,#fef2f2);margin-bottom:12px}
+.tool.sel{outline:3px solid var(--brand);background:#fff7f7}
+.steps .step{background:#fff;color:var(--mut);border:1px solid var(--line)}
+.steps .step.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.steps .step.done{background:#16a34a;color:#fff}
+#status{background:#fffbeb!important;color:#713f12!important;border:1.5px solid #f59e0b;border-radius:14px}
+.tab{background:#f1f5f9!important;color:var(--ink)!important}
+.tab.on{background:var(--brand)!important;color:#fff!important}
+input,select,textarea{border:1.5px solid #cbd5e1!important;border-radius:12px;font-family:inherit;padding:12px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--brand);border-color:var(--brand)!important}
+.eye button{background:#f1f5f9!important;color:var(--ink)!important;min-height:40px}
+.req{background:#f8fafc!important;color:var(--ink)!important;border-color:var(--line)}
+#barWrap{background:#fee2e2}
+#bar{background:linear-gradient(90deg,#f87171,var(--brand))}
+#resultCard{border:2px solid #16a34a}
+#wsBar{display:none;margin:6px 0 14px}
+body.ws #wsBar{display:block}
+body.ws #hero,body.ws #toolsHead,body.ws #cats,body.ws #tools{display:none!important}
+#fileCard{display:none}
+body.ws #fileCard{display:block}
+#wsBar .wsTop{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#wsBar .wsIc{width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:30px;background:var(--cbg,#fef2f2)}
+#wsBar h2{margin:0;font-size:26px;font-weight:900}
+#wsBar p{margin:2px 0 0;color:var(--mut)}
+#dropZone{border:2.5px dashed #fca5a5;background:#fff7f7;border-radius:20px;padding:38px 18px;text-align:center;cursor:pointer;margin:14px 0;transition:background .15s,border-color .15s}
+#dropZone:hover,#dropZone.over{background:#fef2f2;border-color:var(--brand)}
+#dropZone .dzIc{font-size:52px;display:block;margin-bottom:8px}
+#dropZone h3{margin:0 0 6px;font-size:20px;font-weight:800}
+#dropZone p{margin:0;color:var(--mut)}
+#dropZone .dzBtn{display:inline-block;margin-top:14px;background:var(--brand);color:#fff;font-weight:800;border-radius:12px;padding:12px 26px}
+#fileList{display:none;margin:10px 0}
+.fileRow{display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0}
+.fileRow .fn{flex:1;font-weight:700;word-break:break-all}
+.fileRow .fs{color:var(--mut);font-size:13px;white-space:nowrap}
+.fileRow button{background:#fff!important;color:#dc2626!important;border:1.5px solid #fecaca;min-height:40px;padding:6px 12px}
+#fileActions{display:none;gap:8px;flex-wrap:wrap;margin:8px 0}
+#toasts{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));inset-inline:16px;z-index:10000;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{background:#1e293b;color:#fff;font-weight:700;border-radius:14px;padding:13px 20px;box-shadow:0 10px 30px #0004;max-width:520px;text-align:center;animation:tin .25s}
+.toast.ok{background:#15803d}.toast.err{background:#b91c1c}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}to{opacity:1}}
+#xlPreview{display:none;margin-top:14px;overflow:auto;max-height:340px;border:1px solid var(--line);border-radius:12px}
+#xlPreview table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
+#xlPreview td,#xlPreview th{border:1px solid #e2e8f0;padding:7px 10px;text-align:right;white-space:nowrap;color:var(--ink)}
+#ocrCopy{display:none;background:#0f766e;margin-top:10px}
+#accountCard{margin-top:26px}
+#doneBar{background:#16a34a}
 </style></head>
-<body><header><h1>حوّلها 📄</h1><p>بوابة تحويل ملفات عربية RTL وإنجليزية — ملفاتك تُعالج في متصفحك ولا تُرفع لخادم.</p><span class="badge" id="quota">جارٍ التحقق من الحساب…</span> <span class="badge" id="pendingBadge" style="display:none;background:#dc2626;color:#fff"></span> <button id="installBtn" style="display:none;padding:7px 12px">📱 تثبيت التطبيق</button> <span class="badge">نسخة 2026-12-19-4</span></header>
+<body><header><p class="logo">حوّلها<span> 📄</span></p><span class="badge" id="quota">جارٍ التحقق من الحساب…</span><span class="badge" id="pendingBadge" style="display:none;background:#dc2626!important;color:#fff!important"></span><button id="installBtn" class="ghost" style="display:none;padding:8px 14px;min-height:42px">📱 تثبيت التطبيق</button><button class="ghost" style="padding:8px 14px;min-height:42px" onclick="document.getElementById('accountCard').scrollIntoView({behavior:'smooth'})">حسابي والاشتراك</button><span class="badge">نسخة 2026-12-19-5</span></header>
 <main>
+<section id="hero"><h1>كل أدوات PDF والملفات في مكان واحد، <b>بخصوصية مطلقة</b></h1><p>حوّل وادمج واضغط وحرّر ملفاتك العربية مباشرة في متصفحك — ملفاتك لا تُرفع إلى أي خادم، وتبقى على جهازك من البداية إلى النهاية.</p><div class="chips"><span>🔒 معالجة محلية في متصفحك</span><span>🎁 5 ملفات مجانية شهرياً</span><span>⭐ اشتراك 5 ريالات شهرياً بلا حد</span><span>📱 يعمل كتطبيق على آيفون</span></div></section>
 <div class="steps" id="steps"><div class="step on">1️⃣ اختيار نوع التحويل</div><div class="step">2️⃣ اختيار الملف</div><div class="step">3️⃣ تحميل الملف</div><div class="step">4️⃣ المعالجة</div><div class="step">5️⃣ التنزيل</div></div>
 <div id="status">اختر نوع التحويل أولًا.</div>
-<h2>1️⃣ اختيار نوع التحويل</h2><p class="small">أدوات ملفات عربية في متصفحك — اختر فئة ثم أداة، وستنتقل مباشرة لاختيار الملف.</p><div class="cats" id="cats"></div><div class="grid" id="tools"></div>
+<div id="toolsHead" style="text-align:center"><h2 style="font-size:26px;font-weight:900;margin:18px 0 4px">اختر أداتك</h2><p class="small">15 أداة عربية في متصفحك — اختر فئة ثم أداة، وستفتح مساحة عملها مباشرة.</p></div><div class="cats" id="cats"></div><div class="grid" id="tools"></div>
 <section class="card" id="processCard" style="display:none"><h2>جارٍ المعالجة…</h2><div id="barWrap"><div id="bar"></div></div><p id="barTxt">0%</p></section>
-<section class="card" id="resultCard"><h2>✅ انتهت المعالجة</h2><p id="resultName"></p><button id="dlBtn" style="background:#16a34a;font-size:20px">⬇️ تنزيل الملف</button><br><br><button onclick="resetFlow()">تحويل ملف آخر</button></section>
+<section class="card" id="resultCard"><h2>✅ انتهت المعالجة</h2><p id="resultName"></p><button id="dlBtn" style="background:#16a34a;font-size:20px">⬇️ تنزيل الملف</button><br><br><button onclick="resetFlow()">تحويل ملف آخر</button><br><button id="ocrCopy" onclick="copyOcr()">📋 نسخ النص المستخرج</button><div id="xlPreview"></div></section>
 <div id="successModal" role="dialog" aria-modal="true" aria-label="نجحت العملية"><div id="successBox"><div class="ok">✅</div><h2>نجحت العملية</h2><p>انتهت المعالجة بنجاح، وملفك جاهز الآن.</p><p id="modalName" style="font-weight:bold"></p><button id="modalDl">⬇️ تنزيل الملف بعد المعالجة</button><button id="modalClose">إغلاق</button></div></div>
-<section class="card"><h2 id="toolTitle">2️⃣ اختيار الملف</h2><p class="small" id="chosenTool"></p><input type="file" id="file" multiple>
+<section id="wsBar"><button class="ghost" onclick="backToTools()">↩ العودة لجميع الأدوات</button>
+<div class="wsTop" style="margin-top:14px"><div class="wsIc" id="wsIc">📄</div><div><h2 id="wsTitle">الأداة</h2><p id="wsDesc"></p></div></div></section>
+<section class="card" id="fileCard"><h2 id="toolTitle">2️⃣ اختيار الملف</h2><p class="small" id="chosenTool"></p>
+<div id="dropZone" role="button" tabindex="0" aria-label="اختيار الملفات"><span class="dzIc">☁️</span><h3>اسحب الملفات وأفلتها هنا، أو انقر للاختيار</h3><p id="acceptHint">ملفاتك تُعالج في متصفحك ولا تُرفع لخادم.</p><span class="dzBtn">اختيار الملفات</span></div>
+<input type="file" id="file" multiple style="display:none">
+<div id="fileList"></div>
+<div id="fileActions"><button class="ghost" onclick="addMoreFiles()">➕ إضافة المزيد</button><button class="ghost" onclick="clearFiles()">🗑 مسح الكل</button></div>
 <label>خيار إضافي</label><select id="opt"><option value="normal">ضغط عادي / افتراضي</option><option value="medium">ضغط متوسط</option><option value="max">ضغط قصوى</option><option value="90">تدوير 90°</option><option value="180">تدوير 180°</option><option value="270">تدوير 270°</option></select>
 <input id="pages" placeholder="صفحات للتقسيم مثال 1-3,5 (اختياري)"><input id="pass" type="password" placeholder="كلمة مرور الحماية (لأداة الحماية)">
 <button id="run" onclick="run()">4️⃣ بدء المعالجة</button></section><section class="card" id="previewCard" style="display:none"><h2>معاينة المستند والتحكم بالأوراق</h2><p class="small">اسحب الورقة لنقلها أو استخدم الأسهم، واحذف أو دوّر كل ورقة، ثم نزّل الناتج.</p><div id="thumbs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px"></div><h3>كتابة نص على الصفحة</h3><input id="editText" placeholder="النص المراد إضافته"><label>الصفحة</label><input id="editPage" type="number" value="1" min="1"><label>الخط</label><select id="editFont"><option>Tahoma</option><option>Arial</option><option>Times New Roman</option></select><label>الحجم</label><input id="editSize" type="number" value="18"><label>اللون</label><input id="editColor" type="color" value="#0b63ce"><label>المحاذاة</label><select id="editAlign"><option value="right">يمين RTL</option><option value="center">وسط</option><option value="left">يسار</option></select><label>الموضع العمودي % من الأعلى</label><input id="editY" type="number" value="10" min="0" max="95"><button onclick="addText()">إضافة النص للمعاينة</button><div id="textList"></div><button onclick="downloadEdited()">تنزيل PDF بعد التعديل</button></section>
@@ -91,7 +175,7 @@ button{color:#ffffff}
 </div>
 <p class="small" id="iosHint" style="display:none">📱 لتثبيت «حوّلها» كتطبيق على آيفون: اضغط زر المشاركة في سفاري ثم «إضافة إلى الشاشة الرئيسية».</p>
 </section>
-</main><button id="doneBar">✅ انتهى التحويل — اضغط لحفظ الملف</button><script>
+</main><div id="toasts"></div><button id="doneBar">✅ انتهى التحويل — اضغط لحفظ الملف</button><script>
 try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'}catch(e){}
 const CATS=[['all','الكل'],['organize','تنظيم PDF'],['from','تحويل من PDF'],['to','تحويل إلى PDF'],['improve','تحسين PDF'],['edit','تعديل PDF'],['protect','حماية PDF']];
 const TOOLS=[
@@ -111,14 +195,18 @@ const TOOLS=[
 ['edit','تعديل وتنظيم الأوراق','edit','✏️','عاين الأوراق وانقلها واحذف ودوّر وأضف نصًا منسقًا.'],
 ['protect','حماية PDF','protect','🔒','احمِ مستندك بكلمة مرور فتح.']];
 let cat='all';
+const PALETTE=['#fef2f2','#eff6ff','#f0fdf4','#fff7ed','#faf5ff','#ecfeff','#fdf2f8','#fefce8'];
 function renderTools(){$('cats').innerHTML=CATS.map(c=>`<span class="cat${c[0]===cat?' on':''}" onclick="cat='${c[0]}';renderTools();status('عرض أدوات فئة: ${c[1]}')">${c[1]}</span>`).join('');
-$('tools').innerHTML=TOOLS.filter(t=>cat==='all'||t[2]===cat).map(t=>`<div class="card tool${t[0]===tool?' sel':''}" onclick="pick('${t[0]}','${t[1]}',this)"><span class="ic">${t[3]}</span><h3>${t[1]}</h3><p>${t[4]}</p></div>`).join('')}
+$('tools').innerHTML=TOOLS.filter(t=>cat==='all'||t[2]===cat).map(t=>`<div class="card tool${t[0]===tool?' sel':''}" onclick="pick('${t[0]}','${t[1]}',this)"><span class="ic" style="--cbg:${PALETTE[TOOLS.indexOf(t)%PALETTE.length]}">${t[3]}</span><h3>${t[1]}</h3><p>${t[4]}</p></div>`).join('')}
 let tool='pdf-word';const $=id=>document.getElementById(id);
 $('tools').innerHTML=TOOLS.map(t=>`<div class="card tool" onclick="pick('${t[0]}','${t[1]}',this)"><h3>${t[1]}</h3></div>`).join('');
 let resultBlob=null,resultName='';
 function setStep(n){[...document.querySelectorAll('#steps .step')].forEach((e,i)=>{e.className='step'+(i+1<n?' done':i+1===n?' on':'')})}
-function pick(t,n,el){tool=t;if(t==='rotate'&&!['90','180','270'].includes($('opt').value))$('opt').value='90';if(t==='compress'&&!['normal','medium','max'].includes($('opt').value))$('opt').value='normal';document.querySelectorAll('.tool').forEach(e=>e.classList.remove('sel'));if(el)el.classList.add('sel');$('chosenTool').textContent='نوع التحويل المختار: '+n;$('toolTitle').textContent='2️⃣ اختيار الملف — '+n;setStep(2);status('✅ اخترت: '+n+' — الآن 2️⃣ اختر الملف من جهازك.');document.querySelector('#file').scrollIntoView({behavior:'smooth',block:'center'})}
-function resetFlow(){resultBlob=null;hideSuccess();$('doneBar').classList.remove('show');$('resultCard').style.display='none';$('file').value='';setStep(1);status('اختر نوع التحويل أولًا.');window.scrollTo({top:0,behavior:'smooth'})}
+const ACCEPT={'merge':['.pdf','ملفات PDF (يمكن اختيار أكثر من ملف للدمج)'],'split':['.pdf','ملف PDF واحد'],'rotate':['.pdf','ملف PDF واحد'],'pdf-word':['.pdf','ملف PDF واحد'],'pdf-excel':['.pdf','ملف PDF واحد'],'pdf-ppt':['.pdf','ملف PDF واحد'],'pdf-images':['.pdf','ملف PDF واحد'],'word-pdf':['.docx','ملف Word بصيغة docx'],'excel-pdf':['.xlsx,.xls,.csv','ملف Excel أو CSV'],'ppt-pdf':['.pptx','ملف PowerPoint بصيغة pptx'],'images-pdf':['image/*','صور PNG أو JPG أو WebP (يمكن اختيار أكثر من صورة)'],'compress':['.pdf','ملف PDF واحد'],'ocr':['.pdf,image/*','ملف PDF أو صورة'],'edit':['.pdf','ملف PDF واحد'],'protect':['.pdf','ملف PDF واحد']};
+function pick(t,n,el){tool=t;if(t==='rotate'&&!['90','180','270'].includes($('opt').value))$('opt').value='90';if(t==='compress'&&!['normal','medium','max'].includes($('opt').value))$('opt').value='normal';document.querySelectorAll('.tool').forEach(e=>e.classList.remove('sel'));if(el)el.classList.add('sel');let meta=TOOLS.find(x=>x[0]===t)||[];$('wsTitle').textContent=n;$('wsDesc').textContent=meta[4]||'';$('wsIc').textContent=meta[3]||'📄';$('wsIc').style.setProperty('--cbg',PALETTE[TOOLS.indexOf(meta)%PALETTE.length]);let ac=ACCEPT[t]||['',''];$('file').accept=ac[0];$('acceptHint').textContent='المقبول هنا: '+ac[1]+' — وملفاتك تُعالج في متصفحك ولا تُرفع لخادم.';$('chosenTool').textContent='نوع التحويل المختار: '+n;$('toolTitle').textContent='اختيار الملف — '+n;document.body.classList.add('ws');setStep(2);status('✅ اخترت: '+n+' — الآن اسحب ملفك أو انقر منطقة الرفع لاختياره.');toast('فتحت مساحة عمل: '+n,'ok');window.scrollTo({top:0,behavior:'smooth'})}
+function backToTools(){document.body.classList.remove('ws');setStep(1);status('اختر نوع التحويل أولًا.');window.scrollTo({top:0,behavior:'smooth'})}
+function toast(msg,kind){let box=$('toasts');if(!box)return;let d=document.createElement('div');d.className='toast'+(kind?' '+kind:'');d.textContent=msg;box.appendChild(d);setTimeout(()=>{d.style.opacity='0';setTimeout(()=>d.remove(),300)},3600)}
+function resetFlow(){resultBlob=null;hideSuccess();$('doneBar').classList.remove('show');$('resultCard').style.display='none';clearFiles(true);backToTools()}
 function isIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 async function doDownload(btn){if(!resultBlob){status('⚠️ لا ملف جاهز بعد.');return}
  /* iPhone: تنزيل blob الصامت لا يصل لمجلد التنزيلات غالبًا، فالمشاركة/الحفظ في الملفات هي الطريق الفعلي */
@@ -146,7 +234,7 @@ function download(blob,name){consumeFile();resultBlob=blob;resultName=name;clear
  $('dlBtn').textContent=$('modalDl').textContent;$('doneBar').textContent='✅ انتهى التحويل: '+name+' — اضغط للحفظ';
  setStep(5);status('✅ انتهى التحويل بنجاح — ملفك جاهز: '+label+(isIOS()?' اضغط زر الحفظ واختر «حفظ في الملفات».':' اضغط زر التنزيل.'));
  let m=$('successModal');m.style.display='flex';m.classList.add('show');$('doneBar').classList.add('show');document.body.style.overflow='hidden';
- window.scrollTo(0,0);if(navigator.vibrate)navigator.vibrate(120)}
+ $('ocrCopy').style.display=tool==='ocr'?'inline-block':'none';if(/\.xlsx$/i.test(name))previewExcel(blob);else{$('xlPreview').style.display='none'}toast('انتهت المعالجة وملفك جاهز ✅','ok');window.scrollTo(0,0);if(navigator.vibrate)navigator.vibrate(120)}
 async function pdfDoc(f){return pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise}
 async function pageText(p){let t=await p.getTextContent();let lines={},items=t.items.map(i=>({s:i.str,x:i.transform[4],y:Math.round(i.transform[5])}));items.forEach(i=>{(lines[i.y]=lines[i.y]||[]).push(i)});return Object.keys(lines).sort((a,b)=>b-a).map(y=>lines[y].sort((a,b)=>b.x-a.x).map(i=>i.s).join(' '))}
 async function allText(f){let d=await pdfDoc(f),out=[];for(let i=1;i<=d.numPages;i++)out.push(await pageText(await d.getPage(i)));return out}
@@ -567,5 +655,26 @@ function initAuth(){
  firebase.auth().onAuthStateChanged(u=>{curUser=u;if(pendingUnsub){pendingUnsub();pendingUnsub=null}loadProfile();watchPending()});
 }
 
-initAuth();renderTools();tool='pdf-word';$('chosenTool').textContent='نوع التحويل المختار: PDF إلى Word';setStep(1);
+
+/* ===== v5: dropzone + file list (syncs the real #file input) ===== */
+let selectedFiles=[],syncingFiles=false;
+function fmtSize(b){if(b<1024)return b+' بايت';if(b<1048576)return (b/1024).toFixed(1)+' KB';return (b/1048576).toFixed(2)+' MB'}
+function syncFileInput(){syncingFiles=true;try{let dt=new DataTransfer();selectedFiles.forEach(f=>dt.items.add(f));$('file').files=dt.files}catch(e){}syncingFiles=false;renderFileList()}
+function renderFileList(){let box=$('fileList'),act=$('fileActions');if(!selectedFiles.length){box.style.display='none';box.innerHTML='';act.style.display='none';return}box.style.display='block';act.style.display='flex';box.innerHTML='<p class="small" style="font-weight:800">الملفات المختارة ('+selectedFiles.length+'):</p>'+selectedFiles.map((f,i)=>'<div class="fileRow"><span>📎</span><span class="fn">'+esc(f.name)+'</span><span class="fs">'+fmtSize(f.size)+'</span><button type="button" onclick="removeFile('+i+')" aria-label="حذف الملف">حذف</button></div>').join('')}
+function addFiles(list){let incoming=[...list];if(!incoming.length)return;let multi=['merge','images-pdf'].includes(tool);if(multi){incoming.forEach(f=>{if(!selectedFiles.some(x=>x.name===f.name&&x.size===f.size))selectedFiles.push(f)})}else{selectedFiles=[incoming[0]]}syncFileInput();setStep(3);status('تم اختيار '+selectedFiles.length+' ملف: '+selectedFiles.map(f=>f.name).join('، ')+' — راجع الخيارات ثم بدء المعالجة.');toast('أُضيف: '+selectedFiles[selectedFiles.length-1].name,'ok');syncingFiles=true;$('file').dispatchEvent(new Event('change'));syncingFiles=false}
+function removeFile(i){let n=selectedFiles[i]?selectedFiles[i].name:'';selectedFiles.splice(i,1);syncFileInput();if(!selectedFiles.length){setStep(2);status('حُذف الملف. اسحب ملفاً أو انقر منطقة الرفع لاختيار ملف.')}else status('حُذف: '+n+' — المتبقي '+selectedFiles.length+' ملف.');toast('حُذف: '+n)}
+function clearFiles(silent){selectedFiles=[];syncFileInput();if(!silent){setStep(2);status('مُسحت كل الملفات المختارة.');toast('مُسحت الملفات')}}
+function addMoreFiles(){$('file').click()}
+(function(){let dz=$('dropZone'),inp=$('file');if(!dz||!inp)return;
+ dz.addEventListener('click',()=>inp.click());
+ dz.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}});
+ ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));
+ ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
+ dz.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length)addFiles(e.dataTransfer.files)});
+ inp.addEventListener('change',()=>{if(syncingFiles)return;if(inp.files.length)addFiles(inp.files)});
+})();
+async function copyOcr(){if(!resultBlob)return toast('لا نص مستخرج بعد.','err');try{let t=await resultBlob.text();await navigator.clipboard.writeText(t);toast('نُسخ النص المستخرج ✅','ok');status('✅ نُسخ النص المستخرج إلى الحافظة.')}catch(e){toast('تعذر النسخ التلقائي؛ نزّل الملف النصي.','err')}}
+async function previewExcel(blob){let box=$('xlPreview');box.style.display='none';box.innerHTML='';try{if(typeof XLSX==='undefined')return;let wb=XLSX.read(await blob.arrayBuffer());let ws=wb.Sheets[wb.SheetNames[0]];let rows=XLSX.utils.sheet_to_json(ws,{header:1}).slice(0,30);if(!rows.length)return;box.innerHTML='<p class="small" style="font-weight:800;padding:10px 12px 0">معاينة أول ورقة قبل التنزيل ('+esc(wb.SheetNames[0])+'):</p><table>'+rows.map(r=>'<tr>'+r.slice(0,12).map(c=>'<td>'+esc(c==null?'':c)+'</td>').join('')+'</tr>').join('')+'</table>';box.style.display='block'}catch(e){box.style.display='none'}}
+
+initAuth();renderTools();tool='pdf-word';setStep(1);
 </script></body></html>
