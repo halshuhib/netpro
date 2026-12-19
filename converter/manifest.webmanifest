@@ -1,0 +1,26 @@
+{
+  "name": "حوّلها — بوابة تحويل الملفات العربية",
+  "short_name": "حوّلها",
+  "description": "تحويل ملفات عربية في متصفحك: PDF وWord وExcel وصور وOCR.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f4f8ff",
+  "theme_color": "#0b63ce",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
