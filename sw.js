@@ -1,8 +1,8 @@
-// NetPro service worker v3.13.6 — app-shell cache only; never cache account/API data.
-var CACHE = "netpro-shell-v3.13.6";
+// NetPro service worker v3.13.8 — app-shell cache only; never cache account/API data.
+var CACHE = "netpro-shell-v3.13.8";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/app.css?v=3136", "./assets/core.js?v=3136",
-  "./assets/cloud.js?v=3136", "./assets/app.js?v=3136",
+  "./assets/app.css?v=3138", "./assets/core.js?v=3138",
+  "./assets/cloud.js?v=3138", "./assets/app.js?v=3138",
   "./assets/icons/icon-192.png", "./assets/icons/icon-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
@@ -15,7 +15,7 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return; // network only for Firebase/agent/APIs
-  e.respondWith(fetch(e.request).then(function (res) {
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then(function (res) {
     var copy = res.clone();
     caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
     return res;
