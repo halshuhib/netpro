@@ -37,7 +37,7 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(!src.includes("حسابك منفصل تمامًا") && src.includes("سيتعرف النظام على حسابك تلقائيًا"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.19.4"));
+assert(html.includes("3.19.5"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
@@ -75,7 +75,7 @@ for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}"
   assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
 
-// v3.19.4 owner current plan + subscriber extend/upgrade/expired + sidebar
+// v3.19.5 owner current plan + subscriber extend/upgrade/expired + sidebar
 for (const s of ["باقتي الحالية","Administrator","لا باقة اشتراك تشتريها","تمديد باقتي الحالية",
  "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة بوابة إدارة الشبكة المنزلية الذكية","قائمة Administrator Super Admin",
  "إدارة الباقات والاشتراكات","الدعم الفني","data-owner-jump"])

@@ -3741,7 +3741,7 @@
     };
     update();
   }
-  function renderServices(body){
+  function renderServices(body,only){
     var v=svc(), n=state.net, ro=canWrite()?"":" disabled";
     var report=C.weeklyReport(v,n.devices,Date.now());
     var cov=C.coverageVerdict(v.coverage);
@@ -3787,7 +3787,9 @@
       '<label>رسالتك لدى Administrator</label><textarea id="ticketMsg" rows="4" placeholder="اشرح المشكلة أو طراز مودمك دون كلمات مرور"></textarea>'+
       '<p><button class="btn" id="ticketBtn">إرسال طلب الدعم</button> <button class="btn ghost" data-go-support="1">طلب إدراج طراز غير مدرج</button></p>'+
       (v.tickets.length?'<h4>طلباتي</h4>'+v.tickets.slice().reverse().map(function(t){return '<p>'+esc(t.at)+' — '+esc(t.category)+' — '+esc(t.status)+'<br>'+esc(t.message)+'</p>';}).join(""):'<p>لا طلبات دعم بعد.</p>')+'</div>';
-    renderPremiumInsights(body,v);
+    if(only){var keep={alerts:0,modes:2,backup:3,reports:4,guests:6,coverage:8,supportSvc:9}[only];
+      Array.prototype.forEach.call(body.children,function(c,i){if(i!==keep)c.style.display="none";});}
+    else renderPremiumInsights(body,v);
     // bindings
     var ca=$("#checkAlerts"); if(ca)ca.onclick=function(){
       if(state.demo){toast("تنبيهات تجريبية موسومة؛ الفحص الحقيقي من الوسيط في الوضع الحقيقي.");return;}
@@ -4112,7 +4114,7 @@
         });
       };
     }
-    if (tab === "services") { renderServices(body); }
+    if (["services","guests","modes","alerts","reports","backup","coverage","supportSvc"].indexOf(tab) !== -1) { renderServices(body, tab === "services" ? null : tab); }
     if (tab === "diag") {
       body.innerHTML = '<div class="card"><h3>التشخيص</h3>' +
         '<label>عنوان للبنق</label><input id="pingHost" value="192.168.1.1" dir="ltr">' +
@@ -4317,6 +4319,23 @@
             : "<p>لا أخبار عربية متاحة الآن من المصدر.</p>"; })
         .catch(function () { news.innerHTML = "<p>تعذر جلب الأخبار العربية الآن؛ تحقق من الإنترنت وحدّث الصفحة. لا نعرض أخبارًا وهمية.</p>"; });
     }
+    // Home conversions + fun tech (local, real calculations)
+    var convOut = $("#convOut");
+    function convCalc() { var mbps = +($("#convMbps") || {}).value || 0, gb = +($("#convGb") || {}).value || 0;
+      if (!convOut) return;
+      convOut.textContent = mbps > 0 ? ("سرعتك تعادل " + (mbps / 8).toFixed(1) + " MB/s، وتنزيل " + gb + " GB يستغرق نحو " +
+        Math.max(1, Math.round(gb * 8000 / mbps / 60)) + " دقيقة بسرعة ثابتة.") : "أدخل سرعة أكبر من صفر."; }
+    ["convMbps", "convGb"].forEach(function (id) { var el = document.getElementById(id); if (el) el.oninput = convCalc; });
+    convCalc();
+    var facts = ["أول موقع إلكتروني في العالم ما زال يعمل منذ 1991.", "إشارة الواي فاي تضعف عبر الماء، وجسم الإنسان معظمه ماء!",
+      "كلمة مرور من 4 كلمات عشوائية أقوى غالبًا من رموز قصيرة معقدة.", "شبكة 5GHz أسرع لكن مداها أقصر من 2.4GHz.",
+      "أعد تشغيل المودم يمسح أخطاء مؤقتة كثيرة في دقيقة واحدة."];
+    var ff = $("#funFactBtn"); if (ff) ff.onclick = function () {
+      $("#funFact").textContent = facts[Math.floor(Math.random() * facts.length)]; };
+    var pg = $("#passGenBtn"); if (pg) pg.onclick = function () {
+      var chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%", out = "", buf = new Uint32Array(16);
+      crypto.getRandomValues(buf); buf.forEach(function (n) { out += chars[n % chars.length]; });
+      $("#passGenOut").textContent = out; toast("وُلدت كلمة مرور محليًا على جهازك؛ انسخها واحفظها في مدير كلمات مرور."); };
     // Podcast latest episode play button
     var audio = null, ep = null, pBtn = $("#podcastBtn");
     fetch("https://halshuhib.github.io/netguard-pro/podcast/latest.json", { cache: "no-cache" }).then(function (r) { return r.json(); })

@@ -17,7 +17,7 @@ const downloadLinks = [...src.matchAll(/<a[^>]*class="btn[^>]*>/g)].map(m => m[0
 assert(buttons.length >= 85, "button templates inventoried: " + buttons.length);
 assert(downloadLinks.length >= 6, "download .btn links inventoried");
 for (const a of downloadLinks) assert(
-  (a.includes('href="NetPro-Setup.bat"') && a.includes("download")) || a.includes("https://wa.me/") || a.includes("http://127.0.0.1:8765/#support") || a.includes("https://halshuhib.github.io/netpro/#support"),
+  (a.includes('href="NetPro-Setup.bat"') && a.includes("download")) || a.includes("https://wa.me/") || a.includes("http://127.0.0.1:8765/#support") || a.includes("https://halshuhib.github.io/netpro/#support") || a.includes("https://halshuhib.github.io/hawwala/"),
   "no dead download link: " + a);
 
 let audited = 0;
@@ -54,7 +54,7 @@ for (const t of ["renderSupportForm(v.cap)", "نُزّل تقرير التشخي
   "تم تغيير الثيم", "freeGuestBtn", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.19.4") && js.includes("toastOk"));
+assert(html.includes("3.19.5") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +
@@ -63,10 +63,10 @@ console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"), "no demo entry in UI");
 assert(src.includes("halshuhiyb@gmail.com") && src.includes("ownerLogin") && src.includes("ownerSetPass") && src.includes("plansSave"), "owner panel present");
 console.log("NETPRO NO-DEMO OWNER UI TESTS PASSED");
-// v3.19.4: podcast never enters generic waiting watcher; spinner/status
+// v3.19.5: podcast never enters generic waiting watcher; spinner/status
 // clears immediately on click and on actual playing; clock actually starts.
 assert(js.includes('el.id === "podcastBtn"'), "podcast exempt from waiting watcher");
 assert(js.includes("audio.onplaying") && js.includes('hideActionStatus(); pBtn.disabled = false'), "podcast indicator clears on playing");
 assert(js.includes("startClock();"), "live clock started");
-assert(html.includes('id="versionBadge"') && html.includes("الإصدار v3.19.4"), "visible version badge");
-console.log("NETPRO V3.19.4 PODCAST/CLOCK TESTS PASSED");
+assert(html.includes('id="versionBadge"') && html.includes("الإصدار v3.19.5"), "visible version badge");
+console.log("NETPRO V3.19.5 PODCAST/CLOCK TESTS PASSED");

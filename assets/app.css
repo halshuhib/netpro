@@ -561,3 +561,6 @@ header.top .version-badge{background:rgba(2,32,71,.72);border:1.5px solid rgba(2
 header.top #liveClock{background:rgba(2,32,71,.55);border-radius:99px;padding:2px 12px;color:#fff;font-weight:800}
 .action-status{top:198px}
 @media(max-width:900px){.action-status{top:252px}header.top .clockbar{font-size:13px}}
+
+/* v3.19.5 fixed side menu after login */
+@media(min-width:821px){.portal-layout .side-nav{position:sticky;top:120px;max-height:calc(100vh - 136px);overflow-y:auto}}
