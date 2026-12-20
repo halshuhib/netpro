@@ -422,8 +422,8 @@ class HuaweiH155:
                 # Applying a MAC filter restarts Wi-Fi briefly; wait and
                 # re-login instead of rolling back (a second restart).
                 now=None; last=None
-                for attempt in range(4):
-                    time.sleep(3)
+                for attempt in range(6):
+                    time.sleep(5)
                     try:
                         self.authenticated=False; self.login()
                         now=self.mac_filter()["blocked"]; break
@@ -431,11 +431,8 @@ class HuaweiH155:
                 if now is None: raise ModemError("طُبّق الحظر لكن تعذر التحقق بعد إعادة تشغيل الواي فاي: "+str(last))
                 if (mac in now)!=bool(blocked): raise ModemError("لم يتحقق الحظر من المودم.")
             except Exception as exc:
-                try:
-                    self.request("POST",path,build(current)); self.mac_filter()
-                except Exception:
-                    raise ModemError("تعذر التحقق من الحظر أو استعادته؛ راجع صفحة المودم فورًا.","rollback_unverified") from exc
-                raise ModemError("تعذر تنفيذ الحظر وأُعيدت القائمة السابقة: "+str(exc),"verify_failed") from exc
+                # No rollback: a second write restarts the network again.
+                raise ModemError("أُرسل الحظر للمودم لكن تعذر التحقق بعد عودة الشبكة؛ حدّث الأجهزة بعد ثواني للتحقق: "+str(exc),"verify_pending") from exc
             return {"mac":mac,"blocked":bool(blocked),"verified":True,"blockedMacs":self.mac_filter()["blocked"]}
         # Build a payload only from recognized structures; never guess-write.
         clients=None; key=None
