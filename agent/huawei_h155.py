@@ -5,6 +5,7 @@ Credentials and session material stay in memory.  Reads are whitelist-only;
 the sole write is toggling guest SSIDs, with snapshot, read-back verification
 and rollback.  No label/default credential is embedded or used.
 """
+import time
 import base64, hashlib, hmac, http.client, ipaddress, re, secrets
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
@@ -408,7 +409,16 @@ class HuaweiH155:
                 kept.append(mac)
             try:
                 self.request("POST",path,build(kept))
-                now=self.mac_filter()["blocked"]
+                # Applying a MAC filter restarts Wi-Fi briefly; wait and
+                # re-login instead of rolling back (a second restart).
+                now=None; last=None
+                for attempt in range(4):
+                    time.sleep(3)
+                    try:
+                        self.authenticated=False; self.login()
+                        now=self.mac_filter()["blocked"]; break
+                    except Exception as e: last=e
+                if now is None: raise ModemError("طُبّق الحظر لكن تعذر التحقق بعد إعادة تشغيل الواي فاي: "+str(last))
                 if (mac in now)!=bool(blocked): raise ModemError("لم يتحقق الحظر من المودم.")
             except Exception as exc:
                 try:
