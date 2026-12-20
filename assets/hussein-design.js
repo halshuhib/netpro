@@ -514,7 +514,7 @@ window.openSupportTicket=function(){
  .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});};
 
 // --- Role-based visibility: guest / subscriber / Administrator ---
-var ROLE_SCREENS={guest:["s1","s2","s6","s7"],subscriber:["s1","s3","s4","s5","s6","s7"],
+var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7"],subscriber:["s1","s3","s4","s5","s6","s7"],
  admin:["s1","s3","s4","s5","s6","s7","s8","s9"]};
 var currentRole="guest",currentUser=null;
 function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
