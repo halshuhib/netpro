@@ -51,4 +51,26 @@ class T(unittest.TestCase):
         f.fail_write=True
         with self.assertRaises(ModemError): a.set_guest(True)
         self.assertEqual(f.guest,"0")
+    def test_guest_write_requires_actual_h155(self):
+        f=Fake()
+        def other(method,path,body,headers):
+            if path.endswith("basic_information"):
+                return 200,{},b"<response><DeviceName>H122-373</DeviceName></response>"
+            return f(method,path,body,headers)
+        a=HuaweiH155("192.168.8.1","admin","new-secret",other); a.login()
+        with self.assertRaises(ModemError) as e: a.set_guest(True)
+        self.assertEqual(e.exception.code,"model_unverified")
+        self.assertFalse(any(m=="POST" and p.endswith("multi-basic-settings") for m,p,_,_ in f.calls))
+    def test_missing_guest_on_readback_is_failure(self):
+        f=Fake(); reads=[0]
+        def missing_once(method,path,body,headers):
+            response=f(method,path,body,headers)
+            if method=="GET" and path.endswith("multi-basic-settings"):
+                reads[0]+=1
+                if reads[0]==2: return 200,{},b"<response><Ssids></Ssids></response>"
+            return response
+        a=HuaweiH155("192.168.8.1","admin","new-secret",missing_once); a.login()
+        with self.assertRaises(ModemError) as e: a.set_guest(True)
+        self.assertEqual(e.exception.code,"verify_failed")
+        self.assertEqual(f.guest,"0")
 if __name__=="__main__": unittest.main()

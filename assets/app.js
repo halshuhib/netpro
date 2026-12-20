@@ -14,7 +14,7 @@
     account: null,                              // cloud subscriber profile (Firestore)
     systemUser: null,                          // specialist inside the system
     net: null, demo: false,
-    agent: { base: agentBase(), token: null, paired: false, modemConnected: false, startedAt: null, startedAtEpoch: null, autostart: null,
+    agent: { base: agentBase(), token: null, paired: false, modemConnected: false, modemSnapshot: null, startedAt: null, startedAtEpoch: null, autostart: null,
       modemSelection: { mode: "auto", selection: "auto", address: "", username: "", detection: null, candidates: [] },
       health: { kind: "checking", running: false, old: false, version: null, paired: false, label: "جارٍ فحص الوسيط", base: null, checkedAt: null, error: null } }
   };
@@ -171,7 +171,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3160#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3161#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -1361,6 +1361,7 @@
         creds.password = ""; if ($("#wizPass")) $("#wizPass").value = "";
         if (!r.ok) throw new Error(r.error || "فشل الاتصال بالمودم.");
         state.agent.modemConnected = true;
+        state.agent.modemSnapshot = r.modem || null; state.agent.modemSnapshotAt=Date.now();
         state.agent.modemSelection = wiz.modem;
         wizDone(r.message || ("دخل NetPro إلى المودم مباشرة على " + creds.address + " وتُحقق من الجلسة."));
       }).catch(function (e) {
@@ -2820,7 +2821,7 @@
     if (pb) pb.onclick = pairAgent;
     var dc = $("#agentDisconnect");
     if (dc) dc.onclick = function () { agentPost("/api/modem/disconnect", {})
-      .then(function (r) { state.agent.modemConnected = false; renderAgent(); toast(r.message || "تم الفصل ومسح كلمة مرور المودم."); })
+      .then(function (r) { state.agent.modemConnected = false; state.agent.modemSnapshot=null; renderAgent(); toast(r.message || "تم الفصل ومسح كلمة مرور المودم."); })
       .catch(function (e) { toast("تعذر فصل جلسة المودم: " + e.message + " الخطوة التالية: حدّث الحالة ثم أعد المحاولة."); }); };
     var st = $("#agentStop");
     if (st) st.onclick = function () {
@@ -2947,6 +2948,7 @@
       creds.password = "";
       if (!r) return;
       state.agent.modemConnected = true;
+      state.agent.modemSnapshot = r.modem || null; state.agent.modemSnapshotAt=Date.now();
       if (state.net && state.net.modem) state.net.modem.address = creds.address;
       renderAgent(); renderTab(currentTab);
       toast(r.message || "تم الاتصال بالمودم.");
@@ -3249,6 +3251,7 @@
       if (!r) return;
       if ($("#modemPass")) $("#modemPass").value = "";
       state.agent.modemConnected = !!r.ok;
+      state.agent.modemSnapshot=r.modem||null; state.agent.modemSnapshotAt=Date.now();
       renderAgent();
       toast(r.message || r.error || "تم الاتصال.");
     }).catch(function (e) {
@@ -3299,8 +3302,12 @@
       });
     });
   }
+  function displayedDeviceState(d, date) {
+    if(state.demo)return C.deviceStateAt(d,date);
+    return {on:!!d.online,label:d.online?"ظاهر في آخر قراءة":"غير ظاهر في آخر قراءة",next:null};
+  }
   function renderDeviceDetail(body, n, d) {
-    var st = C.deviceStateAt(d, new Date());
+    var st = displayedDeviceState(d, new Date());
     var ro = canWrite() ? "" : " disabled";
     d.schedule = d.schedule || C.defaultDeviceSettings().schedule;
     d.sites = d.sites || { block: [], allow: [] };
@@ -3344,7 +3351,7 @@
       '<div class="row" style="margin-top:14px"><button class="btn" id="devSave"' + ro + '>حفظ إعدادات هذا الجهاز</button>' +
       '<button class="btn ghost" id="devOverride"' + ro + '>استثناء مؤقت ساعة</button>' +
       '<button class="btn warn" id="devReset"' + ro + '>عودة للإعدادات العامة</button></div>' +
-      "<p>لا حظر جهاز إطلاقًا؛ خارج أوقات الاتصال يبقى الجهاز معروفًا وساكنًا، والاستثناء المؤقت يعيد اتصاله ساعة.</p></div>" +
+      "<p>في الوضع الحقيقي تُحفظ الجداول والحدود محليًا، ويظل تنفيذها على المودم قيد الإثبات.</p></div>" +
       '<div class="card"><h3>سجل تغييرات هذا الجهاز</h3>' +
       (d.history.length ? "<ul>" + d.history.map(function (h) {
           return "<li>" + esc(h.at) + " — " + esc(h.action) + "</li>";
@@ -3834,10 +3841,77 @@
     body.querySelectorAll("[data-go-support]").forEach(function(b){b.onclick=function(){show("support");};});
   }
 
+  function renderLiveWifi(body) {
+    var snap=state.agent.modemConnected?state.agent.modemSnapshot:null, networks=(snap&&snap.networks)||[];
+    var connection=(snap&&snap.connection)||{};
+    var guestAccess=C.canUseService({isOwner:!!ownerSession,subscription:state.account,
+      plan:currentPlanObj(),trialServices:trialConfig().services,serviceId:"guests",
+      maintenance:(platformSettings().maintenanceServices||[]).indexOf("guests")!==-1}).allowed;
+    var guest=networks.filter(function(n){return n.guest;});
+    var h155=/H155/i.test(String((snap&&snap.model)||"")+" "+String(state.agent.modemSelection.selection||""));
+    body.innerHTML='<div class="card"><h3>إدارة الشبكة والواي فاي</h3>'+
+      '<p>تُعرض هنا بيانات جلسة المودم المحلية. تتغير القدرات حسب الطراز والبرنامج.</p>'+
+      '<div class="grid">'+
+      [["الطراز",snap&&snap.model],["البرنامج",snap&&snap.firmware],
+       ["نوع الاتصال",connection.CurrentNetworkTypeEx||connection.CurrentNetworkType||connection.network_type],
+       ["شبكات مقروءة",snap?networks.length:null]].map(function(row){
+         return '<div class="card live-card"><h4>'+esc(row[0])+'</h4><strong>'+esc(row[1]==null?"--":row[1])+'</strong></div>';
+       }).join("")+'</div>'+
+      (state.agent.modemSnapshotAt&&snap?'<small>آخر قراءة '+esc(new Date(state.agent.modemSnapshotAt).toLocaleString("ar-SA"))+'</small>':"")+
+      '<p><button class="btn" id="liveWifiRefresh" type="button">قراءة الشبكات من المودم</button> '+
+      '<button class="btn ghost" id="liveWifiConnect" type="button">ربط المودم</button></p>'+
+      '<p id="liveWifiStatus" aria-live="polite"></p></div>'+
+      '<div class="card"><h3>شبكات Wi-Fi المقروءة</h3>'+
+      (networks.length?networks.map(function(n){
+        return '<div class="notice"><strong>'+esc(n.ssid||"شبكة دون اسم ظاهر")+'</strong> — '+
+          (n.guest?"ضيوف":"رئيسية")+' — '+(n.enabled?"تعمل":"متوقفة")+
+          (n.broadcast===false?" — الاسم مخفي":"")+'</div>';
+      }).join(""):'<p>لا تتوفر قراءة شبكات لهذا المودم بعد. اربطه ثم حدّث القراءة.</p>')+
+      (guest.length&&h155&&guestAccess&&canWrite()?
+        '<p><button class="btn" id="liveGuestOn" type="button">تشغيل الضيوف</button> '+
+        '<button class="btn ghost" id="liveGuestOff" type="button">إيقاف الضيوف</button></p>':"")+
+      '</div><div class="card"><h3>قدرات التحكم</h3><ul>'+
+      '<li>تشغيل وإيقاف شبكات الضيوف مهيأ لـ H155 عند وجود شبكة ضيوف واستحقاق خدمة الضيوف في الباقة.</li>'+
+      '<li>تغيير اسم الشبكة وكلمتها وجدولة الشبكات وDNS وسرعة الأجهزة ينتظر دعمًا مثبتًا للطراز.</li>'+
+      '<li>تظهر الأجهزة من جدول الشبكة المحلي، وقد لا يشمل جميع أجهزة المنزل.</li></ul></div>';
+    $("#liveWifiConnect").onclick=function(){show("support");};
+    $("#liveWifiRefresh").onclick=function(){
+      var btn=this, status=$("#liveWifiStatus");
+      if(!state.agent.paired||!state.agent.modemConnected){status.textContent="اربط المودم أولًا من زر ربط المودم.";return;}
+      btn.disabled=true;status.textContent="جارٍ قراءة المودم…";
+      agentGet("/api/modem/read").then(function(r){
+        if(!r.ok)throw new Error(r.error||"تعذر قراءة المودم");
+        state.agent.modemSnapshot=r.modem;state.agent.modemSnapshotAt=Date.now();
+        if(currentTab==="wifi")renderTab("wifi");
+      }).catch(function(e){status.textContent="تعذر التحديث: "+e.message;btn.disabled=false;});
+    };
+    function bindGuest(id,enabled){
+      var b=$(id); if(!b)return;
+      b.onclick=function(){
+        if(!canWrite()||!guestAccess)return;
+        confirmAction(enabled?"تشغيل شبكة الضيوف":"إيقاف شبكة الضيوف",
+          "قد يعيد المودم تشغيل Wi-Fi مؤقتًا أثناء التغيير. سيُتحقق من الحالة بعد التنفيذ.",function(){
+          b.disabled=true;
+          agentPost("/api/apply",{action:"guest.update",confirmed:true,enabled:enabled},30000)
+            .then(function(r){
+              if(!r.ok)throw new Error(r.error||"تعذر التغيير");
+              toast(r.message||"تم تغيير حالة الضيوف.");
+              return agentGet("/api/modem/read");
+            }).then(function(r){
+              if(!r.ok)throw new Error(r.error||"تعذر تحديث القراءة");
+              state.agent.modemSnapshot=r.modem;state.agent.modemSnapshotAt=Date.now();
+              if(currentTab==="wifi")renderTab("wifi");
+            }).catch(function(e){b.disabled=false;toast("تعذر إكمال التحديث: "+e.message);});
+        });
+      };
+    }
+    bindGuest("#liveGuestOn",true);bindGuest("#liveGuestOff",false);
+  }
   function renderTab(tab) {
     currentTab = tab;
     document.querySelectorAll("#dashTabs button[data-tab]").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === tab); });
     var n = state.net, body = $("#tabBody");
+    if(tab==="wifi"&&!state.demo){renderLiveWifi(body);return;}
     if (tab === "overview") {
       body.innerHTML = '<div id="liveDash">' + liveDashHtml() + '</div>';
       bindDashPicture(body); updateDashHero();
@@ -3928,8 +4002,8 @@
       if (sel) { renderDeviceDetail(body, n, sel); return; }
       var nowD = new Date();
       function deviceCard(d) {
-        var st = C.deviceStateAt(d, nowD);
-        return '<div class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'تجريبي — ' : '') +
+        var st = displayedDeviceState(d, nowD);
+        return '<div data-device-card class="card' + (state.demo ? ' demo-card' : '') + '"><h3>' + (state.demo ? 'تجريبي — ' : '') +
           esc(d.label || d.name) + ' <span class="badge' + (st.on ? "" : " off") + '">' + esc(st.label) + "</span></h3>" +
           "<p>النوع: " + esc(d.type || "--") + " — الشبكة: " + esc(d.ssid || "--") +
           "<br>IP: " + esc(d.ip || "--") + " — MAC: <span dir='ltr'>" + esc(d.mac || "--") + "</span>" +
@@ -3939,21 +4013,36 @@
           (d.up == null ? "كاملة" : d.up + " Mbps") + " — الأولوية " + esc(d.priority || "--") + "</p>" +
           '<button class="btn" data-manage="' + esc(d.id) + '">إدارة هذا الجهاز مستقلًا</button></div>';
       }
-      var active = n.devices.filter(function (d) { return C.deviceStateAt(d, nowD).on; });
-      var idle = n.devices.filter(function (d) { return !C.deviceStateAt(d, nowD).on; });
+      var active = n.devices.filter(function (d) { return displayedDeviceState(d, nowD).on; });
+      var idle = n.devices.filter(function (d) { return !displayedDeviceState(d, nowD).on; });
       body.innerHTML = '<div class="card"><h3>إدارة الأجهزة — لكل جهاز إعداداته المستقلة</h3>' +
         "<p>تسمية ومجموعة ومالك وحد سرعة وأولوية وجدول أوقات اتصال وقوائم مواقع خاصة واستثناء مؤقت وعودة للإعدادات العامة وسجل تغييرات — دون حظر أي جهاز إطلاقًا.</p>" +
         (state.demo ? '<div class="notice warn"><strong>أجهزة تجريبية موسومة</strong> للتجربة فقط وليست أجهزة منزلك.</div>'
           : (n.devices.length ? "" : '<div class="notice">لا أجهزة حقيقية بعد — اتصل بالمودم ثم حدّث الأجهزة من الوسيط، ولن نعرض أجهزة تجريبية مكان أجهزتك.</div>') +
             '<p><button class="btn" id="refreshDevices">تحديث الأجهزة من الوسيط</button></p><div id="refreshDevicesStatus" aria-live="polite"></div>') +
         "</div>" +
-        "<h3>تعمل الآن (" + active.length + ")</h3>" +
+        '<div class="row"><div><label for="deviceSearch">ابحث عن جهاز</label>'+
+        '<input id="deviceSearch" placeholder="الاسم أو IP أو MAC أو المجموعة"></div>'+
+        (!state.demo?'<button class="btn ghost" id="deviceExport" type="button">تصدير قائمة الأجهزة CSV</button>':"")+'</div>'+
+        "<h3>" + (state.demo?"تعمل الآن":"ظاهرة في آخر قراءة") + " (" + active.length + ")</h3>" +
         (active.length ? '<div class="grid">' + active.map(deviceCard).join("") + "</div>" : '<div class="notice">لا أجهزة تعمل الآن.</div>') +
-        "<h3>ساكنة (" + idle.length + ")</h3>" +
+        "<h3>" + (state.demo?"ساكنة":"لم تظهر في آخر قراءة") + " (" + idle.length + ")</h3>" +
         (idle.length ? '<div class="grid">' + idle.map(deviceCard).join("") + "</div>" : '<div class="notice">لا أجهزة ساكنة.</div>');
       body.querySelectorAll("[data-manage]").forEach(function (b) {
         b.onclick = function () { selectedDeviceId = b.dataset.manage; renderTab("devices"); };
       });
+      var search=$("#deviceSearch");
+      if(search)search.oninput=function(){
+        var q=search.value.trim().toLowerCase();
+        body.querySelectorAll("[data-device-card]").forEach(function(card){card.hidden=!!q&&card.textContent.toLowerCase().indexOf(q)===-1;});
+      };
+      var exportDevices=$("#deviceExport");
+      if(exportDevices)exportDevices.onclick=function(){
+        if(!window.NetProInsights)return;
+        var url=URL.createObjectURL(new Blob([window.NetProInsights.inventoryCsv(n.devices)],{type:"text/csv;charset=utf-8"}));
+        var a=document.createElement("a");a.href=url;a.download="netpro-device-inventory.csv";a.click();
+        setTimeout(function(){URL.revokeObjectURL(url);},2000);
+      };
       var rd = $("#refreshDevices");
       if (rd) rd.onclick = function () {
         rd.disabled = true; rd.innerHTML = '<span class="spinner light"></span> جارٍ تشغيل الوسيط والاقتران ثم قراءة الأجهزة…';
@@ -3961,18 +4050,22 @@
           return agentGet("/api/devices");
         }).then(function (r) {
           if (!r.ok) throw new Error(r.error || "تعذر قراءة الأجهزة.");
-          var known = {};
+          var known = {}, previous=n.devices.slice(), seen={};
           n.devices.forEach(function (d) { known[d.mac] = d; });
           n.devices = (r.devices || []).map(function (raw) {
             var fresh = C.deviceFromAgent(raw);
+            seen[fresh.mac]=true;
             var old = known[fresh.mac] || store.get("deviceSettings", {})[fresh.mac];
             if (old) { fresh.label = old.label; fresh.group = old.group; fresh.owner = old.owner;
               fresh.type = old.type; fresh.down = old.down; fresh.up = old.up; fresh.priority = old.priority;
               fresh.schedule = old.schedule; fresh.sites = old.sites; fresh.history = old.history; }
             return fresh;
           });
+          previous.forEach(function(d){
+            if(!seen[d.mac]){d.online=false;n.devices.push(d);}
+          });
           renderTab("devices");
-          toast(n.devices.length ? "حُدّثت الأجهزة الحقيقية من الوسيط: " + n.devices.length + " جهازًا."
+          toast((r.devices||[]).length ? "ظهر في آخر قراءة: " + r.devices.length + " جهازًا."
                                  : "لم يجد الوسيط أجهزة في جدول الشبكة بعد؛ تأكد أن جهازك على شبكة المنزل ثم أعد التحديث.");
         }).catch(function (e) {
           rd.disabled = false; rd.textContent = "تحديث الأجهزة من الوسيط — إعادة المحاولة";

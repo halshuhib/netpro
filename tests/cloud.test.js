@@ -1,4 +1,4 @@
-// Firebase/Firestore integration audit (v3.16.0): cloud config, owner
+// Firebase/Firestore integration audit (v3.16.1): cloud config, owner
 // primary+verified, pricing single source, coupons, free vs locked home.
 const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
@@ -9,7 +9,7 @@ const src = html + js + cloud;
 
 for (const t of ["netpro-a4814", "netpro-a4814.firebaseapp.com", "80379275640",
   "firebase-app-compat.js", "firebase-auth-compat.js", "firebase-firestore-compat.js",
-  "assets/cloud.js?v=3160", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
+  "assets/cloud.js?v=3161", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
   "sendEmailVerification", "sendPasswordResetEmail"])
   assert(src.includes(t), "firebase wiring missing: " + t);
 
@@ -38,9 +38,9 @@ for (const t of ["🏠 بيتي", "🎛️ التحكم", "👤 حسابي", "fr
   assert(src.includes(t), "three screens missing: " + t);
 for (const t of ["locked-card", "podcast-bar", "خدمات مجانية محدودة", "freeSchedBtn"])
   assert(!src.includes(t), "clutter must be gone: " + t);
-assert(html.includes("3.16.0"));
+assert(html.includes("3.16.1"));
 assert(js.includes("Cloud.savePricing({ plans: defaultPlans()"), "owner first verified login seeds pricing");
-// Remember-me + browser password save + forgot password (v3.16.0)
+// Remember-me + browser password save + forgot password (v3.16.1)
 for (const t of ["تذكرني على هذا الجهاز", "ownerRemember", "loginRemember", "accRemember",
   "setPersistence", "Auth.Persistence", "P.LOCAL", "P.SESSION",
   'id="ownerLoginForm"', 'id="loginForm"', 'id="subscribeForm"',

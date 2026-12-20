@@ -71,5 +71,17 @@
     });
     return rows.join("\r\n")+"\r\n";
   }
-  return {activities:activities,capacity:capacity,report:report,csv:csv};
+  function inventoryCsv(devices) {
+    function cell(value) {
+      var s=String(value==null?"":value);
+      if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;
+      return '"'+s.replace(/"/g,'""')+'"';
+    }
+    var rows=[["name","mac","ip","group","last_seen","observed"]];
+    (Array.isArray(devices)?devices:[]).forEach(function(d){
+      rows.push([d.label||d.name,d.mac,d.ip,d.group,d.lastSeen,d.online?"yes":"no"]);
+    });
+    return rows.map(function(row){return row.map(cell).join(",");}).join("\r\n")+"\r\n";
+  }
+  return {activities:activities,capacity:capacity,report:report,csv:csv,inventoryCsv:inventoryCsv};
 });

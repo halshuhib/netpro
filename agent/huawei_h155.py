@@ -182,6 +182,9 @@ class HuaweiH155:
         return {"Ssids":{"Ssid":safe},"WifiRestart":1}
     def set_guest(self,enabled):
         if not self.authenticated: self.login()
+        basic=self.request("GET","device/basic_information")
+        if not re.search(r"\bH155(?:-|\b)",str(basic.get("DeviceName") or basic.get("devicename") or ""),re.I):
+            raise ModemError("لم يتحقق الوسيط من أن الجهاز الفعلي H155؛ لم يُرسل أي تغيير.","model_unverified",409)
         before=self._ssids(); guests=[s for s in before if s["guest"]]
         if not guests: raise ModemError("لا شبكة ضيوف معرفة في هذا المودم.","no_guest",409)
         if all(s["enabled"]==bool(enabled) for s in guests):
@@ -194,11 +197,18 @@ class HuaweiH155:
         try:
             self.request("POST","wlan/multi-basic-settings",self._write_payload(changed))
             after=self._ssids()
-            if not all(s["enabled"]==bool(enabled) for s in after if s["guest"]):
+            expected={s["index"] for s in guests}
+            actual={s["index"]:s["enabled"] for s in after if s["guest"]}
+            if not expected.issubset(actual) or not all(actual[i]==bool(enabled) for i in expected):
                 raise ModemError("لم يتحقق تغيير شبكة الضيوف من المودم.","verify_failed")
-        except Exception:
-            try: self.request("POST","wlan/multi-basic-settings",self._write_payload(before))
-            except Exception: pass
-            raise
+        except Exception as exc:
+            try:
+                self.request("POST","wlan/multi-basic-settings",self._write_payload(before))
+                restored={s["index"]:s["enabled"] for s in self._ssids() if s["guest"]}
+                if not all(restored.get(s["index"])==s["enabled"] for s in guests):
+                    raise ModemError("تعذر التحقق من الاستعادة.")
+            except Exception:
+                raise ModemError("تعذر التحقق من التغيير أو استعادة الحالة. راجع صفحة المودم فورًا.","rollback_unverified") from exc
+            raise ModemError("تعذر التحقق من التغيير وأُعيدت حالة الضيوف السابقة.","verify_failed") from exc
         return {"guestEnabled":bool(enabled),"changed":True,"verified":True,
                 "rollback":"أعد الضغط على الزر المعاكس للعودة للحالة السابقة."}

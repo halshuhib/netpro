@@ -30,4 +30,7 @@ assert.equal(comparison.downChangePercent,100);
 assert.equal(I.report([],[],7,now).down.median,null);
 assert.equal(I.csv(r).split("\r\n").length,4);
 assert(!I.csv(r).includes("999"));
+const inventory=I.inventoryCsv([{name:"=1+1",mac:"AA:BB",ip:"192.168.1.2",online:true}]);
+assert(inventory.includes('"\'=1+1"'));
+assert(inventory.includes('"yes"'));
 console.log("NetPro service center tests passed");
