@@ -667,7 +667,38 @@ window.adminArchive=function(uid,archived){
  .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
 
 document.addEventListener("DOMContentLoaded",function(){injectAccountMail();applyRole(null);
- injectNews();refreshServices(false).catch(function(){});
+ 
+injectNews();refreshServices(false).catch(function(){});
+// Connection dot + duration beside version
+var connSince=null;
+function fmtDur(sec){sec=Math.max(0,sec|0);var h=(sec/3600)|0,m=((sec%3600)/60)|0,x=sec%60;
+ return (h?h+":":"")+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0")}
+function connTick(){var d=$("connDot"),t=$("connTimer");if(!d||!t)return;
+ if(connSince){d.style.background="#16a34a";t.textContent="متصل "+fmtDur(Date.now()/1000-connSince)}
+ else{d.style.background="#dc2626";t.textContent="غير متصل"}}
+function connPoll(){pair().then(function(){return req("/api/health",null,4000)}).then(function(h){
+ connSince=(h.modemConnected&&h.modemSinceEpoch)?h.modemSinceEpoch:null;connTick();
+}).catch(function(){connSince=null;connTick()})}
+connPoll();setInterval(connPoll,10000);setInterval(connTick,1000);
+// Editable packages (admin): name+price saved locally, applied on load
+function planCards(){return Array.prototype.slice.call(document.querySelectorAll("#s6 .grid > div"))}
+function applyPlans(){try{var saved=JSON.parse(localStorage.getItem("netpro-plans")||"[]");
+ planCards().forEach(function(card,i){if(!saved[i])return;
+  var h=card.querySelector("h3");if(h&&saved[i].name)h.textContent=saved[i].name;
+  var price=card.querySelector(".text-3xl");if(price&&saved[i].price!=null)
+   price.innerHTML=esc(saved[i].price)+' ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span>';});
+}catch(e){}}
+window.editPlans=function(){var saved=[];
+ planCards().forEach(function(card){var h=card.querySelector("h3"),price=card.querySelector(".text-3xl");
+  var name=prompt("اسم الباقة:",h?h.textContent.trim():"");if(name===null){saved.push(null);return}
+  var cur=price?(price.textContent.match(/\d+/)||["0"])[0]:"0";
+  var p=prompt("سعر باقة "+name+" شهريًا بالريال:",cur);if(p===null){saved.push(null);return}
+  saved.push({name:name,price:Math.max(0,parseInt(p,10)||0)});});
+ localStorage.setItem("netpro-plans",JSON.stringify(saved));applyPlans();toast("حُفظت الباقات المعدّلة");};
+(function(){var sec=$("s6");if(!sec)return;var b=document.createElement("button");
+ b.textContent="✏️ تحرير الباقات";b.className="px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm mb-4";
+ b.onclick=window.editPlans;sec.insertBefore(b,sec.firstChild);applyPlans();})();
+
  try{var firstAuth=true;cloud().onAuth(function(u){applyRole(u,firstAuth);firstAuth=false;if(u)loadAccount(u);});}catch(e){applyRole(null);}
  // wifi save button wiring without changing design
  var qrBtn=document.querySelector("button[onclick='generateQR()']");

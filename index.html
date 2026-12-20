@@ -161,6 +161,8 @@
         </span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
           الإصدار v3.25.0
+          <span id="connDot" title="حالة اتصال المودم" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;vertical-align:middle"></span>
+          <span id="connTimer" title="مدة اتصال المودم">غير متصل</span>
         </span>
       </div>
 
@@ -627,7 +629,7 @@
         <!-- Free -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
-            <h3 class="text-lg font-bold">الباقة المجانية</h3>
+            <h3 class="text-lg font-bold">تجربة 14 يومًا</h3>
             <div class="text-3xl font-bold text-slate-900 dark:text-white my-3">0 ر.س</div>
             <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
               <li>✓ أدوات فحص Ping و DNS</li>
@@ -635,7 +637,7 @@
               <li>✓ حتى 3 أجهزة للمراقبة</li>
             </ul>
           </div>
-          <button onclick="choosePlan('free',0)" class="mt-6 w-full py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">الباقة الحالية للزائر</button>
+          <button onclick="choosePlan('trial',0)" class="mt-6 w-full py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">ابدأ التجربة</button>
         </div>
 
         <!-- Basic -->
@@ -1464,8 +1466,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=3259"></script>
-<script src="assets/cloud.js?v=3259"></script>
-<script src="assets/hussein-design.js?v=3259"></script>
+<script src="assets/core.js?v=3260"></script>
+<script src="assets/cloud.js?v=3260"></script>
+<script src="assets/hussein-design.js?v=3260"></script>
 </body>
 </html>

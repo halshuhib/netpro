@@ -578,7 +578,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path in ("/health", "/api/health"):
             return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
-                                        "uptimeSeconds": int(time.time()) - STARTED_EPOCH})
+                                        "uptimeSeconds": int(time.time()) - STARTED_EPOCH,
+                                        "modemConnected": bool(STATE.modem),
+                                        "modemSinceEpoch": (STATE.modem or {}).get("sinceEpoch")})
         if path == "/api/status":
             return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
                                         "port": STATE.port, "paired": bool(STATE.token),
@@ -861,7 +863,7 @@ class Handler(BaseHTTPRequestHandler):
                                else " واسم المستخدم وكلمة المرور هما الحاليان في صفحة المودم.")})
             STATE.wipe_modem()
             with STATE.lock:
-                STATE.modem = {"address": address, "entryId": entry["id"], "modelName": model_name,
+                STATE.modem = {"sinceEpoch": int(time.time()), "address": address, "entryId": entry["id"], "modelName": model_name,
                                "familyId": entry["familyId"], "authType": entry["authType"],
                                "adapter": adapter, "authenticated": True}
             log("modem direct login verified family=%s entry=%s" % (entry["familyId"], entry["id"]))
