@@ -338,11 +338,16 @@ window.saveDeviceName=function(mac){
  .then(function(j){toast(j.message);return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ التسمية: "+e.message)});};
 window.toggleBlockMac=function(mac,blocked,btn){
- if(!confirm((blocked?"حظر":"فك حظر")+" الجهاز "+mac+" على المودم فعليًا؟"))return;
+ if(!confirm("قد ينقطع الواي فاي ثواني أثناء تطبيق "+(blocked?"الحظر":"فك الحظر")+" ثم يعود تلقائيًا. متابعة حظر الجهاز "+mac+"؟"))return;
  var done=busy(btn,"جارٍ التنفيذ على المودم…");
- pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},20000)})
- .then(function(j){toast(j.message);return refreshServices(false);})
- .catch(function(e){toast("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message)})
+ pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},60000)})
+ .then(function(j){toast(j.message||"تم التنفيذ على المودم");
+  var tries=0;var again=function(){return refreshServices(false).catch(function(){
+   if(++tries<5)return new Promise(function(r){setTimeout(r,3000)}).then(again);
+   toast("الواي فاي يعود الآن؛ حدّث الصفحة بعد ثواني");});};
+  return again();})
+ .catch(function(e){toast("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message);
+  setTimeout(function(){refreshServices(false).catch(function(){})},5000);})
  .finally(done);};
 window.toggleBlock=function(){toast("اختر جهازًا حقيقيًا من القائمة ثم اضغط حظر الجهاز")};
 window.saveSchedule=function(){
