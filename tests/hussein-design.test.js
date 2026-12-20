@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('assets/hussein-design.js','utf8');
 assert(html.includes('cdn.tailwindcss.com')&&html.includes('NetPro Portal'));
-assert(html.includes('v3.22.0')&&html.includes('192.168.8.1')&&html.includes('H155-381'));
+assert(html.includes('v3.23.0')&&html.includes('192.168.8.1')&&html.includes('H155-381'));
 assert(js.includes('/api/pair-auto')&&js.includes('/api/modem/detect')&&js.includes('/api/modem/connect'));
 assert(!js.includes('تم ربط الشبكة مع المودم'));
 console.log('HUSSEIN DESIGN + REAL LINK TESTS PASSED');
@@ -13,3 +13,9 @@ for(const fake of ['محاكاة فحص','11 جهازاً','تم اختيار ا
 assert(js.includes('createRequest')&&js.includes('getCoupon')&&js.includes('signIn')&&js.includes('signUp'));
 assert(js.includes('news.google.com/rss')&&js.includes('latest.json'));
 console.log('REAL SERVICES WIRING TESTS PASSED');
+
+// v3.23 roles + Arabic audit
+for(const x of ['ROLE_SCREENS','applyRole','realLogout','loginRemember','trialAgree','authMsg'])assert(js.includes(x),x);
+for(const bad of ['المشتركين المدفوعين</span>','كود المؤثرين','البنرات','9200 00000','support@netpro.sa','معاينة تفاعلية'])assert(!html.includes(bad),bad);
+assert(html.includes('المشتركون المدفوعون')&&html.includes('تسجيل الدخول والاشتراك'));
+console.log('ROLE VISIBILITY + ARABIC AUDIT TESTS PASSED');

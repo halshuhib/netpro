@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>تصميم شاشات بوابة إدارة الشبكات المنزلية | NetPro</title>
+  <title>بوابة NetPro لإدارة الشبكة المنزلية</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -85,47 +85,47 @@
       <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-400 to-blue-800 flex items-center justify-center font-bold text-lg text-white shadow">NP</div>
       <div>
         <h1 class="text-lg font-bold tracking-tight">NetPro Portal</h1>
-        <p class="text-xs text-slate-400">تصميم شاشات إدارة الشبكات</p>
+        <p class="text-xs text-slate-400">إدارة الشبكة المنزلية</p>
       </div>
     </div>
 
-    <div class="px-4 pt-4 pb-2 text-xs font-bold text-slate-400 uppercase">الشاشات الكاملة (9 شاشات)</div>
+    <div class="px-4 pt-4 pb-2 text-xs font-bold text-slate-400 uppercase">القائمة الرئيسية</div>
 
     <nav class="px-3 space-y-1 flex-1">
       <button onclick="showScreen('s1', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between bg-brand-700 text-white transition">
-        <span>1. الصفحة الرئيسية والهبوط</span>
+        <span>الصفحة الرئيسية</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/15">عام</span>
       </button>
       <button onclick="showScreen('s2', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>2. الدخول والتجربة المجانية</span>
+        <span>تسجيل الدخول والاشتراك</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Auth</span>
       </button>
       <button onclick="showScreen('s3', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>3. لوحة تحكم المشترك</span>
+        <span>لوحة المشترك</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">KPI</span>
       </button>
       <button onclick="showScreen('s4', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>4. الأجهزة والرقابة الأبوية</span>
+        <span>الأجهزة والرقابة الأبوية</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">تحكم</span>
       </button>
       <button onclick="showScreen('s5', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>5. الواي فاي والمودمات</span>
+        <span>الواي فاي والمودم</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Wi-Fi</span>
       </button>
       <button onclick="showScreen('s6', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>6. الباقات والاشتراكات</span>
+        <span>الباقات والاشتراكات</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">SAR</span>
       </button>
       <button onclick="showScreen('s7', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>7. الخدمات والأفكار (مجاني/مدفوع)</span>
+        <span>الخدمات المجانية</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">أفكار</span>
       </button>
       <button onclick="showScreen('s8', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>8. لوحة مدير النظام</span>
+        <span>لوحة مدير النظام</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Admin</span>
       </button>
       <button onclick="showScreen('s9', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>9. المشتركين المدفوعين</span>
+        <span>المشتركون المدفوعون</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">VIP</span>
       </button>
     </nav>
@@ -135,7 +135,7 @@
         <span id="themeIcon">🌙</span>
         <span id="themeText">الوضع الليلي</span>
       </button>
-      <div class="text-[11px] text-center text-slate-500">واجهة عربية RTL — معاينة تفاعلية</div>
+      <div class="text-[11px] text-center text-slate-500">واجهة عربية — NetPro</div>
     </div>
   </aside>
 
@@ -160,14 +160,14 @@
           <span id="liveDate">--/--/----</span>
         </span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.22.0
+          الإصدار v3.23.0
         </span>
       </div>
 
       <div class="flex items-center gap-2">
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
-          <span id="podcastLabel">تشغيل بودكاست NetPro</span>
+          <span id="podcastLabel">تشغيل بودكاست تك الخليج</span>
         </button>
       </div>
     </div>
@@ -184,14 +184,14 @@
         <!-- Ad Content -->
         <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0">
           <span id="topAdBadge" class="shrink-0 px-3 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-bold border border-white/30">
-            عرض موسمي
+            تجربة مجانية
           </span>
           <div class="min-w-0">
             <h3 id="topAdTitle" class="font-bold text-base sm:text-lg leading-snug truncate">
-              خصم 20% على الباقة الفضية لفترة محدودة!
+              تجربة مجانية 14 يومًا دون بطاقة
             </h3>
             <p id="topAdDesc" class="text-xs sm:text-sm text-white/90 truncate">
-              استخدم كود المؤثرين واحصل على رقابة أبوية مجدولة وإدارة حتى 20 جهازاً بسهولة.
+              جرّب إدارة شبكتك وأجهزتك قبل الاشتراك، دون دفع ودون بطاقة.
             </p>
           </div>
         </div>
@@ -205,11 +205,11 @@
             <button onclick="prevTopAd()" title="الإعلان السابق" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition">
               ❯
             </button>
-            <button onclick="nextTopAd()" title="الإعلان التالي" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition">
+            <button onclick="nextTopAd()" title="التالي" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition">
               ❮
             </button>
           </div>
-          <button onclick="closeTopAdBanner()" title="إخفاء البنر مؤقتاً" class="w-8 h-8 rounded-lg bg-black/20 hover:bg-black/35 flex items-center justify-center text-xs font-bold transition">
+          <button onclick="closeTopAdBanner()" title="إخفاء اللافتة مؤقتًا" class="w-8 h-8 rounded-lg bg-black/20 hover:bg-black/35 flex items-center justify-center text-xs font-bold transition">
             ✕
           </button>
         </div>
@@ -222,19 +222,19 @@
     <!-- Button to restore banner if hidden -->
     <div id="restoreAdBtnWrap" class="hidden mb-4 flex justify-end">
       <button onclick="restoreTopAdBanner()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800 hover:bg-sky-200/70 transition">
-        إظهار البنر الإعلاني 📢
+        إظهار اللافتة 📢
       </button>
     </div>
 
     <!-- Topbar -->
     <header class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 mb-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 id="screenTitle" class="text-xl font-bold text-slate-900 dark:text-white">1. الصفحة الرئيسية والهبوط (Landing Page)</h2>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">بوابة إدارة الشبكات المنزلية NetPro — نموذج تصميم تفاعلي كامل للمعاينة والاعتماد</p>
+        <h2 id="screenTitle" class="text-xl font-bold text-slate-900 dark:text-white">الصفحة الرئيسية (Landing Page)</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">واي فاي بيتك… تحت يدك</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-          مزودو الخدمة: STC • Zain • Mobily • Salam • Jood
+          المزودون: STC • زين • موبايلي • سلام • داويات
         </span>
       </div>
     </header>
@@ -250,7 +250,7 @@
         </p>
         <div class="flex flex-wrap gap-3">
           <button onclick="showScreenByIndex('s2', 1)" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow transition">
-            ابدأ تجربة مجانية (14 يوماً)
+            ابدأ تجربة مجانية 14 يومًا
           </button>
           <button onclick="showScreenByIndex('s6', 5)" class="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/40 text-white font-bold text-sm transition">
             استعراض الباقات
@@ -261,13 +261,13 @@
       <!-- Rotating Ads Area -->
       <div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-bold">إعلان دوار</span>
+          <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-bold">جديدنا</span>
           <p id="adBannerText" class="text-sm font-bold text-amber-900 dark:text-amber-200">
-            عرض موسمي: خصم 20% على الباقة الفضية عند استخدام كود المؤثرين في صفحة الاشتراكات!
+            تجربة مجانية 14 يومًا دون بطاقة؛ فعّل حسابك وجرّب إدارة شبكتك.
           </p>
         </div>
         <button onclick="nextAd()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-200/70 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 hover:bg-amber-300/70">
-          الإعلان التالي ◀
+          التالي ◀
         </button>
       </div>
 
@@ -299,7 +299,7 @@
           <div>
             <div class="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold mb-4">🖧</div>
             <h4 class="text-lg font-bold mb-2">أدلة المودمات السعودية</h4>
-            <p class="text-sm text-slate-600 dark:text-slate-400">تعرف ذكي على راوترات STC و Zain و Mobily و Salam و Jood مثل Huawei OptiXstar LG8245X6-10.</p>
+            <p class="text-sm text-slate-600 dark:text-slate-400">تعرّف تلقائي على مودمك من قاعدة 37 طرازًا سعوديًا، وحقول دخول حسب نوعه.</p>
           </div>
           <button onclick="showScreenByIndex('s5', 4)" class="mt-5 w-full py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm transition">
             عرض المودمات المدعومة
@@ -315,7 +315,7 @@
           <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-sky-700 dark:text-sky-400">Zain</span>
           <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400">Mobily</span>
           <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400">Salam</span>
-          <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-amber-700 dark:text-amber-400">Jood</span>
+          <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-amber-700 dark:text-amber-400">داويات</span>
         </div>
       </div>
     </section>
@@ -326,7 +326,7 @@
         <!-- Login Card -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 shadow-sm">
           <h3 class="text-xl font-bold mb-1">تسجيل الدخول</h3>
-          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">لأغراض الأمان، لا يتم تعبئة أي بيانات دخول افتراضية مسبقاً.</p>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">سجّل دخولك بحسابك؛ لا بيانات افتراضية ولا تعبئة مسبقة.</p>
 
           <form onsubmit="event.preventDefault(); realLogin(this);" class="space-y-4">
             <div>
@@ -342,9 +342,11 @@
                 </button>
               </div>
             </div>
+            <label class="flex items-center gap-2 text-sm font-bold"><input id="loginRemember" type="checkbox" checked class="w-4 h-4"> تذكّرني على هذا الجهاز</label>
+            <p id="authMsg" class="hidden text-sm font-bold rounded-lg p-3"></p>
             <div class="flex items-center justify-between pt-2">
               <button type="submit" class="px-6 py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
-                دخول إلى اللوحة
+                تسجيل الدخول
               </button>
               <button type="button" onclick="realResetPassword()" class="text-sm font-bold text-brand-700 dark:text-sky-400 hover:underline">
                 نسيت كلمة المرور؟
@@ -356,10 +358,10 @@
         <!-- Free Trial Signup Card -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 shadow-sm">
           <div class="flex items-center justify-between mb-1">
-            <h3 class="text-xl font-bold">تجربة مجانية لمدة 14 يوماً</h3>
+            <h3 class="text-xl font-bold">اشتراك جديد — تجربة 14 يومًا</h3>
             <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">بدون بطاقة</span>
           </div>
-          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">يتطلب رقم جوال سعودي لتفعيل الحساب وربط إشعارات الدعم الفني.</p>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">بالاسم والجوال السعودي والبريد، دون بطاقة ودون دفع.</p>
 
           <form onsubmit="event.preventDefault(); realTrial(this);" class="space-y-4">
             <div>
@@ -371,7 +373,8 @@
               <input id="trialPhone" type="tel" dir="ltr" placeholder="05XXXXXXXX" class="w-full text-right px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div><label class="block text-sm font-bold mb-1.5">البريد الإلكتروني</label><input id="trialEmail" type="email" autocomplete="username" placeholder="name@example.com" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
-            <div><label class="block text-sm font-bold mb-1.5">كلمة المرور</label><input id="trialPassword" type="password" autocomplete="new-password" placeholder="8 أحرف على الأقل" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+            <div><label class="block text-sm font-bold mb-1.5">كلمة المرور</label><div class="relative flex items-center"><input id="trialPassword" type="password" autocomplete="new-password" placeholder="8 أحرف على الأقل" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 pl-16" /><button type="button" onclick="togglePwd('trialPassword', this)" class="absolute left-3 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline">إظهار</button></div></div>
+            <label class="flex items-start gap-2 text-sm"><input id="trialAgree" type="checkbox" class="w-4 h-4 mt-1"><span>أوافق على <button type="button" class="font-bold underline" onclick="showPolicy('terms')">الشروط</button> و<button type="button" class="font-bold underline" onclick="showPolicy('privacy')">الخصوصية</button></span></label>
             <div>
               <label class="block text-sm font-bold mb-1.5">مزود الخدمة</label>
               <select id="trialIsp" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
@@ -379,11 +382,11 @@
                 <option>STC</option>
                 <option>موبايلي (Mobily)</option>
                 <option>سلام (Salam)</option>
-                <option>جود (Jood)</option>
+                <option>داويات</option>
               </select>
             </div>
             <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition mt-2">
-              تفعيل التجربة المجانية (14 يوماً)
+              إنشاء الحساب وتفعيل التجربة
             </button>
           </form>
         </div>
@@ -610,7 +613,7 @@
               <option>STC</option>
               <option>موبايلي (Mobily)</option>
               <option>سلام (Salam)</option>
-              <option>جود (Jood)</option>
+              <option>داويات</option>
             </select>
           </div>
           <div>
@@ -712,7 +715,7 @@
       <!-- Discount Code & ZATCA Status -->
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-wrap items-center gap-3">
-          <label class="text-sm font-bold">كود خصم المؤثرين:</label>
+          <label class="text-sm font-bold">كود الخصم (إن وُجد):</label>
           <input id="couponCode" type="text" placeholder="أدخل كود الخصم" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm w-48" />
           <button onclick="applyCoupon()" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">تطبيق</button>
         </div>
@@ -806,7 +809,7 @@
         <button onclick="showAdminTab('tab-overview', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-brand-700 text-white transition">نظرة عامة والمظهر</button>
         <button onclick="showAdminTab('tab-finance', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">الإدارة المالية</button>
         <button onclick="showAdminTab('tab-packages', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">الباقات والاشتراكات</button>
-        <button onclick="showAdminTab('tab-mail', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">البريد الداخلي <span class="mr-1 px-1.5 py-0.5 text-[10px] rounded-full bg-red-500 text-white">2</span></button>
+        <button onclick="showAdminTab('tab-mail', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">البريد الداخلي</button>
         <button onclick="showAdminTab('tab-coupons', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">أكواد الخصم</button>
       </div>
 
@@ -845,8 +848,8 @@
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div>
-            <h3 class="text-lg font-bold">إدارة الإعلانات والبنرات (التبويب السادس)</h3>
-            <p class="text-sm text-slate-500 dark:text-slate-400">أضف أو عدّل الإعلانات التي تتنقل تلقائياً في البنر العلوي أعلى الصفحة.</p>
+            <h3 class="text-lg font-bold">إدارة الإعلانات واللافتات</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">أضف أو عدّل الإعلانات التي تتنقل تلقائيًا في اللافتة العلوية أعلى الصفحة.</p>
           </div>
           <div class="flex flex-wrap items-center gap-3 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
             <label class="flex items-center gap-2 text-sm font-bold cursor-pointer">
@@ -863,7 +866,7 @@
 
         <!-- Add New Ad Form -->
         <form onsubmit="event.preventDefault(); addNewAd();" class="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-xl p-4 sm:p-5 space-y-4">
-          <div class="font-bold text-sm text-brand-700 dark:text-sky-400">+ إضافة إعلان جديد للبنر العلوي</div>
+          <div class="font-bold text-sm text-brand-700 dark:text-sky-400">+ إضافة إعلان جديد لافتة علوية</div>
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label class="block text-xs font-bold mb-1">عنوان الإعلان</label>
@@ -884,15 +887,15 @@
             <div>
               <label class="block text-xs font-bold mb-1">توجيه الزر إلى شاشة</label>
               <select id="newAdTarget" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
-                <option value="s6|5">6. الباقات والاشتراكات</option>
-                <option value="s2|1">2. التجربة المجانية (14 يوماً)</option>
-                <option value="s5|4">5. الواي فاي والمودمات</option>
-                <option value="s7|6">7. الخدمات والأفكار</option>
-                <option value="s4|3">4. الأجهزة والرقابة الأبوية</option>
+                <option value="s6|5">الباقات والاشتراكات</option>
+                <option value="s2|1">تسجيل الدخول والاشتراك</option>
+                <option value="s5|4">الواي فاي والمودم</option>
+                <option value="s7|6">الخدمات المجانية</option>
+                <option value="s4|3">الأجهزة والرقابة الأبوية</option>
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold mb-1">لون خلفية / تدرج البنر</label>
+              <label class="block text-xs font-bold mb-1">لون خلفية اللافتة</label>
               <select id="newAdBg" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
                 <option value="bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500">أزرق سماوي (افتراضي)</option>
                 <option value="bg-gradient-to-l from-emerald-700 via-teal-600 to-emerald-500">أخضر زمردي</option>
@@ -904,7 +907,7 @@
           </div>
           <div class="flex justify-end">
             <button type="submit" class="px-5 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
-              إضافة وتفعيل في البنر العلوي
+              إضافة وتفعيل في اللافتة العلوية
             </button>
           </div>
         </form>
@@ -934,7 +937,7 @@
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
           <div class="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي المشتركين المدفوعين</div>
           <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 mt-2">--</div>
-          <div class="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-1">+12 هذا الشهر</div>
+          <div class="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-1">من بيانات المشتركين الحقيقية</div>
         </div>
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
           <div class="text-xs font-bold text-slate-500 dark:text-slate-400">باقة الذهبية VIP</div>
@@ -979,30 +982,6 @@
               </tr>
             </thead>
             <tbody id="paidSubsBody" class="divide-y divide-slate-200 dark:divide-slate-800"><tr><td colspan="6" class="p-3.5">سجّل دخول Administrator لعرض المشتركين الحقيقيين؛ لا بيانات وهمية.</td></tr>
-              <tr class="hidden" data-pkg="vip">
-                <td class="p-3.5 font-bold">خالد العتيبي</td>
-                <td class="p-3.5 font-mono text-xs" dir="ltr">0551234567</td>
-                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">الذهبية VIP</span></td>
-                <td class="p-3.5">2027-01-20</td>
-                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">نشط</span></td>
-                <td class="p-3.5"><button onclick="showToast('عرض ملف المشترك خالد العتيبي')" class="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold">تفاصيل</button></td>
-              </tr>
-              <tr class="hidden" data-pkg="silver">
-                <td class="p-3.5 font-bold">سارة الشمري</td>
-                <td class="p-3.5 font-mono text-xs" dir="ltr">0509876543</td>
-                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">الفضية</span></td>
-                <td class="p-3.5">2026-12-25</td>
-                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">ينتهي قريباً</span></td>
-                <td class="p-3.5"><button onclick="showToast('تم إرسال تذكير تجديد إلى سارة الشمري')" class="px-3 py-1 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">تذكير تجديد</button></td>
-              </tr>
-              <tr class="hidden" data-pkg="basic">
-                <td class="p-3.5 font-bold">فهد الدوسري</td>
-                <td class="p-3.5 font-mono text-xs" dir="ltr">0543219876</td>
-                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200">الأساسية</span></td>
-                <td class="p-3.5">2027-02-10</td>
-                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">نشط</span></td>
-                <td class="p-3.5"><button onclick="showToast('عرض ملف المشترك فهد الدوسري')" class="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold">تفاصيل</button></td>
-              </tr>
             </tbody>
           </table>
         </div>
@@ -1039,9 +1018,9 @@
           <div>
             <h4 class="font-bold text-sm mb-3 text-slate-900 dark:text-white">التواصل والدعم الفني</h4>
             <ul class="space-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              <li class="flex items-center gap-2"><span>📧</span> <span dir="ltr">support@netpro.sa</span></li>
-              <li class="flex items-center gap-2"><span>📞</span> <span dir="ltr">9200 00000</span> (الدعم الموحد)</li>
-              <li class="flex items-center gap-2"><span>💬</span> <button onclick="openSupportTicket()" class="hover:text-emerald-600 dark:hover:text-emerald-400 font-bold transition">دعم واتساب المباشر</button></li>
+              <li class="flex items-center gap-2"><span>📧</span> <span dir="ltr">الدعم داخل المنصة</span></li>
+              <li class="flex items-center gap-2"><span>📞</span> <span dir="ltr">تذكرة دعم داخل المنصة</span> </li>
+              <li class="flex items-center gap-2"><span>💬</span> <button onclick="openSupportTicket()" class="hover:text-emerald-600 dark:hover:text-emerald-400 font-bold transition">مراسلة الدعم</button></li>
               <li class="flex items-center gap-2"><span>🎫</span> <button onclick="openSupportTicket()" class="hover:text-brand-700 dark:hover:text-sky-400 font-bold transition">فتح تذكرة دعم فني</button></li>
             </ul>
           </div>
@@ -1049,7 +1028,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.22.0 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.23.0 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1057,19 +1036,19 @@
 
   <script>
     const titles = {
-      s1: '1. الصفحة الرئيسية والهبوط (Landing Page)',
-      s2: '2. شاشة تسجيل الدخول والتجربة المجانية (Auth)',
-      s3: '3. لوحة تحكم المشترك (Dashboard)',
+      s1: 'الصفحة الرئيسية (Landing Page)',
+      s2: 'تسجيل الدخول والاشتراك',
+      s3: 'لوحة المشترك (Dashboard)',
       s4: '4. إدارة الأجهزة المتصلة والرقابة الأبوية',
       s5: '5. إدارة الواي فاي والمودمات المدعومة',
-      s6: '6. الباقات والاشتراكات والفوترة',
-      s7: '7. الخدمات الإضافية والأفكار المقترحة (مجاني / مدفوع)',
-      s8: '8. لوحة تحكم مدير النظام (Admin Panel)',
-      s9: '9. صفحة المشتركين الخاصة المدفوعة'
+      s6: 'الباقات والاشتراكات والفوترة',
+      s7: 'الخدمات المجانية',
+      s8: 'لوحة مدير النظام',
+      s9: 'المشتركون المدفوعون'
     };
 
     const ads = [
-      'عرض موسمي: خصم 20% على الباقة الفضية عند استخدام كود المؤثرين في صفحة الاشتراكات!',
+      'تجربة مجانية 14 يومًا دون بطاقة؛ فعّل حسابك وجرّب إدارة شبكتك.',
       'جديد NetPro: دعم كامل لمودم Huawei OptiXstar LG8245X6-10 لألياف زين و STC.',
       'جرّب الباقة الذهبية VIP مع خدمة فني الشبكات عن بُعد لتحسين الألعاب وتقليل الـ Ping.'
     ];
@@ -1227,9 +1206,9 @@
     let adItems = [
       {
         id: 1,
-        title: 'خصم 20% على الباقة الفضية لفترة محدودة!',
-        desc: 'استخدم كود المؤثرين واحصل على رقابة أبوية مجدولة وإدارة حتى 20 جهازاً بسهولة.',
-        badge: 'عرض موسمي',
+        title: 'تجربة مجانية 14 يومًا دون بطاقة',
+        desc: 'جرّب إدارة شبكتك وأجهزتك قبل الاشتراك، دون دفع ودون بطاقة.',
+        badge: 'تجربة مجانية',
         ctaText: 'استعراض الباقات',
         targetScreen: 's6',
         targetIdx: 5,
@@ -1379,7 +1358,7 @@
     function toggleAutoPlay() {
       adAutoPlay = document.getElementById('autoPlayToggle').checked;
       restartAdTimer();
-      showToast(adAutoPlay ? 'تم تفعيل التنقل التلقائي للبنر' : 'تم إيقاف التنقل التلقائي');
+      showToast(adAutoPlay ? 'فُعّل التنقل التلقائي للافتة' : 'تم إيقاف التنقل التلقائي');
     }
 
     function updateAdSpeed() {
@@ -1447,7 +1426,7 @@
       currentTopAdIdx = 0;
       restoreTopAdBanner();
       renderAdminAdsTable();
-      showToast('تمت إضافة الإعلان وتفعيله في البنر العلوي فوراً!');
+      showToast('أُضيف الإعلان وفُعّل في اللافتة العلوية.');
     }
 
     function toggleAdStatus(id) {
@@ -1492,11 +1471,11 @@
         btn.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition';
         icon.textContent = '⏸️';
         label.textContent = 'إيقاف البودكاست (جاري التشغيل)';
-        showToast('جاري تشغيل بودكاست NetPro — حلقة: كيف تحسن تغطية الواي فاي في منزلك؟');
+        showToast('جاري تشغيل بودكاست تك الخليج — حلقة: كيف تحسن تغطية الواي فاي في منزلك؟');
       } else {
         btn.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition';
         icon.textContent = '🎙️';
-        label.textContent = 'تشغيل بودكاست NetPro';
+        label.textContent = 'تشغيل بودكاست تك الخليج';
         showToast('تم إيقاف البودكاست مؤقتاً');
       }
     }
@@ -1545,8 +1524,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=3220"></script>
-<script src="assets/cloud.js?v=3220"></script>
-<script src="assets/hussein-design.js?v=3220"></script>
+<script src="assets/core.js?v=3230"></script>
+<script src="assets/cloud.js?v=3230"></script>
+<script src="assets/hussein-design.js?v=3230"></script>
 </body>
 </html>

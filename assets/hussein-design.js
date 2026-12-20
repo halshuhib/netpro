@@ -206,11 +206,13 @@ window.togglePodcast=function(){
  }).catch(function(e){label.textContent="تشغيل بودكاست تك الخليج";icon.textContent="🎙️";toast("تعذر تشغيل البودكاست: "+e.message)});};
 // Auth + packages (Firebase real)
 function cloud(){if(!window.NetProCloud||!NetProCloud.ready)throw new Error("خدمة الحسابات غير جاهزة؛ تحقق من الإنترنت وحدّث الصفحة");return NetProCloud}
+function authMsg(m,ok){var el=$("authMsg");if(el){el.textContent=m;el.className="text-sm font-bold rounded-lg p-3 "+(ok?"bg-emerald-100 text-emerald-800":"bg-red-100 text-red-800");}toast(m);}
 window.realLogin=function(form){
  var email=$("loginEmail").value.trim(),pwd=$("loginPwd").value;
- Promise.resolve().then(function(){return cloud().signIn(email,pwd,true)})
- .then(function(u){toast("سجلت الدخول فعليًا: "+u.email);showScreenByIndex("s3",2);return loadAccount(u);})
- .catch(function(e){toast("تعذر الدخول: "+cloud().errAr(e));});};
+ if(!email||!pwd){authMsg("أدخل البريد وكلمة المرور");return}
+ Promise.resolve().then(function(){return cloud().signIn(email,pwd,!$("loginRemember")||$("loginRemember").checked)})
+ .then(function(u){authMsg("سجّلت الدخول فعليًا: "+u.email,true);showScreenByIndex("s3",2);return loadAccount(u);})
+ .catch(function(e){authMsg("تعذر الدخول: "+cloud().errAr(e));});};
 window.realResetPassword=function(){
  var email=$("loginEmail").value.trim();if(!email){toast("أدخل بريدك أولًا لاستعادة كلمة المرور");return}
  Promise.resolve().then(function(){return cloud().resetPassword(email)})
@@ -219,13 +221,14 @@ window.realResetPassword=function(){
 window.realTrial=function(){
  var name=$("trialName").value.trim(),phone=$("trialPhone").value.trim(),email=$("trialEmail").value.trim(),
  pwd=$("trialPassword").value,isp=$("trialIsp").value;
- if(!name||!/^05\d{8}$/.test(phone)||!email||pwd.length<8){toast("أكمل الاسم والجوال السعودي والبريد وكلمة مرور 8 أحرف");return}
+ if(!name||!/^05\d{8}$/.test(phone)||!email||pwd.length<8){authMsg("أكمل الاسم والجوال السعودي 05xxxxxxxx والبريد وكلمة مرور 8 أحرف على الأقل");return}
+ if($("trialAgree")&&!$("trialAgree").checked){authMsg("وافق على الشروط والخصوصية أولًا");return}
  Promise.resolve().then(function(){return cloud().signUp(email,pwd,true)})
  .then(function(u){var now=new Date(),end=new Date(now.getTime()+14*864e5);
   return cloud().createSubscriber(u.uid,{name:name,phone:phone,email:email,isp:isp,plan:"trial",
    status:"trial",trialEndsAt:end.toISOString(),autoRenew:false}).then(function(){return u;});})
- .then(function(u){toast("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة");showScreenByIndex("s3",2);return loadAccount(u);})
- .catch(function(e){toast("تعذر تفعيل التجربة: "+cloud().errAr(e));});};
+ .then(function(u){authMsg("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة",true);showScreenByIndex("s3",2);return loadAccount(u);})
+ .catch(function(e){authMsg("تعذر تفعيل التجربة: "+cloud().errAr(e));});};
 function loadAccount(u){
  if(!u)return Promise.resolve();
  return cloud().getSubscriber(u.uid).then(function(sub){
@@ -234,6 +237,14 @@ function loadAccount(u){
    $("kpiPlanDays").textContent=days==null?"--":days+" يوم";
    $("kpiPlanNote").textContent="باقتك: "+(sub.plan||"--")+" — تجديد تلقائي: "+(sub.autoRenew?"مفعّل":"معطل");
   }
+  if($("accountInfo"))$("accountInfo").textContent=u.email+" — "+(sub?(sub.plan||"")+" / "+(sub.status||""):"لا ملف اشتراك بعد");
+  if(sub){if($("accountName"))$("accountName").value=sub.name||"";
+   if($("accountPhone"))$("accountPhone").value=sub.phone||"";
+   if($("accountAutoRenew"))$("accountAutoRenew").checked=!!sub.autoRenew;}
+  cloud().myRequests(u.uid).then(function(rs){if($("myRequests"))
+   $("myRequests").innerHTML=rs.length?"<strong>طلباتي:</strong> "+rs.map(function(r){
+    return esc(r.plan)+" ("+esc(r.status)+")";}).join("، "):"لا طلبات اشتراك بعد.";}).catch(function(){});
+  loadMail();
   if(cloud().isOwner(u))return loadAdmin();
  }).catch(function(e){toast("تعذر جلب اشتراكك: "+cloud().errAr(e));});}
 window.applyCoupon=function(){
@@ -260,6 +271,10 @@ function loadAdmin(){
     subs.filter(function(x){return x.archived}).length,subs.filter(function(x){return x.plan&&x.plan!=="trial"}).length,
     subs.filter(function(x){return x.plan==="vip"}).length,"--"];
    if(vals[i]!=null)el.textContent=vals[i];});
+  var sel=$("mailTo");if(sel)sel.innerHTML="<option value=''>اختر مشتركًا…</option>"+subs.map(function(x){
+   return "<option value='"+esc(x.id)+"' data-email='"+esc(x.email||"")+"'>"+esc(x.name||x.email||x.id)+"</option>";}).join("");
+  if($("financeInfo"))$("financeInfo").textContent="طلبات بانتظار تأكيد التحويل: "+
+   reqs.filter(function(r){return r.status==="pending_payment"}).length+" — مشتركون: "+subs.length;
   var body=$("paidSubsBody");
   if(body)body.innerHTML=subs.length?subs.map(function(x){
    return "<tr data-pkg='"+esc(x.plan||"")+"'><td class='p-3.5 font-bold'>"+esc(x.name||x.email||"--")+"</td><td class='p-3.5'>"+esc(x.phone||"--")+
@@ -314,9 +329,131 @@ window.openSupportTicket=function(){
   :pair().then(function(){return req("/api/support-ticket",{consent:true,message:msg,category:"عام"},10000)});
  Promise.resolve(job).then(function(){toast("حُفظت تذكرة الدعم فعليًا");})
  .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});};
-document.addEventListener("DOMContentLoaded",function(){
+
+// --- Role-based visibility: guest / subscriber / Administrator ---
+var ROLE_SCREENS={guest:["s1","s2","s6","s7"],subscriber:["s1","s2","s3","s4","s5","s6","s7"],
+ admin:["s1","s2","s3","s4","s5","s6","s7","s8","s9"]};
+var currentRole="guest",currentUser=null;
+function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
+window.applyRole=function(u){
+ currentUser=u||null;currentRole=roleOf(u);
+ var allowed=ROLE_SCREENS[currentRole];
+ document.querySelectorAll(".nav-btn").forEach(function(btn,i){
+  var id="s"+(i+1);btn.style.display=allowed.indexOf(id)>=0?"":"none";btn.dataset.screen=id;});
+ ["s1","s2","s3","s4","s5","s6","s7","s8","s9"].forEach(function(id){
+  var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
+ var active=document.querySelector(".screen.active");
+ if(!active||allowed.indexOf(active.id)<0)showScreenByIndex("s1",0);
+ var box=$("roleBox");
+ if(!box){box=document.createElement("div");box.id="roleBox";
+  box.className="px-4 pb-3 text-xs font-bold text-slate-300 space-y-2";
+  var nav=document.querySelector("#sidebar nav");if(nav)nav.after(box);}
+ var label=currentRole==="admin"?"Administrator — كامل الصلاحيات":
+  currentRole==="subscriber"?("مشترك — "+esc(u.email)):"زائر — الخدمات المجانية والباقات";
+ box.innerHTML="<div>الحالة: "+label+"</div>"+
+  (u?"<button onclick='realLogout()' class='w-full py-2 rounded-lg bg-red-600 text-white font-bold'>تسجيل الخروج</button>"
+    :"<button onclick=\"showScreenByIndex('s2',1)\" class='w-full py-2 rounded-lg bg-emerald-600 text-white font-bold'>دخول / اشتراك جديد</button>");
+};
+window.realLogout=function(){
+ Promise.resolve().then(function(){return cloud().signOut()})
+ .then(function(){applyRole(null);toast("سجّلت الخروج؛ عدت لوضع الزائر");showScreenByIndex("s1",0);})
+ .catch(function(e){toast("تعذر الخروج: "+cloud().errAr(e));});};
+// Guard every navigation, including programmatic and ad CTA clicks.
+var _showScreen=window.showScreen,_showByIndex=window.showScreenByIndex;
+window.showScreen=function(id,btn){
+ if(ROLE_SCREENS[currentRole].indexOf(id)<0){
+  toast(currentRole==="guest"?"هذه الخدمة للمشتركين؛ سجّل دخولك أو فعّل التجربة المجانية":
+        "هذه الشاشة لمدير النظام فقط");
+  return _showByIndex("s2",1);}
+ return _showScreen(id,btn);};
+window.showScreenByIndex=function(id,idx){
+ var btn=document.querySelectorAll(".nav-btn")[idx];return window.showScreen(id,btn);};
+
+
+// --- Accounts + internal mail (real Firestore, role-scoped) ---
+function mailCard(id,title){
+ return "<div class='bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-3'>"+
+ "<h3 class='text-lg font-bold'>"+title+"</h3>"+
+ (id==="adminMail"?"<select id='mailTo' class='w-full px-3 py-2 rounded-lg border text-sm'><option value=''>اختر مشتركًا…</option></select>":"")+
+ "<input id='"+id+"Subject' placeholder='موضوع الرسالة' class='w-full px-3 py-2 rounded-lg border text-sm'>"+
+ "<textarea id='"+id+"Body' rows='3' placeholder='نص الرسالة' class='w-full px-3 py-2 rounded-lg border text-sm'></textarea>"+
+ "<div class='flex gap-2'><button onclick=\"sendInternalMail('"+id+"')\" class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>إرسال فعليًا</button>"+
+ "<button onclick='loadMail()' class='px-4 py-2 rounded-lg border font-bold text-sm'>تحديث الوارد</button></div>"+
+ "<div id='"+id+"Inbox' class='space-y-2 text-sm'>سجّل الدخول لعرض بريدك الداخلي.</div></div>";}
+function injectAccountMail(){
+ var s3=$("s3");
+ if(s3&&!$("accountCard")){
+  var d=document.createElement("div");d.id="accountCard";d.className="grid grid-cols-1 lg:grid-cols-2 gap-6";
+  d.innerHTML="<div class='bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-3'>"+
+   "<h3 class='text-lg font-bold'>حسابي واشتراكي</h3><p id='accountInfo' class='text-sm text-slate-500'>سجّل الدخول لعرض حسابك.</p>"+
+   "<input id='accountName' placeholder='الاسم' class='w-full px-3 py-2 rounded-lg border text-sm'>"+
+   "<input id='accountPhone' placeholder='05xxxxxxxx' dir='ltr' class='w-full px-3 py-2 rounded-lg border text-sm text-right'>"+
+   "<label class='flex items-center gap-2 text-sm font-bold'><input type='checkbox' id='accountAutoRenew' class='w-4 h-4'> التجديد التلقائي</label>"+
+   "<div class='flex flex-wrap gap-2'><button onclick='saveAccount()' class='px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm'>حفظ الحساب</button>"+
+   "<button onclick=\"showScreenByIndex('s6',5)\" class='px-4 py-2 rounded-lg border font-bold text-sm'>الباقات والترقية</button></div>"+
+   "<div id='myRequests' class='text-sm space-y-1'></div></div>"+mailCard("myMail","البريد الداخلي — مراسلة الإدارة");
+  s3.appendChild(d);}
+ var s8=$("s8");
+ if(s8&&!$("tab-mail")){
+  ["tab-finance","tab-packages","tab-mail","tab-coupons"].forEach(function(id){
+   var d=document.createElement("div");d.id=id;d.className="admin-tab hidden space-y-4";
+   d.innerHTML=id==="tab-mail"?mailCard("adminMail","البريد الداخلي — مراسلة المشتركين"):
+    id==="tab-finance"?"<div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold'>الإدارة المالية</h3><p class='text-sm' id='financeInfo'>تُحسب من طلبات الاشتراك الحقيقية عند دخول Administrator.</p></div>":
+    id==="tab-packages"?"<div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold'>الباقات والاشتراكات</h3><p class='text-sm'>الأسعار من مصدر واحد في شاشة الباقات؛ التفعيل بعد تأكيد التحويل واعتمادك.</p><button onclick=\"showScreenByIndex('s6',5)\" class='mt-3 px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح الباقات</button></div>":
+    "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold'>أكواد الخصم</h3>"+
+    "<input id='newCouponCode' placeholder='رمز الكود' class='px-3 py-2 rounded-lg border text-sm'> "+
+    "<input id='newCouponPct' type='number' value='10' min='1' max='100' class='w-20 px-3 py-2 rounded-lg border text-sm'> "+
+    "<select id='newCouponPkg' class='px-3 py-2 rounded-lg border text-sm'><option value='all'>كل الباقات</option><option value='basic'>الأساسية</option><option value='silver'>الفضية</option><option value='vip'>الذهبية</option></select> "+
+    "<button onclick='addCoupon()' class='px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm'>حفظ الكود فعليًا</button></div>";
+   s8.appendChild(d);});}
+}
+window.saveAccount=function(){
+ var u=currentUser;if(!u){toast("سجّل الدخول أولًا");return}
+ var name=$("accountName").value.trim(),phone=$("accountPhone").value.trim();
+ if(phone&&!/^05\d{8}$/.test(phone)){toast("رقم الجوال يجب أن يكون 05xxxxxxxx");return}
+ cloud().updateSubscriber(u.uid,{name:name,phone:phone,autoRenew:$("accountAutoRenew").checked})
+ .then(function(){toast("حُفظ حسابك فعليًا");return loadAccount(u);})
+ .catch(function(e){toast("تعذر حفظ الحساب: "+cloud().errAr(e));});};
+window.sendInternalMail=function(id){
+ var u=currentUser;if(!u){toast("سجّل الدخول أولًا لإرسال البريد الداخلي");return}
+ var subject=$(id+"Subject").value.trim(),body=$(id+"Body").value.trim();
+ if(!subject||!body){toast("أكمل موضوع الرسالة ونصها");return}
+ var toUid,toEmail;
+ if(currentRole==="admin"){var sel=$("mailTo");toUid=sel.value;
+  toEmail=sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].dataset.email:"";
+  if(!toUid){toast("اختر المشترك المستلم");return}}
+ else{toUid="admin";toEmail=cloud().OWNER_EMAIL;}
+ cloud().sendMail({fromUid:u.uid,fromEmail:u.email,toUid:toUid,toEmail:toEmail,subject:subject,body:body})
+ .then(function(){$(id+"Subject").value="";$(id+"Body").value="";
+  toast("أُرسلت الرسالة فعليًا في البريد الداخلي");return loadMail();})
+ .catch(function(e){toast("تعذر الإرسال: "+cloud().errAr(e));});};
+window.loadMail=function(){
+ var u=currentUser;if(!u)return Promise.resolve();
+ var job=currentRole==="admin"?cloud().allMail():cloud().myMail(u.uid);
+ return job.then(function(mails){
+  mails.sort(function(a,b){return String(b.createdAt||"").localeCompare(String(a.createdAt||""));});
+  var html=mails.length?mails.map(function(m){
+   var mine=m.fromUid===u.uid;
+   return "<div class='border rounded-lg p-3 "+(m.read||mine?"":"bg-sky-50 dark:bg-sky-900/30")+"'>"+
+   "<strong>"+esc(m.subject||"")+"</strong> <span class='text-xs text-slate-500'>"+(mine?"إلى "+esc(m.toEmail||""):"من "+esc(m.fromEmail||""))+"</span>"+
+   "<p class='mt-1'>"+esc(m.body||"")+"</p>"+
+   (!mine&&!m.read?"<button onclick=\"markMailRead('"+esc(m.id)+"')\" class='mt-1 px-2 py-1 rounded bg-brand-700 text-white text-xs font-bold'>وضع كمقروءة</button>":"")+"</div>";
+  }).join(""):"<p class='text-slate-500'>لا رسائل داخلية بعد.</p>";
+  ["myMailInbox","adminMailInbox"].forEach(function(id){if($(id))$(id).innerHTML=html;});
+ }).catch(function(e){toast("تعذر جلب البريد الداخلي: "+cloud().errAr(e));});};
+window.markMailRead=function(id){
+ cloud().updateDoc("internalMail/"+id,{read:true}).then(function(){return loadMail();})
+ .catch(function(e){toast("تعذر التحديث: "+cloud().errAr(e));});};
+window.adminArchive=function(uid,archived){
+ if(currentRole!=="admin")return;
+ if(!confirm(archived?"أرشفة هذا المشترك؟ تبقى بياناته قابلة للاستعادة.":"استعادة هذا المشترك؟"))return;
+ cloud().updateSubscriber(uid,{archived:archived,status:archived?"archived":"active"})
+ .then(function(){toast(archived?"أُرشف المشترك":"استُعيد المشترك");return loadAdmin();})
+ .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
+
+document.addEventListener("DOMContentLoaded",function(){injectAccountMail();applyRole(null);
  injectNews();refreshServices(false).catch(function(){});
- try{cloud().onAuth(function(u){if(u)loadAccount(u);});}catch(e){}
+ try{cloud().onAuth(function(u){applyRole(u);if(u)loadAccount(u);});}catch(e){applyRole(null);}
  // wifi save button wiring without changing design
  var qrBtn=document.querySelector("button[onclick='generateQR()']");
  if(qrBtn){var b=document.createElement("button");b.type="button";b.textContent="حفظ أسماء الشبكات على المودم";
