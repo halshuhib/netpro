@@ -1,0 +1,73 @@
+
+/* NetPro home console */
+.nc-console{--ink:#152d39;--muted:#526875;--line:#dce7e8;--accent:#087d70;color:var(--ink);padding:12px 0 30px;direction:rtl}
+.nc-console *{box-sizing:border-box}
+.nc-hero{position:relative;display:flex;align-items:center;justify-content:space-between;overflow:hidden;border-radius:26px;padding:34px 38px;background:radial-gradient(ellipse at 15% 15%,#215d61 0%,transparent 48%),linear-gradient(120deg,#123943,#102d39);color:#fff;box-shadow:0 12px 32px #10344120}
+.nc-hero-copy{position:relative;z-index:1;flex:1}
+.nc-eyebrow,.nc-kicker{font-size:12px;font-weight:750;letter-spacing:.04em}
+.nc-eyebrow{display:flex;gap:10px;align-items:center;color:#a9e9db}
+.nc-mark,.nc-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#54d7b6;box-shadow:0 0 0 4px #54d7b627}
+.nc-version{border:1px solid #ffffff30;border-radius:20px;padding:3px 9px;direction:ltr;font-size:10px;color:#d6e9e9}
+.nc-hero h1{font-size:clamp(30px,4.2vw,56px);line-height:1.24;letter-spacing:-.035em;margin:16px 0 9px;color:#fff}
+.nc-hero p{color:#c8dddd;font-size:16px;max-width:570px;margin:0 0 21px}
+.nc-art{width:32%;max-width:320px;min-width:150px;flex-shrink:0}
+.nc-art svg{width:100%;display:block}
+.nc-actions,.nc-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nc-console button,.nc-legacy summary{cursor:pointer}
+.nc-console button{font:inherit}
+.nc-primary,.nc-secondary,.nc-small{border-radius:11px;padding:10px 18px;font-weight:700!important;border:1px solid transparent}
+.nc-primary{background:#79e3c9;color:#103d36}
+.nc-secondary{background:#ffffff12;color:#fff;border-color:#ffffff45}
+.nc-status{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;margin:20px 4px 10px}
+.nc-status .nc-dot{background:#d19b40;box-shadow:0 0 0 4px #d19b4022}
+.nc-status.connected .nc-dot{background:#159c7e;box-shadow:0 0 0 4px #159c7e22}
+.nc-metrics,.nc-services,.nc-plans{display:grid;gap:13px}
+.nc-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.nc-metric,.nc-service,.nc-plan,.nc-workspace{background:#fff;border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 9px #1c475209}
+.nc-metric{padding:17px;min-width:0}
+.nc-metric small,.nc-service p,.nc-plan p,.nc-section-head p,.nc-muted{color:var(--muted);font-size:13px}
+.nc-metric strong{display:block;font-size:25px;color:var(--ink);margin:5px 0 0;overflow-wrap:anywhere}
+.nc-section-head{display:flex;justify-content:space-between;align-items:end;margin:28px 0 13px;gap:12px}
+.nc-section-head h2{margin:2px 0 0;font-size:25px;color:var(--ink)}
+.nc-section-head p{margin:0}
+.nc-kicker{color:var(--accent)}
+.nc-services{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nc-service{padding:19px;text-align:right;display:flex;flex-direction:column;align-items:start;gap:7px;color:var(--ink);transition:border-color .15s,transform .15s}
+.nc-service:hover,.nc-service[aria-expanded=true]{border-color:#159c7e;transform:translateY(-2px)}
+.nc-icon{width:39px;height:39px;border-radius:12px;display:grid;place-items:center;background:#e0f5ef;color:#087d70}
+.nc-icon svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.nc-service:nth-child(3n+2) .nc-icon{background:#e8efff;color:#4264ae}
+.nc-service:nth-child(3n) .nc-icon{background:#f2eafa;color:#7950a9}
+.nc-service h3,.nc-plan h3{margin:3px 0 0;font-size:18px;color:var(--ink)}
+.nc-service p,.nc-plan p{margin:0;line-height:1.7}
+.nc-link{font-size:12px;color:var(--accent);font-weight:750;margin-top:auto}
+.nc-workspace{margin-top:16px;padding:22px;color:var(--ink);scroll-margin-top:15px}
+.nc-workspace h2,.nc-workspace h3{color:var(--ink);margin:0 0 10px}
+.nc-workspace p{color:var(--muted)}
+.nc-small{background:#e5f5f0;color:#11695d;border-color:#bde4d9;font-size:13px!important}
+.nc-small.dark{background:#087d70;color:#fff;border-color:#087d70}
+.nc-small:disabled{opacity:.55;cursor:not-allowed}
+.nc-plans{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nc-plan{padding:18px}
+.nc-plan.featured{border-color:#44b79d;background:#f0faf6}
+.nc-price{font-size:23px;font-weight:800;color:var(--ink);margin:8px 0}
+.nc-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:4px 10px;background:#e1f4ee;color:#126d5d}
+.nc-note{padding:12px;border-radius:11px;background:#eef5f6;color:#355662;font-size:13px;margin:12px 0}
+.nc-list{display:grid;gap:9px;margin:14px 0}
+.nc-item{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.nc-item strong{display:block;color:var(--ink)}
+.nc-item small{color:var(--muted)}
+.nc-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin:12px 0}
+.nc-form label{font-size:13px;color:var(--muted)}
+.nc-form input,.nc-form select,.nc-workspace select,.nc-workspace input{width:100%;border:1px solid #cbdcde;background:#fff;color:#152d39;border-radius:9px;padding:9px;font:inherit}
+.nc-legacy{margin:0 0 20px;border:1px solid #dce7e8;background:#fff;border-radius:14px;padding:14px}
+.nc-legacy>summary{font-weight:700;color:#355662}
+.nc-console .hidden{display:none!important}
+.nc-console button:focus-visible,.nc-legacy summary:focus-visible{outline:3px solid #38bca4;outline-offset:3px}
+@media(max-width:760px){.nc-hero{padding:23px 20px}.nc-art{min-width:90px;width:26%}.nc-metrics,.nc-services,.nc-plans{grid-template-columns:repeat(2,minmax(0,1fr))}.nc-service,.nc-metric,.nc-plan{padding:13px}.nc-section-head h2{font-size:21px}.nc-section-head p{display:none}}
+@media(max-width:450px){.nc-art{display:none}.nc-services,.nc-plans{grid-template-columns:1fr}.nc-service{display:grid;grid-template-columns:40px 1fr;column-gap:10px}.nc-service p,.nc-service .nc-link{grid-column:2}.nc-metric strong{font-size:20px}.nc-form{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.nc-service{transition:none}}
+.nc-qr{margin:15px 0}.nc-qr summary{cursor:pointer;font-weight:700}.nc-qr-code{display:block;width:220px;max-width:100%;margin:12px auto;shape-rendering:crispEdges}
+.nc-days{border:1px solid #dce7e8;border-radius:10px;margin:12px 0;padding:10px;display:flex;flex-wrap:wrap;gap:10px}
+.nc-days label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px;font-weight:500}
+.nc-days input{width:auto}

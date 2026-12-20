@@ -4,6 +4,8 @@ const fs = require("fs"), assert = require("assert"), vm = require("vm");
 const html = fs.readFileSync("index.html", "utf8");
 const js = fs.readFileSync("assets/app.js", "utf8");
 const css = fs.readFileSync("assets/app.css", "utf8");
+const consoleJs = fs.readFileSync("assets/console.js", "utf8");
+const bindings = js + consoleJs;
 const src = html + js;
 // A single syntax error kills every handler (v3.12.6 regression): parse
 // each shipped script exactly as the browser would before auditing.
@@ -26,7 +28,7 @@ for (const b of buttons) {
   assert(id || data.length || inline, "button with no id/data/onclick (unbindable): " + b);
   if (id) assert(
     js.includes('$("#' + id + '")') || js.includes('getElementById("' + id + '")') ||
-    js.includes('querySelector("#' + id + '")') || js.includes('"' + id + '"'),
+    js.includes('querySelector("#' + id + '")') || bindings.includes('"' + id + '"'),
     "button #" + id + " has no handler binding");
   for (const d of data) {
     const bound =

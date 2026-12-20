@@ -3,7 +3,7 @@
 hard timeouts, safe stop of the old agent before replacing files."""
 import base64, io, os, zipfile
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES=["agent/netpro_agent.py","agent/huawei_h155.py","agent/modem_registry.py","agent/modem_adapters.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/insights.js","assets/cloud.js"]
+FILES=["agent/netpro_agent.py","agent/huawei_h155.py","agent/modem_registry.py","agent/modem_adapters.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/insights.js","assets/cloud.js","assets/console.js","assets/console.css","assets/console-data.js"]
 INSTALLER=r'''
 import base64, concurrent.futures, io, os, subprocess, sys, time, urllib.request, zipfile
 START=time.time()

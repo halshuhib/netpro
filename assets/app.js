@@ -86,7 +86,7 @@
   }
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest ? ev.target.closest("button, a.btn") : null;
-    if (!el || el.disabled || el.id === "actionClose") return;
+    if (!el || el.disabled || el.id === "actionClose" || el.closest(".nc-console")) return;
     var label = btnLabel(el), seq = ++actionSeq;
     var isDownload = el.tagName === "A" && el.hasAttribute("download");
     var navTarget = el.dataset ? (el.dataset.view || el.dataset.go || null) : null;
@@ -613,11 +613,13 @@
             : C.recordSpeed(homeSpeedHistory(), sample);
           store.set("homeSpeedHistory", hist.slice(-30));
           renderHomeSpeed(sample);
+          window.dispatchEvent(new CustomEvent("netpro-speed",{detail:{sample:sample}}));
           if (status) status.innerHTML = '<div class="notice">✅ اكتمل فحص السرعة الحقيقي: تنزيل <strong>' +
             sample.down + ' Mbps</strong>، رفع <strong>' + sample.up + ' Mbps</strong>، بنق <strong>' +
             (sample.ping == null ? "--" : sample.ping + "ms") + '</strong>.</div>';
           toast("فحص السرعة الحقيقي: تنزيل " + sample.down + " Mbps، رفع " + sample.up + " Mbps" + (sample.source === "browser" ? " — قياس من متصفح جهازك مباشرة دون وسيط." : "."));
         }).catch(function (e) {
+          window.dispatchEvent(new CustomEvent("netpro-speed",{detail:{error:e.message}}));
           if (status) status.innerHTML = '<div class="notice err">تعذر فحص السرعة: ' + esc(e.message) +
             ' الخطوة التالية: تأكد من الإنترنت وأن الوسيط يعمل في الخلفية، ثم أعد المحاولة. لم نعرض أي قيمة وهمية.</div>';
           toast("تعذر فحص السرعة: " + e.message);
@@ -4141,6 +4143,53 @@
       });
     });
   }
+  // Read-only console bridge. Modem writes retain the existing entitlement and confirmation checks.
+  window.NetProConsoleBridge = {
+    status: function () {
+      var a=state.agent, snap=a.modemConnected?a.modemSnapshot:null, h=homeSpeedHistory();
+      return {connected:!!a.modemConnected,paired:!!a.paired,health:a.health.kind,
+        modem:snap,readAt:a.modemSnapshotAt||null,lastSpeed:h.length?h[h.length-1]:null};
+    },
+    connect: function(){show("support");},
+    history: function(){return homeSpeedHistory().slice();},
+    qr: function(ssid,password){return C.qrMatrix(C.wifiQrPayload(ssid,password,"WPA"));},
+    canReport: function(){return reportEntitlement().allowed;},
+    plans: function(){show("plans");},
+    planList: function(){return platformPlans().map(function(p){return {name:p.name,price:p.price,desc:p.desc};});},
+    account: function(){show("subscribe");},
+    speed: function(){
+      var b=$("#homeSpeedBtn"); if(b&&!b.disabled)b.click();
+    },
+    readDevices: function(){
+      return ensurePaired($("#ncStatus")).then(function(){return agentGet("/api/devices");})
+        .then(function(r){if(!r.ok)throw new Error(r.error||"تعذر قراءة الأجهزة");return r.devices||[];});
+    },
+    readWifi: function(){
+      if(!state.agent.paired||!state.agent.modemConnected)return Promise.reject(new Error("اربط المودم أولًا."));
+      return agentGet("/api/modem/read").then(function(r){
+        if(!r.ok)throw new Error(r.error||"تعذر قراءة المودم");
+        state.agent.modemSnapshot=r.modem;state.agent.modemSnapshotAt=Date.now();return r.modem;
+      });
+    },
+    guest: function(enabled){
+      var allowed=C.canUseService({isOwner:!!ownerSession,subscription:state.account,plan:currentPlanObj(),
+        trialServices:trialConfig().services,serviceId:"guests",
+        maintenance:(platformSettings().maintenanceServices||[]).indexOf("guests")!==-1}).allowed;
+      if(!canWrite()||!allowed)return Promise.reject(new Error("يتطلب التحكم صلاحية مناسبة واشتراكًا يشمل الضيوف."));
+      var snap=state.agent.modemSnapshot;
+      if(!state.agent.modemConnected||!snap||!/H155/i.test(String(snap.model||"")))
+        return Promise.reject(new Error("التحكم مثبت حاليًا لمودم H155 فقط."));
+      return agentPost("/api/apply",{action:"guest.update",confirmed:true,enabled:enabled},30000)
+        .then(function(r){if(!r.ok)throw new Error(r.error||"تعذر التغيير");return r;});
+    },
+    report: function(days){
+      if(!reportEntitlement().allowed)return null;
+      return agentGet("/api/dashboard").then(function(r){
+        if(!r.ok)throw new Error(r.error||"تعذر قراءة السجل");
+        return window.NetProInsights.report(r.speedHistory||[],r.alerts||[],days,Date.now());
+      });
+    }
+  };
   var initialView = (location.hash || "").replace("#", "");
   show(VIEWS.indexOf(initialView) !== -1 ? initialView : "home");
 })();

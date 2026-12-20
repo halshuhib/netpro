@@ -12,11 +12,12 @@
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="بيتي والتحكم وحسابي: حالة شبكتك وسرعتها وربط مودمك ببساطة، دون حظر أجهزة.">
 <link rel="stylesheet" href="assets/app.css?v=3161">
+<link rel="stylesheet" href="assets/console.css?v=3170">
 </head>
 <body data-theme="mint">
 <header class="top">
 <div class="wrap topbar">
-  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">نت برو NetPro<small>واي فاي بيتك… تحت يدك — الإصدار 3.16.1</small></div></div>
+  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">نت برو NetPro<small>مركز إدارة المنزل · واجهة 3.17</small></div></div>
   <span class="portal-system-status" id="portalSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">🏠 بيتي</button>
@@ -36,6 +37,37 @@
 <div id="actionStatus" class="action-status hidden" role="status" aria-live="polite"></div>
 <!-- HOME -->
 <div id="view-home">
+<section class="nc-console" aria-label="لوحة المنزل">
+  <div class="nc-hero">
+    <div class="nc-hero-copy">
+      <div class="nc-eyebrow"><span class="nc-mark"></span> مركز الشبكة المنزلية <span class="nc-version">NETPRO 3.17</span></div>
+      <h1>شبكة منزلك،<br>في لوحة واحدة.</h1>
+      <p>لوحة واحدة لمتابعة الإنترنت وإدارة الواي فاي وتنظيم استخدام الأسرة.</p>
+      <div class="nc-actions"><button type="button" class="nc-primary" id="ncConnect">ربط المودم</button><button type="button" class="nc-secondary" id="ncTest">اختبر السرعة</button></div>
+    </div>
+    <div class="nc-art" aria-hidden="true">
+      <svg viewBox="0 0 320 240" fill="none">
+        <defs><linearGradient id="ncGlow" x2="1" y2="1"><stop stop-color="#59e2c4"/><stop offset="1" stop-color="#6b9bff"/></linearGradient></defs>
+        <g stroke="#79bfb9" stroke-opacity=".28"><ellipse cx="161" cy="193" rx="132" ry="34"/><ellipse cx="161" cy="193" rx="102" ry="25"/><path d="M30 193h262M161 158v70"/></g>
+        <path d="M83 164V91l77-54 77 54v73l-77 42z" fill="#174a50" stroke="#6dcbbd" stroke-width="2"/>
+        <path d="M83 91l77 47 77-47M160 138v68M72 95l88-64 88 64" stroke="#8de6d3" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M105 149l32 18v-30l-32-18z" fill="#266c70" stroke="#7edaca"/>
+        <g stroke="url(#ncGlow)" stroke-width="5" stroke-linecap="round"><path d="M183 121q17-15 34 0"/><path d="M188 129q12-10 24 0"/><path d="M195 137q5-4 10 0"/></g>
+        <circle cx="200" cy="145" r="3" fill="#8de6d3"/>
+        <g fill="#9ce9d9"><circle cx="57" cy="154" r="4"/><circle cx="265" cy="146" r="4"/><circle cx="254" cy="65" r="3"/></g>
+        <g stroke="#6dcbbd" stroke-dasharray="4 5"><path d="M57 154l26-13M237 131l28 15M237 80l17-15"/></g>
+      </svg>
+    </div>
+  </div>
+  <div class="nc-status" id="ncStatus" role="status"><span class="nc-dot"></span><span>جارٍ فحص حالة الربط</span></div>
+  <div class="nc-metrics" id="ncMetrics"></div>
+  <div class="nc-section-head"><div><span class="nc-kicker">الخدمات</span><h2>مركز إدارة المنزل</h2></div><p>اختر خدمة لعرض أدواتها</p></div>
+  <div class="nc-services" id="ncServices"></div>
+  <section class="nc-workspace hidden" id="ncWorkspace" aria-live="polite"></section>
+  <div class="nc-section-head"><div><span class="nc-kicker">الاشتراكات</span><h2>خدمات تناسب منزلك</h2></div></div>
+  <div class="nc-plans" id="ncPlans"></div>
+</section>
+<details class="nc-legacy"><summary>أدوات إضافية وسجل الفحوصات</summary>
   <h1>بيتي</h1>
   <p>حالة شبكتك وسرعتها ورمز ضيوفك — دون ازدحام. للتحكم بالمودم انتقل إلى «التحكم».</p>
   <div class="grid">
@@ -91,6 +123,8 @@
     <p><button class="btn" type="button" data-go="support">افتح التحكم</button>
     <button class="btn ghost hidden" type="button" id="mobileInstallBtn">⬇️ تثبيت NetPro كتطبيق</button></p>
   </div>
+</div>
+</details>
 </div>
 
 <!-- SUPPORT CHECK -->
@@ -275,6 +309,8 @@
 <script src="assets/core.js?v=3161"></script>
 <script src="assets/insights.js?v=3161"></script>
 <script src="assets/cloud.js?v=3161"></script>
-<script src="assets/app.js?v=3161"></script>
+<script src="assets/app.js?v=3170"></script>
+<script src="assets/console-data.js?v=3170"></script>
+<script src="assets/console.js?v=3170"></script>
 </body>
 </html>
