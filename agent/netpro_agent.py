@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.25.7"
+VERSION = "3.25.8"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -529,7 +529,18 @@ def forget_modem_login():
     except OSError: pass
 def auto_reconnect_modem():
     """Reconnect with the saved (DPAPI) login; no password prompt needed."""
-    if STATE.modem: return True
+    if STATE.modem:
+        # Verify for real; a stale in-memory session must not block reconnect.
+        if time.time()-(STATE.modem.get("lastVerifiedEpoch") or 0) < 60: return True
+        adapter=STATE.modem.get("adapter")
+        try:
+            adapter.read(); STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
+        except Exception:
+            try:
+                adapter.authenticated=False; adapter.login(); adapter.read()
+                STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
+            except Exception:
+                with STATE.lock: STATE.modem=None
     d=load_modem_login()
     if not d or HuaweiH155 is None: return False
     try:
@@ -540,7 +551,7 @@ def auto_reconnect_modem():
     with STATE.lock:
         STATE.modem={"sinceEpoch":int(time.time()),"address":d["address"],"entryId":d.get("entryId"),
                      "modelName":d.get("modelName"),"familyId":d.get("familyId"),
-                     "authType":d.get("authType"),"adapter":adapter,"authenticated":True}
+                     "authType":d.get("authType"),"adapter":adapter,"authenticated":True,"lastVerifiedEpoch":int(time.time())}
     log("modem auto-reconnected from saved login")
     return True
 
@@ -637,7 +648,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/health", "/api/health"):
             return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
                                         "uptimeSeconds": int(time.time()) - STARTED_EPOCH,
-                                        "modemConnected": bool(STATE.modem),
+                                        "modemConnected": bool(STATE.modem and time.time()-(STATE.modem.get("lastVerifiedEpoch") or 0) < 180),
                                         "modemSinceEpoch": (STATE.modem or {}).get("sinceEpoch")})
         if path == "/api/status":
             return self.send_json(200, {"ok": True, "service": "netpro-agent", "version": VERSION,
