@@ -12,7 +12,7 @@
     { id: "huawei-hg8245", brand: "Huawei", model: "HG8245 (Q/T/W5)", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
       note: "واجهة معروفة؛ التنفيذ يحتاج إثباتًا على الجهاز." },
     { id: "huawei-h155", brand: "Huawei", model: "H155-381/382/383 (5G)", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
-      note: "راوتر 5G؛ لم يثبت التحكم حيًا بعد." },
+      note: "دخول مباشر وقراءة وتشغيل/إيقاف الضيوف بمحوّل H155؛ بقية الكتابة قيد الإثبات حتى اختبارها على جهازك." },
     { id: "nokia-g240", brand: "Nokia", model: "G-240W-B / I-240W-A", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
       note: "واجهة معروفة؛ التنفيذ يحتاج إثباتًا على الجهاز." },
     { id: "other", brand: "أخرى", model: "طراز غير مدرج", read: "unknown", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",

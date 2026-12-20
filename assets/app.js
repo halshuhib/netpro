@@ -1095,8 +1095,8 @@
         '<p><a class="btn warn" id="wizAgentUpdate" href="NetPro-Setup.bat" download>⬇ نزّل وشغّل ملف التحديث والربط الآن</a></p>' +
         '<small id="wizWatchNote">' + "عند الضغط يبدأ عدّاد إعادة التحقق التلقائية." + "</small></div>",
       "<p>اقتران تلقائي آمن بالوسيط دون أي رمز تنسخه، ونتحقق منه بطلب مصادق فعلي قبل الانتقال.</p>",
-      '<div class="row"><div><label>عنوان المودم</label><input id="wizAddr" value="192.168.1.1"></div>' +
-        '<div><label>اسم مستخدم المودم</label><input id="wizUser" value="user" autocomplete="off"></div>' +
+      '<div class="row"><div><label>عنوان المودم</label><input id="wizAddr" value="'+(wiz.verdict&&wiz.verdict.cap&&wiz.verdict.cap.id==="huawei-h155"?"192.168.8.1":"192.168.1.1")+'"></div>' +
+        '<div><label>اسم مستخدم المودم</label><input id="wizUser" value="'+(wiz.verdict&&wiz.verdict.cap&&wiz.verdict.cap.id==="huawei-h155"?"admin":"user")+'" autocomplete="off"></div>' +
         '<div><label>كلمة مرور المودم</label><div class="pw"><input id="wizPass" type="password" autocomplete="off">' +
         '<button type="button" data-eye="wizPass">👁</button></div></div></div>' +
         "<p>كلمة المرور تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة.</p>",
@@ -1232,7 +1232,7 @@
       return;
     }
     if (i === 3) {
-      var creds = { address: $("#wizAddr").value.trim(), username: $("#wizUser").value.trim(),
+      var creds = { model: wiz.verdict&&wiz.verdict.cap?wiz.verdict.cap.id:"", address: $("#wizAddr").value.trim(), username: $("#wizUser").value.trim(),
         password: $("#wizPass").value };
       if (!creds.address) { wizFail("أدخل عنوان المودم؛ غالبًا 192.168.1.1، ثم أعد المحاولة."); return; }
       agentPost("/api/modem/connect", creds, 12000).then(function (r) {
@@ -1241,8 +1241,7 @@
         if (!(r.probe && r.probe.reachable))
           throw new Error("حُفظت الجلسة لكن المودم لم يرد على " + creds.address + ".");
         state.agent.modemConnected = true;
-        wizDone("اتصل الوسيط بالمودم على " + creds.address + " وردّ فعليًا (منافذ " +
-          (r.probe.ports || []).join("، ") + ")، والجلسة في ذاكرة الوسيط فقط.");
+        wizDone(r.modem ? "دخل NetPro إلى " + (r.modem.model || "H155") + " مباشرة على " + creds.address + " وقرأ " + ((r.modem.networks || []).length) + " شبكة واي فاي، والجلسة في ذاكرة الوسيط فقط." : "اتصل الوسيط بالمودم على " + creds.address + " وردّ فعليًا، والجلسة في ذاكرة الوسيط فقط.");
       }).catch(function (e) {
         creds.password = ""; if ($("#wizPass")) $("#wizPass").value = "";
         wizFail("تعذر الاتصال بالمودم: " + e.message + " خطوة الحل: " + modemFailureHint(e));
@@ -3442,13 +3441,13 @@
       }
     },5000);
   }
-  function serviceAction(action, demoApply, label){
+  function serviceAction(action, demoApply, label, payload){
     if(!canWrite()) return toast("حساب المشاهدة فقط لا يغيّر شيئًا.");
     confirmAction("تأكيد: "+label,state.demo?"سيطبق على الشبكة التجريبية فقط.":
       "تُحفظ الإعدادات على هذا الجهاز، ويُرسل التنفيذ للوسيط؛ إن لم يثبت دعم مودمك سيُرفض صراحة دون تنفيذ وهمي.",function(){
       demoApply(); persistSvc(); renderTab(currentTab);
       if(state.demo){toast("طُبق على الشبكة التجريبية فقط.");return;}
-      ensurePaired($("#modemFlowStatus")).then(function(){return agentPost("/api/apply",{action:action,confirmed:true});})
+      ensurePaired($("#modemFlowStatus")).then(function(){return agentPost("/api/apply",Object.assign({action:action,confirmed:true},payload||{}));})
         .then(function(r){toast(r.ok?"نُفذ على المودم.":"حُفظت الإعدادات. تنفيذها على المودم: "+r.error);})
         .catch(function(e){toast("حُفظت الإعدادات. تعذر إرسال التنفيذ: "+e.message);});
     });
@@ -3481,7 +3480,7 @@
       '<div><label>تنتهي بعد (ساعات)</label><input id="guestHours" type="number" min="1" max="168" value="24"'+ro+'></div></div>'+
       '<div class="row"><div><label>تبدأ</label><input type="time" id="guestOn" value="'+v.guest.schedule.on+'"'+ro+'></div>'+
       '<div><label>تتوقف</label><input type="time" id="guestOff" value="'+v.guest.schedule.off+'"'+ro+'></div></div>'+
-      '<p><button class="btn" id="guestBtn"'+ro+'>إنشاء QR ضيوف وتفعيل الجدولة</button></p><div id="guestOut"></div>'+
+      '<p><button class="btn" id="guestBtn"'+ro+'>تشغيل شبكة الضيوف على المودم وإنشاء QR</button> <button class="btn ghost" id="guestOffBtn"'+ro+'>إيقاف شبكة الضيوف على المودم</button></p><div id="guestOut"></div>'+
       '<p>انتهاء الضيوف الحالي: '+(v.guest.expiresAt?new Date(v.guest.expiresAt).toLocaleString("ar-SA"):"--")+'</p></div>'+
     '<div class="card"><h3>8) حرارة المودم وإعادة تشغيل مجدولة آمنة</h3><p>الحرارة: <strong>'+fmtNum(v.temperatureC,"°C")+'</strong>'+(v.temperatureC==null?" — -- حتى يثبتها المودم حيًا":"")+'</p>'+
       '<div class="row"><div><label>يوم إعادة التشغيل</label><select id="rebootDay"'+ro+'>'+C.DAYS.map(function(d,i){return '<option value="'+i+'"'+(v.rebootSchedule.day===i?" selected":"")+'>'+d+'</option>';}).join("")+'</select></div>'+
@@ -3567,7 +3566,8 @@
         v.guest.ssid=ssid; v.guest.expiresAt=Date.now()+hours*3600000;
         v.guest.schedule={enabled:true,days:[0,1,2,3,4,5,6],on:$("#guestOn").value,off:$("#guestOff").value,overrideUntil:null};
         setTimeout(function(){var out=$("#guestOut"); if(out)out.innerHTML='<div class="qr-box">'+matrix.map(function(row){return '<div class="qr-row">'+row.map(function(c){return '<span class="'+(c?"on":"")+'"></span>';}).join("")+'</div>';}).join("")+'</div><p>امسح QR للانضمام لشبكة الضيوف '+esc(ssid)+' — ينتهي '+new Date(v.guest.expiresAt).toLocaleString("ar-SA")+'. كلمة المرور داخل QR فقط ولا تُحفظ في النسخة الاحتياطية.</p>';},50);
-      },"إنشاء QR ضيوف "+ssid);};
+      },"تشغيل شبكة الضيوف "+ssid,{enabled:true});};
+    var go=$("#guestOffBtn"); if(go)go.onclick=function(){serviceAction("guest.update",function(){v.guest.expiresAt=null;},"إيقاف شبكة الضيوف",{enabled:false});};
     var rb=$("#rebootSave"); if(rb)rb.onclick=function(){
       serviceAction("modem.reboot.schedule",function(){
         v.rebootSchedule={enabled:$("#rebootOn").checked,day:+$("#rebootDay").value,time:$("#rebootTime").value};

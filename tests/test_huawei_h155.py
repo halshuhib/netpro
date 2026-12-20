@@ -1,0 +1,54 @@
+import hashlib,hmac,os,sys,unittest
+import xml.etree.ElementTree as ET
+sys.path.insert(0,os.path.join(os.path.dirname(__file__),"..","agent"))
+from huawei_h155 import HuaweiH155,ModemError,scram_proof
+
+class Fake:
+    def __init__(self): self.guest="0"; self.fail_write=False; self.calls=[]
+    def __call__(self,method,path,body,headers):
+        self.calls.append((method,path,body,headers))
+        def x(s): return 200,{"Set-Cookie":"SessionID=test; Path=/","__RequestVerificationToken":"tok2"},s.encode()
+        if path.endswith("SesTokInfo"): return x("<response><SesInfo>SessionID=test</SesInfo><TokInfo>tok</TokInfo></response>")
+        if path.endswith("challenge_login"):
+            root=ET.fromstring(body); self.first=root.findtext("firstnonce")
+            return x("<response><salt>00112233</salt><iterations>100</iterations><servernonce>server123</servernonce></response>")
+        if path.endswith("authentication_login"):
+            proof,sig=scram_proof("new-secret",bytes.fromhex("00112233"),100,self.first,"server123")
+            root=ET.fromstring(body); assert root.findtext("clientproof")==proof
+            return x("<response><serversignature>%s</serversignature></response>"%sig)
+        if path.endswith("state-login"): return x("<response><State>0</State><Username>admin</Username></response>")
+        if path.endswith("basic_information"): return x("<response><DeviceName>H155-381</DeviceName><SoftwareVersion>test</SoftwareVersion><Imei>secret</Imei></response>")
+        if path.endswith("monitoring/status"): return x("<response><ConnectionStatus>901</ConnectionStatus><SignalIcon>5</SignalIcon></response>")
+        if path.endswith("multi-basic-settings") and method=="GET":
+            return x("""<response><Ssids>
+            <Ssid><Index>0</Index><WifiEnable>1</WifiEnable><WifiSsid>Home</WifiSsid><WifiWpapsk>main-secret</WifiWpapsk><wifiisguestnetwork>0</wifiisguestnetwork></Ssid>
+            <Ssid><Index>1</Index><WifiEnable>%s</WifiEnable><WifiSsid>Guest</WifiSsid><WifiWpapsk>guest-secret</WifiWpapsk><wifiisguestnetwork>1</wifiisguestnetwork></Ssid>
+            </Ssids></response>"""%self.guest)
+        if path.endswith("multi-basic-settings"):
+            assert b"secret" not in body
+            if self.fail_write: return x("<error><code>100002</code><message>no</message></error>")
+            root=ET.fromstring(body)
+            for s in root.findall("./Ssids/Ssid"):
+                if s.findtext("wifiisguestnetwork")=="1": self.guest=s.findtext("WifiEnable")
+            return x("<response>OK</response>")
+        if path.endswith("logout"): return x("<response>OK</response>")
+        return x("<error><code>100002</code><message>unsupported</message></error>")
+
+class T(unittest.TestCase):
+    def test_login_read_redacted_and_guest_toggle(self):
+        f=Fake(); a=HuaweiH155("192.168.8.1","admin","new-secret",f)
+        self.assertTrue(a.login()["authenticated"])
+        r=a.read(); self.assertEqual(r["model"],"H155-381")
+        self.assertNotIn("secret",str(r)); self.assertNotIn("Imei",str(r))
+        self.assertTrue(a.set_guest(True)["verified"]); self.assertEqual(f.guest,"1")
+        self.assertFalse(a.set_guest(True)["changed"])
+        self.assertTrue(a.set_guest(False)["verified"]); self.assertEqual(f.guest,"0")
+        a.logout(); self.assertEqual(a.password,"")
+    def test_public_address_rejected(self):
+        with self.assertRaises(ModemError): HuaweiH155("8.8.8.8","admin","x",Fake())
+    def test_write_failure_rolls_back(self):
+        f=Fake(); a=HuaweiH155("192.168.8.1","admin","new-secret",f); a.login()
+        f.fail_write=True
+        with self.assertRaises(ModemError): a.set_guest(True)
+        self.assertEqual(f.guest,"0")
+if __name__=="__main__": unittest.main()

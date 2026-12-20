@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.12.9 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.13.10 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -10,14 +10,21 @@ Security model:
   The one-time nonce protocol path remains as a manual fallback.
 - CORS restricted to the NetPro Pages origin and localhost pages.
 - Modem password lives only in this process memory; disconnect wipes it.
-- Write actions return 409 until a modem capability is proven live.
+- H155 guest toggle is adapter-backed with verify/rollback; other writes return 409 until proven live.
 - No device blocking exists in this product.
 """
 import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from huawei_h155 import HuaweiH155, ModemError
+except Exception:  # old partial installs fail explicitly, never fake control
+    HuaweiH155 = None
+    class ModemError(Exception):
+        code="adapter_missing"; status=502
 
-VERSION = "3.12.9"
+VERSION = "3.13.10"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -82,8 +89,12 @@ class State:
     def authed(self, token):
         return bool(token and any(secrets.compare_digest(str(token), t) for t in list(self.tokens)))
     def wipe_modem(self):
+        adapter = (self.modem or {}).get("adapter") if isinstance(self.modem, dict) else None
         with self.lock:
             self.modem = None
+        if adapter:
+            try: adapter.logout()
+            except Exception: pass
 
 STATE = State()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -565,14 +576,40 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "avgMs": ms})
         if path == "/api/modem/connect":
             address = str(data.get("address") or "")
+            model = str(data.get("model") or "")
             probe, err = probe_modem(address)
             if err: return self.send_json(400, {"ok": False, "error": err})
+            if model == "huawei-h155":
+                if HuaweiH155 is None:
+                    return self.send_json(502, {"ok": False, "error": "محوّل H155 غير موجود في هذه النسخة؛ حدّث الوسيط بملف التحديث والربط."})
+                try:
+                    adapter = HuaweiH155(address, str(data.get("username") or "admin"),
+                                         str(data.get("password") or ""))
+                    login = adapter.login(); read = adapter.read()
+                except ModemError as e:
+                    return self.send_json(getattr(e, "status", 502),
+                        {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e) +
+                         " الخطوة التالية: تأكد أن الكمبيوتر على شبكة المودم، وأن العنوان 192.168.8.1 واسم المستخدم admin وكلمة المرور هي الجديدة التي غيّرتها."})
+                STATE.wipe_modem()
+                with STATE.lock:
+                    STATE.modem = {"address": address, "username": adapter.username,
+                                   "model": model, "adapter": adapter, "authenticated": True}
+                log("H155 direct login verified; session memory only")
+                return self.send_json(200, {"ok": True, "probe": probe, "login": login, "modem": read,
+                    "message": "دخل NetPro إلى مودم H155 مباشرة وتُحقق من الجلسة. كلمة المرور في ذاكرة الوسيط فقط."})
             with STATE.lock:
                 STATE.modem = {"address": address, "username": str(data.get("username") or ""),
                                "password": str(data.get("password") or "")}
             log("modem session stored in memory only; reachable=%s" % probe["reachable"])
             return self.send_json(200, {"ok": True, "probe": probe,
                 "message": "حُفظت جلسة المودم في ذاكرة الوسيط فقط. التحكم بالكتابة ينتظر إثبات دعم الطراز."})
+        if path == "/api/modem/read":
+            adapter = (STATE.modem or {}).get("adapter")
+            if not adapter:
+                return self.send_json(409, {"ok": False, "error": "اربط مودم H155 أولًا من معالج الربط."})
+            try: return self.send_json(200, {"ok": True, "modem": adapter.read()})
+            except ModemError as e:
+                return self.send_json(getattr(e, "status", 502), {"ok": False, "error": str(e)})
         if path == "/api/modem/disconnect":
             STATE.wipe_modem()
             return self.send_json(200, {"ok": True, "message": "مُسحت جلسة المودم وكلمة مروره من الذاكرة."})
@@ -582,7 +619,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "إجراء غير معروف."})
             if not data.get("confirmed"):
                 return self.send_json(428, {"ok": False, "error": "يلزم تأكيد صريح قبل أي إجراء مؤثر."})
-            # Honest gate: no modem write capability is proven live yet.
+            if action == "guest.update":
+                adapter = (STATE.modem or {}).get("adapter")
+                if not adapter:
+                    return self.send_json(409, {"ok": False, "code": "modem_not_connected",
+                        "error": "اربط مودم H155 أولًا؛ لن ندّعي تنفيذ شبكة الضيوف دون دخول مباشر مُتحقق."})
+                if not isinstance(data.get("enabled"), bool):
+                    return self.send_json(400, {"ok": False, "error": "حدد تشغيل شبكة الضيوف أو إيقافها."})
+                try:
+                    result = adapter.set_guest(data["enabled"])
+                except ModemError as e:
+                    return self.send_json(getattr(e, "status", 502),
+                        {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e)})
+                log("H155 guest toggle verified enabled=%s" % data["enabled"])
+                return self.send_json(200, {"ok": True, "result": result,
+                    "message": ("شُغّلت شبكة الضيوف على المودم وتُحقق منها." if data["enabled"]
+                                else "أُوقفت شبكة الضيوف على المودم وتُحقق منها.") +
+                               " الزر المعاكس يعيدها للحالة السابقة."})
+            # Honest gate: other modem writes are not proven live yet.
             return self.send_json(409, {"ok": False, "code": "capability_unproven",
                 "error": "هذا الإجراء لم يثبت على طراز مودمك حيًا بعد، فلن ندّعي تنفيذه. جرّبه في الشبكة التجريبية أو اطلب فحص دعم الطراز."})
         return self.send_json(404, {"ok": False, "error": "غير موجود."})

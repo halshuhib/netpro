@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Safe Huawei/Brovi H155 HiLink adapter (stdlib only).
+
+Credentials and session material stay in memory.  Reads are whitelist-only;
+the sole write is toggling guest SSIDs, with snapshot, read-back verification
+and rollback.  No label/default credential is embedded or used.
+"""
+import base64, hashlib, hmac, http.client, ipaddress, re, secrets
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
+
+class ModemError(Exception):
+    def __init__(self, message, code="modem_error", status=502):
+        super().__init__(message); self.code=code; self.status=status
+
+def _xml(data):
+    if len(data)>262144 or b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+        raise ModemError("رد المودم غير آمن أو كبير جدًا.", "bad_modem_xml")
+    try: root=ET.fromstring(data)
+    except ET.ParseError: raise ModemError("رد المودم غير مفهوم.", "bad_modem_xml")
+    def conv(e):
+        kids=list(e)
+        if not kids: return (e.text or "").strip()
+        out={}
+        for k in kids:
+            v=conv(k)
+            if k.tag in out:
+                out[k.tag]=out[k.tag] if isinstance(out[k.tag],list) else [out[k.tag]]
+                out[k.tag].append(v)
+            else: out[k.tag]=v
+        return out
+    val=conv(root)
+    if root.tag=="error" or (isinstance(val,dict) and "code" in val and "message" in val):
+        code=str(val.get("code","")) if isinstance(val,dict) else ""
+        raise ModemError("رفض المودم الطلب (رمز %s)."%(code or "--"), "modem_"+(code or "error"),
+                         401 if code in ("100003","108006","108007") else 502)
+    return val if isinstance(val,dict) else {"value":val}
+
+def _body(fields):
+    def enc(v):
+        if isinstance(v,dict):
+            out=[]
+            for k,x in v.items():
+                if isinstance(x,list): out.extend("<%s>%s</%s>"%(k,enc(i),k) for i in x)
+                else: out.append("<%s>%s</%s>"%(k,enc(x),k))
+            return "".join(out)
+        return escape(str(v))
+    return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><request>%s</request>"%enc(fields)).encode()
+
+def scram_proof(password,salt,iterations,first_nonce,server_nonce):
+    # Huawei firmware swaps HMAC key/message vs RFC 5802.
+    auth=("%s,%s,%s"%(first_nonce,server_nonce,server_nonce)).encode()
+    salted=hashlib.pbkdf2_hmac("sha256",password.encode(),salt,iterations)
+    client=hmac.new(b"Client Key",salted,hashlib.sha256).digest()
+    stored=hashlib.sha256(client).digest()
+    sig=hmac.new(auth,stored,hashlib.sha256).digest()
+    proof=bytes(a^b for a,b in zip(client,sig)).hex()
+    server=hmac.new(b"Server Key",salted,hashlib.sha256).digest()
+    return proof,hmac.new(auth,server,hashlib.sha256).hexdigest()
+
+class HuaweiH155:
+    def __init__(self,address,username,password,transport=None):
+        try: ip=ipaddress.ip_address(address)
+        except ValueError: raise ModemError("عنوان مودم غير صالح.","bad_address",400)
+        if not ip.is_private or ip.is_loopback or ip.is_unspecified:
+            raise ModemError("يسمح فقط بعنوان مودم خاص داخل شبكتك.","bad_address",400)
+        self.address=str(ip); self.username=(username or "admin").strip() or "admin"
+        self.password=password or ""; self.cookie=""; self.token=""
+        self.transport=transport or self._http
+        self.model="H155-381"; self.authenticated=False
+    def _http(self,method,path,body=None,headers=None):
+        conn=http.client.HTTPConnection(self.address,80,timeout=6)
+        try:
+            conn.request(method,path,body=body,headers=headers or {})
+            r=conn.getresponse(); data=r.read(262145)
+            return r.status,dict(r.getheaders()),data
+        except OSError: raise ModemError("تعذر الوصول للمودم؛ تأكد أن الكمبيوتر على شبكته نفسها.","unreachable")
+        finally: conn.close()
+    def request(self,method,path,fields=None):
+        headers={"User-Agent":"NetPro-H155-Adapter","Accept":"application/xml"}
+        if self.cookie: headers["Cookie"]=self.cookie
+        if self.token: headers["__RequestVerificationToken"]=self.token
+        body=None
+        if fields is not None:
+            body=_body(fields); headers["Content-Type"]="application/xml; charset=UTF-8"
+        status,hdrs,data=self.transport(method,"/api/"+path,body,headers)
+        cookie=hdrs.get("Set-Cookie") or hdrs.get("set-cookie")
+        if cookie: self.cookie=cookie.split(";",1)[0]
+        token=hdrs.get("__RequestVerificationToken") or hdrs.get("__requestverificationtoken")
+        if token: self.token=token
+        if status>=400: raise ModemError("رفض المودم الطلب (HTTP %d)."%status,"modem_http")
+        return _xml(data)
+    def _session(self):
+        info=self.request("GET","webserver/SesTokInfo")
+        ses=str(info.get("SesInfo") or ""); tok=str(info.get("TokInfo") or "")
+        if ses: self.cookie=ses if "=" in ses else "SessionID="+ses
+        if tok: self.token=tok
+        if not self.token: raise ModemError("لم يعط المودم رمز جلسة.","no_session")
+    def login(self):
+        if not self.password: raise ModemError("أدخل كلمة مرور المودم الجديدة في NetPro.","password_required",400)
+        self._session()
+        first=secrets.token_hex(32)
+        try:
+            ch=self.request("POST","user/challenge_login",
+                            {"username":self.username,"firstnonce":first,"mode":1})
+            if not {"salt","iterations","servernonce"}<=set(ch): raise ModemError("لا تحدي SCRAM.","scram_unavailable")
+        except ModemError as e:
+            if e.code not in ("modem_100002","modem_100003","scram_unavailable"): raise
+            return self._legacy_login()
+        try:
+            salt=bytes.fromhex(str(ch["salt"])); iterations=int(ch["iterations"])
+        except (ValueError,TypeError): raise ModemError("تحدي دخول المودم غير صالح.","bad_challenge")
+        if not (1<=iterations<=1000000): raise ModemError("تحدي دخول المودم غير صالح.","bad_challenge")
+        proof,expected=scram_proof(self.password,salt,iterations,first,str(ch["servernonce"]))
+        result=self.request("POST","user/authentication_login",
+                            {"clientproof":proof,"finalnonce":str(ch["servernonce"])})
+        returned=str(result.get("serversignature") or "")
+        if returned and not hmac.compare_digest(returned,expected):
+            raise ModemError("فشل التحقق من هوية المودم.","server_signature",401)
+        return self._verify()
+    def _legacy_login(self):
+        self._session()
+        inner=base64.b64encode(hashlib.sha256(self.password.encode()).hexdigest().encode()).decode()
+        outer=base64.b64encode(hashlib.sha256(
+            (self.username+inner+self.token).encode()).hexdigest().encode()).decode()
+        self.request("POST","user/login",{"Username":self.username,"Password":outer,"password_type":4})
+        return self._verify()
+    def _verify(self):
+        state=self.request("GET","user/state-login")
+        if str(state.get("State"))!="0":
+            raise ModemError("كلمة مرور المودم أو اسم المستخدم غير صحيح.","login_failed",401)
+        self.authenticated=True
+        return {"authenticated":True,"model":self.model,"address":self.address,
+                "username":str(state.get("Username") or self.username)}
+    def logout(self):
+        try:
+            if self.authenticated: self.request("POST","user/logout",{"Logout":1})
+        except Exception: pass
+        self.password=""; self.cookie=""; self.token=""; self.authenticated=False
+    @staticmethod
+    def _pick(data,fields):
+        return {k:data[k] for k in fields if k in data and str(data[k])!=""}
+    def read(self):
+        if not self.authenticated: self.login()
+        basic={}
+        for path in ("device/basic_information","device/information"):
+            try: basic=self.request("GET",path); break
+            except ModemError: pass
+        status={}
+        try: status=self.request("GET","monitoring/status")
+        except ModemError: pass
+        ssids=self._ssids()
+        return {"authenticated":True,"model":str(basic.get("DeviceName") or basic.get("devicename") or self.model),
+                "firmware":str(basic.get("SoftwareVersion") or basic.get("softwareversion") or "--"),
+                "hardware":str(basic.get("HardwareVersion") or basic.get("hardwareversion") or "--"),
+                "connection":self._pick(status,("ConnectionStatus","CurrentNetworkType","CurrentNetworkTypeEx",
+                    "SignalIcon","SignalStrength","CurrentWifiUser","TotalWifiUser","WanIPAddress")),
+                "networks":[{"index":s["index"],"ssid":s["ssid"],"enabled":s["enabled"],
+                             "guest":s["guest"],"broadcast":s["broadcast"]} for s in ssids]}
+    def _ssids(self):
+        data=self.request("GET","wlan/multi-basic-settings")
+        raw=((data.get("Ssids") or {}).get("Ssid") or [])
+        if isinstance(raw,dict): raw=[raw]
+        out=[]
+        for s in raw:
+            if not isinstance(s,dict): continue
+            out.append({"raw":s,"index":str(s.get("Index","")),"ssid":str(s.get("WifiSsid","")),
+                        "enabled":str(s.get("WifiEnable"))=="1",
+                        "guest":str(s.get("wifiisguestnetwork","0"))=="1",
+                        "broadcast":str(s.get("WifiBroadcast","1"))=="1"})
+        return out
+    @staticmethod
+    def _write_payload(ssids):
+        safe=[]
+        for s in ssids:
+            r=s["raw"]; item={}
+            for k in ("Index","WifiEnable","WifiSsid","WifiMac","WifiBroadcast","WifiAuthmode",
+                      "WifiWpaencryptionmodes","WifiWepKeyIndex","wifiguestofftime",
+                      "wifiisguestnetwork","ID"):
+                if k in r and r[k] is not None: item[k]=r[k]
+            safe.append(item)
+        return {"Ssids":{"Ssid":safe},"WifiRestart":1}
+    def set_guest(self,enabled):
+        if not self.authenticated: self.login()
+        before=self._ssids(); guests=[s for s in before if s["guest"]]
+        if not guests: raise ModemError("لا شبكة ضيوف معرفة في هذا المودم.","no_guest",409)
+        if all(s["enabled"]==bool(enabled) for s in guests):
+            return {"guestEnabled":bool(enabled),"changed":False,"verified":True}
+        changed=[]
+        for s in before:
+            c=dict(s); c["raw"]=dict(s["raw"])
+            if c["guest"]: c["raw"]["WifiEnable"]="1" if enabled else "0"; c["enabled"]=bool(enabled)
+            changed.append(c)
+        try:
+            self.request("POST","wlan/multi-basic-settings",self._write_payload(changed))
+            after=self._ssids()
+            if not all(s["enabled"]==bool(enabled) for s in after if s["guest"]):
+                raise ModemError("لم يتحقق تغيير شبكة الضيوف من المودم.","verify_failed")
+        except Exception:
+            try: self.request("POST","wlan/multi-basic-settings",self._write_payload(before))
+            except Exception: pass
+            raise
+        return {"guestEnabled":bool(enabled),"changed":True,"verified":True,
+                "rollback":"أعد الضغط على الزر المعاكس للعودة للحالة السابقة."}
