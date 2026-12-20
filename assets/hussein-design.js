@@ -211,7 +211,7 @@ window.realLogin=function(form){
  var email=$("loginEmail").value.trim(),pwd=$("loginPwd").value;
  if(!email||!pwd){authMsg("أدخل البريد وكلمة المرور");return}
  Promise.resolve().then(function(){return cloud().signIn(email,pwd,!$("loginRemember")||$("loginRemember").checked)})
- .then(function(u){authMsg("سجّلت الدخول فعليًا: "+u.email,true);showScreenByIndex("s3",2);return loadAccount(u);})
+ .then(function(u){authMsg("سجّلت الدخول فعليًا: "+u.email,true);applyRole(u);goDashboard();return loadAccount(u);})
  .catch(function(e){authMsg("تعذر الدخول: "+cloud().errAr(e));});};
 window.realResetPassword=function(){
  var email=$("loginEmail").value.trim();if(!email){toast("أدخل بريدك أولًا لاستعادة كلمة المرور");return}
@@ -227,7 +227,7 @@ window.realTrial=function(){
  .then(function(u){var now=new Date(),end=new Date(now.getTime()+14*864e5);
   return cloud().createSubscriber(u.uid,{name:name,phone:phone,email:email,isp:isp,plan:"trial",
    status:"trial",trialEndsAt:end.toISOString(),autoRenew:false}).then(function(){return u;});})
- .then(function(u){authMsg("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة",true);showScreenByIndex("s3",2);return loadAccount(u);})
+ .then(function(u){authMsg("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة",true);applyRole(u);goDashboard();return loadAccount(u);})
  .catch(function(e){authMsg("تعذر تفعيل التجربة: "+cloud().errAr(e));});};
 function loadAccount(u){
  if(!u)return Promise.resolve();
@@ -331,11 +331,15 @@ window.openSupportTicket=function(){
  .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});};
 
 // --- Role-based visibility: guest / subscriber / Administrator ---
-var ROLE_SCREENS={guest:["s1","s2","s6","s7"],subscriber:["s1","s2","s3","s4","s5","s6","s7"],
- admin:["s1","s2","s3","s4","s5","s6","s7","s8","s9"]};
+var ROLE_SCREENS={guest:["s1","s2","s6","s7"],subscriber:["s1","s3","s4","s5","s6","s7"],
+ admin:["s1","s3","s4","s5","s6","s7","s8","s9"]};
 var currentRole="guest",currentUser=null;
 function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
-window.applyRole=function(u){
+window.goDashboard=function(){
+ if(currentRole==="admin")return showScreenByIndex("s8",7);
+ if(currentRole==="subscriber")return showScreenByIndex("s3",2);
+ return showScreenByIndex("s2",1);};
+window.applyRole=function(u,restore){
  currentUser=u||null;currentRole=roleOf(u);
  var allowed=ROLE_SCREENS[currentRole];
  document.querySelectorAll(".nav-btn").forEach(function(btn,i){
@@ -343,7 +347,8 @@ window.applyRole=function(u){
  ["s1","s2","s3","s4","s5","s6","s7","s8","s9"].forEach(function(id){
   var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
  var active=document.querySelector(".screen.active");
- if(!active||allowed.indexOf(active.id)<0)showScreenByIndex("s1",0);
+ if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
+ else if(!active||allowed.indexOf(active.id)<0)showScreenByIndex("s1",0);
  var box=$("roleBox");
  if(!box){box=document.createElement("div");box.id="roleBox";
   box.className="px-4 pb-3 text-xs font-bold text-slate-300 space-y-2";
@@ -362,9 +367,10 @@ window.realLogout=function(){
 var _showScreen=window.showScreen,_showByIndex=window.showScreenByIndex;
 window.showScreen=function(id,btn){
  if(ROLE_SCREENS[currentRole].indexOf(id)<0){
+  if(id==="s2"&&currentRole!=="guest"){toast("أنت مسجّل دخولك بالفعل");return goDashboard();}
   toast(currentRole==="guest"?"هذه الخدمة للمشتركين؛ سجّل دخولك أو فعّل التجربة المجانية":
         "هذه الشاشة لمدير النظام فقط");
-  return _showByIndex("s2",1);}
+  return currentRole==="guest"?_showByIndex("s2",1):goDashboard();}
  return _showScreen(id,btn);};
 window.showScreenByIndex=function(id,idx){
  var btn=document.querySelectorAll(".nav-btn")[idx];return window.showScreen(id,btn);};
@@ -453,7 +459,7 @@ window.adminArchive=function(uid,archived){
 
 document.addEventListener("DOMContentLoaded",function(){injectAccountMail();applyRole(null);
  injectNews();refreshServices(false).catch(function(){});
- try{cloud().onAuth(function(u){applyRole(u);if(u)loadAccount(u);});}catch(e){applyRole(null);}
+ try{var firstAuth=true;cloud().onAuth(function(u){applyRole(u,firstAuth);firstAuth=false;if(u)loadAccount(u);});}catch(e){applyRole(null);}
  // wifi save button wiring without changing design
  var qrBtn=document.querySelector("button[onclick='generateQR()']");
  if(qrBtn){var b=document.createElement("button");b.type="button";b.textContent="حفظ أسماء الشبكات على المودم";
