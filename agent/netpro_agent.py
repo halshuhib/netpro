@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.25.0"
+VERSION = "3.25.6"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -387,7 +387,7 @@ def check_alerts(now=None):
 
 def monitor_loop():
     while True:
-        try: check_alerts(); apply_schedules()
+        try: auto_reconnect_modem(); check_alerts(); apply_schedules()
         except Exception: pass
         time.sleep(60)
 
@@ -1079,6 +1079,7 @@ def main():
     print("=" * 60)
     log("agent started port=%d" % port)
     threading.Thread(target=monitor_loop, daemon=True).start()
+    threading.Thread(target=auto_reconnect_modem, daemon=True).start()
     if args.open_page and not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open("http://127.0.0.1:%d/" % port)).start()
     try:
