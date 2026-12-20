@@ -694,7 +694,13 @@ function connTick(){var d=$("connDot"),t=$("connTimer");if(!d||!t)return;
  if(connSince){d.style.background="#16a34a";t.textContent="متصل "+fmtDur(Date.now()/1000-connSince)}
  else{d.style.background="#dc2626";t.textContent="غير متصل"}}
 function connPoll(){pair().then(function(){return req("/api/health",null,4000)}).then(function(h){
- connSince=(h.modemConnected&&h.modemSinceEpoch)?h.modemSinceEpoch:null;connTick();
+ if(h.modemConnected&&h.modemSinceEpoch){connSince=h.modemSinceEpoch;connTick();return}
+ // Older agent: fall back to real services state
+ return req("/api/services/state",null,8000).then(function(j){
+  state=j;
+  if(j.modem){if(!connSince)connSince=Date.now()/1000;}
+  else connSince=null;
+  connTick();});
 }).catch(function(){connSince=null;connTick()})}
 connPoll();setInterval(connPoll,10000);setInterval(connTick,1000);
 // Editable packages (admin): name+price saved locally, applied on load
