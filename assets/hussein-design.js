@@ -154,6 +154,23 @@ function wizError(n,e,next){
  badge("الحالة: لم ينجح الربط",false);
 }
 window.startModemWizard=function(){
+ // Already connected: show the live link, never restart consent.
+ var showConnected=function(){
+  if(state&&state.modem){
+   for(var i=1;i<=5;i++)wizSet(i,"done","متصل فعليًا");
+   badge("الحالة: متصل فعليًا ("+(state.modem.address||"")+")",true);
+   wizBody("<div class='rounded-xl border-r-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-5'>"+
+    "<h4 class='text-xl font-black text-emerald-800 dark:text-emerald-200'>✓ مودمك مربوط الآن ولا حاجة لإعادة الربط</h4>"+
+    "<p class='mt-2'><strong>الطراز:</strong> "+esc(state.modem.model||"--")+
+    " — <strong>الشبكات:</strong> "+esc(((state.modem.networks)||[]).map(function(n){return n.ssid}).join("، "))+"</p>"+
+    "<p class='mt-1'>الدائرة الخضراء وعدّاد مدة الاتصال بجانب رقم الإصدار أعلى الصفحة.</p></div>");
+   return true;}
+  return false;};
+ if(showConnected())return;
+ refreshServices(false).then(function(){if(!showConnected())startWizardFresh()})
+ .catch(function(){startWizardFresh()});
+};
+function startWizardFresh(){
  wiz={step:1,detected:null,entry:null,modelName:"",address:"",candidates:[],manual:false};
  wizSet(1,"active","بانتظار موافقتك");
  wizBody("<label class='flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4 cursor-pointer'>"+
