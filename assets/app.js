@@ -4173,9 +4173,29 @@
     if (/printer|hp-|canon|epson/.test(n)) return "🖨️ طابعة";
     return "📡 جهاز شبكة";
   }
+  function cleanNetworks(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function (n) {
+      if (!n || !n.ssid) return;
+      var key = n.ssid + "|" + (n.guest ? "g" : "m");
+      if (seen[key]) { var m = seen[key];
+        (n.indexes || [n.index]).forEach(function (ix) { if (m.indexes.indexOf(ix) < 0) m.indexes.push(ix); });
+        m.enabled = m.enabled || n.enabled; return; }
+      var c = Object.assign({}, n, { indexes: (n.indexes || [n.index]).slice() });
+      seen[key] = c; out.push(c); });
+    return out;
+  }
+  function cleanDevices(list, gateway) {
+    var seen = {};
+    return (list || []).filter(function (d) {
+      var ip = String(d.ip || ""), mac = String(d.mac || "").toUpperCase(), first = +ip.split(".")[0];
+      if (!ip || !mac || seen[mac] || ip === gateway || first >= 224 || ip.slice(-4) === ".255"
+          || mac === "FF:FF:FF:FF:FF:FF" || mac.indexOf("01:00:5E") === 0) return false;
+      seen[mac] = 1; return true; });
+  }
   function renderControlData(modem, devices) {
     var names = store.get("deviceNames", {}), blocked = store.get("blockedDevices", {});
-    var nets = (modem && modem.networks) || [];
+    var nets = cleanNetworks(modem && modem.networks);
     $("#networksBox").innerHTML = nets.length ? '<div class="grid">' + nets.map(function (n, i) {
       return '<div class="card net-card"><h3>' + (n.guest ? "👥 شبكة ضيوف" : "📶 شبكة") + " " + esc(n.ssid || "--") + '</h3>' +
         '<p><span class="badge' + (n.enabled ? "" : " off") + '">' + (n.enabled ? "تعمل الآن" : "متوقفة") + "</span> " +
@@ -4193,16 +4213,16 @@
       if (!ssid) { toast("أدخل اسم الشبكة الجديد أولًا."); return; }
       if (pass && pass.length < 8) { toast("رقم الاتصال يجب أن يكون 8 أحرف على الأقل."); return; }
       confirmAction("تحذير: تغيير شبكة الواي فاي", "سيتغير اسم الشبكة إلى «" + ssid + "»" + (pass ? " ورقم اتصالها" : "") + "، وقد تنقطع الأجهزة حتى تعيد الاتصال. الزر المعاكس يعيد الاسم السابق. متابعة؟", function () {
-        applyUnproven(pass ? "network.update" : "wifi.rename", { index: nets[i].index, ssid: ssid, password: pass }, "تغيير الشبكة", $("#netStatus" + i));
+        applyUnproven(pass ? "network.update" : "wifi.rename", { index: nets[i].index, indexes: nets[i].indexes, ssid: ssid, password: pass }, "تغيير الشبكة", $("#netStatus" + i));
       }); }; });
     document.querySelectorAll("[data-net-undo]").forEach(function (b) { b.onclick = function () {
       confirmAction("العودة للاسم السابق", "إعادة اسم الشبكة إلى «" + nets[b.dataset.netUndo].ssid + "»؟", function () {
-        applyUnproven("network.update", { index: nets[b.dataset.netUndo].index, ssid: nets[b.dataset.netUndo].ssid }, "العودة للاسم السابق", $("#netStatus" + b.dataset.netUndo));
+        applyUnproven("wifi.rename", { index: nets[b.dataset.netUndo].index, indexes: nets[b.dataset.netUndo].indexes, ssid: nets[b.dataset.netUndo].ssid }, "العودة للاسم السابق", $("#netStatus" + b.dataset.netUndo));
       }); }; });
-    var devs = devices || [];
+    var devs = cleanDevices(devices, modem && modem.address);
     $("#controlDevicesBox").innerHTML = devs.length ? '<div class="grid">' + devs.map(function (d, i) {
       var mac = String(d.mac || ""), label = names[mac] || d.name || "--", isBlocked = !!blocked[mac];
-      return '<div class="card dev-card"><h3>' + esc(label) + '</h3><p>' + deviceTypeGuess(d.name, mac) +
+      return '<div class="card dev-card"><h3>' + esc(label === "--" && d.vendor ? "جهاز " + d.vendor : label) + '</h3><p>' + esc(d.type || deviceTypeGuess(d.name, mac)) + (d.vendor ? " — " + esc(d.vendor) : "") +
         '<br>IP: ' + esc(d.ip || "--") + ' — MAC: <span dir="ltr">' + esc(mac || "--") + "</span>" +
         (isBlocked ? '<br><span class="badge off">محظور (محليًا بانتظار إثبات المودم)</span>' : "") + "</p>" +
         '<label>اسم سهل لهذا الجهاز</label><input id="devName' + i + '" value="' + esc(names[mac] || "") + '" placeholder="مثال: جوال حسين">' +
@@ -4233,7 +4253,7 @@
     }).then(function (rs) {
       if (!rs[0].ok) throw new Error(rs[0].error || "اربط المودم أولًا من المعالج.");
       renderControlData(rs[0].modem, rs[1].devices || []);
-      st.textContent = "✅ حُدّثت البيانات الحقيقية: " + ((rs[0].modem.networks || []).length) + " شبكة، " + ((rs[1].devices || []).length) + " جهازًا.";
+      st.textContent = "✅ حُدّثت البيانات الحقيقية: " + cleanNetworks(rs[0].modem.networks).length + " شبكة، " + cleanDevices(rs[1].devices, rs[0].modem.address).length + " جهازًا.";
     }).catch(function (e) { st.innerHTML = '<span class="notice err">تعذر التحديث: ' + esc(e.message) + "</span>"; toast("تعذر تحديث الشبكات والأجهزة: " + e.message); });
   }
   function renderSchedules() {

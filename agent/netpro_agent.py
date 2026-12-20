@@ -13,7 +13,7 @@ Security model:
 - H155 guest toggle is adapter-backed with verify/rollback; other writes return 409 until proven live.
 - Device block/unblock user-requested; 409 until proven.
 """
-import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time, urllib.request, webbrowser
+import argparse, concurrent.futures, http.client, ipaddress, json, os, re, secrets, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.19.3"
+VERSION = "3.19.4"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -128,13 +128,74 @@ def log(msg):
     except OSError:
         pass
 
-def parse_arp(text):
-    devices = []
+VENDOR_OUI = {"00:1B:63":"Apple","3C:22:FB":"Apple","F0:18:98":"Apple","AC:BC:32":"Apple",
+ "5C:3C:27":"Samsung","8C:77:12":"Samsung","D0:03:4B":"Apple","00:1A:11":"Google",
+ "F4:F5:D8":"Google","3C:5A:B4":"Google","00:E0:FC":"Huawei","48:DB:50":"Huawei",
+ "00:9A:CD":"Huawei","54:25:EA":"Huawei","B8:BC:5B":"Xiaomi","64:CC:2E":"Xiaomi",
+ "00:17:88":"Philips Hue","EC:B5:FA":"Philips","00:04:4B":"NVIDIA","48:B0:2D":"NVIDIA",
+ "B8:27:EB":"Raspberry Pi","DC:A6:32":"Raspberry Pi","00:1E:C0":"HP","3C:D9:2B":"HP",
+ "00:14:22":"Dell","F8:BC:12":"Dell","00:23:24":"Lenovo","54:EE:75":"Lenovo",
+ "00:1C:7F":"Sony","FC:0F:E6":"Sony","00:09:BF":"Nintendo","7C:BB:8A":"Nintendo"}
+def device_vendor(mac):
+    return VENDOR_OUI.get(mac[:8].upper(), "")
+def device_type(name, vendor):
+    n = (name or "").lower()
+    if re.search(r"iphone|ipad|galaxy|pixel|android|phone|redmi|honor", n): return "جوال/لوحي"
+    if re.search(r"tv|chromecast|apple-tv|shield|bravia", n): return "تلفزيون"
+    if re.search(r"laptop|pc|desktop|macbook|windows|imac|thinkpad", n): return "كمبيوتر"
+    if re.search(r"printer|hp-|canon|epson|brother", n): return "طابعة"
+    if vendor in ("Apple", "Samsung", "Google", "Xiaomi"): return "جوال/لوحي غالبًا"
+    if vendor in ("HP",): return "طابعة غالبًا"
+    if vendor in ("Dell", "Lenovo"): return "كمبيوتر غالبًا"
+    return "جهاز شبكة"
+def _hostname(ip):
+    try:
+        name = socket.gethostbyaddr(ip)[0].strip().rstrip(".")
+        return "" if name == ip else name
+    except OSError:
+        return ""
+def parse_arp(text, gateway=None, resolve=False):
+    """Real unicast LAN devices only: no multicast/broadcast/gateway/dupes."""
+    devices, seen = [], set()
     for line in text.splitlines():
         m = re.search(r"(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F]{2}(?:[-:][0-9a-fA-F]{2}){5})", line)
-        if m and not m.group(1).endswith(".255"):
-            devices.append({"ip": m.group(1), "mac": m.group(2).replace("-", ":").upper(), "name": "--"})
+        if not m: continue
+        ip_s, mac = m.group(1), m.group(2).replace("-", ":").upper()
+        try: ip = ipaddress.ip_address(ip_s)
+        except ValueError: continue
+        if (not ip.is_private or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+                or ip.is_loopback or ip.is_link_local or ip_s.endswith(".255")
+                or ip_s == gateway or mac in seen
+                or mac == "FF:FF:FF:FF:FF:FF" or mac.startswith("01:00:5E")
+                or int(mac[:2], 16) & 1):
+            continue
+        seen.add(mac)
+        vendor = device_vendor(mac)
+        devices.append({"ip": ip_s, "mac": mac, "name": "--", "vendor": vendor,
+                        "type": device_type("", vendor)})
+    if resolve and devices:
+        # bounded per-host lookups; a slow resolver must not stall the page
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            futs = {ex.submit(_hostname, d["ip"]): d for d in devices}
+            try:
+                for fut in concurrent.futures.as_completed(futs, timeout=3):
+                    name = fut.result()
+                    if name:
+                        d = futs[fut]; d["name"] = name; d["type"] = device_type(name, d["vendor"])
+            except concurrent.futures.TimeoutError:
+                pass
     return devices
+def default_gateway():
+    try:
+        if os.name == "nt":
+            out = subprocess.run(["route", "print", "-4"], capture_output=True, text=True, timeout=5, **hidden_subprocess_kwargs()).stdout
+            m = re.search(r"0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)", out)
+        else:
+            out = subprocess.run(["ip", "route"], capture_output=True, text=True, timeout=5).stdout
+            m = re.search(r"default via (\d+\.\d+\.\d+\.\d+)", out)
+        return m.group(1) if m else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
 
 def run_ping(host):
     if not HOST_RE.match(host or ""):
@@ -231,7 +292,8 @@ def internet_up(timeout=2):
 def arp_devices():
     try:
         out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10, **hidden_subprocess_kwargs())
-        return parse_arp(out.stdout)
+        gw = (STATE.modem or {}).get("address") or default_gateway()
+        return parse_arp(out.stdout, gateway=gw, resolve=True)
     except (OSError, subprocess.TimeoutExpired):
         return []
 
@@ -503,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_auth(): return
             try:
                 out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10, **hidden_subprocess_kwargs())
-                return self.send_json(200, {"ok": True, "devices": parse_arp(out.stdout)})
+                return self.send_json(200, {"ok": True, "devices": arp_devices()})
             except (OSError, subprocess.TimeoutExpired):
                 return self.send_json(502, {"ok": False, "error": "تعذر قراءة جدول الأجهزة."})
         return self.send_json(404, {"ok": False, "error": "غير موجود."})
@@ -761,7 +823,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not adapter or modem_state.get("familyId") != "huawei-hilink-5g" or "H155" not in str(modem_state.get("modelName") or ""):
                     return self.send_json(409, {"ok": False, "code": "capability_unproven", "error": "تغيير الاسم متاح لمودم H155 المرتبط فقط."})
                 try:
-                    result = adapter.rename_wifi(data.get("index"), data.get("ssid"))
+                    result = adapter.rename_wifi(data.get("indexes") or data.get("index"), data.get("ssid"))
                 except ModemError as e:
                     return self.send_json(getattr(e, "status", 502), {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e)})
                 return self.send_json(200, {"ok": True, "result": result})

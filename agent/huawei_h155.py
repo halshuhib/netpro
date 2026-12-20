@@ -155,8 +155,26 @@ class HuaweiH155:
                 "hardware":str(basic.get("HardwareVersion") or basic.get("hardwareversion") or "--"),
                 "connection":self._pick(status,("ConnectionStatus","CurrentNetworkType","CurrentNetworkTypeEx",
                     "SignalIcon","SignalStrength","CurrentWifiUser","TotalWifiUser","WanIPAddress")),
-                "networks":[{"index":s["index"],"ssid":s["ssid"],"enabled":s["enabled"],
-                             "guest":s["guest"],"broadcast":s["broadcast"]} for s in ssids]}
+                "networks":self._dedupe_networks(ssids)}
+    @staticmethod
+    def _dedupe_networks(ssids):
+        """One card per SSID+guest; dual-band duplicates merge with indexes."""
+        out, by_key = [], {}
+        for s in ssids:
+            if not s["ssid"]: continue
+            key = (s["ssid"], s["guest"])
+            band = str(s["raw"].get("WifiBand") or s["raw"].get("Frequency") or s["raw"].get("WifiFrequency") or "")
+            if key in by_key:
+                n = by_key[key]
+                if s["index"] not in n["indexes"]: n["indexes"].append(s["index"])
+                n["enabled"] = n["enabled"] or s["enabled"]
+                if band and band not in n["bands"]: n["bands"].append(band)
+            else:
+                n = {"index":s["index"],"indexes":[s["index"]],"ssid":s["ssid"],
+                     "enabled":s["enabled"],"guest":s["guest"],"broadcast":s["broadcast"],
+                     "bands":[band] if band else []}
+                by_key[key] = n; out.append(n)
+        return out
     def _ssids(self):
         data=self.request("GET","wlan/multi-basic-settings")
         raw=((data.get("Ssids") or {}).get("Ssid") or [])
@@ -182,18 +200,20 @@ class HuaweiH155:
         return {"Ssids":{"Ssid":safe},"WifiRestart":1}
     def rename_wifi(self,index,name):
         if not self.authenticated: self.login()
-        if not isinstance(index,str) or not re.fullmatch(r"[0-9]{1,3}",index):
+        indexes = index if isinstance(index,list) else [index]
+        if not indexes or any(not isinstance(i,str) or not re.fullmatch(r"[0-9]{1,3}",i) for i in indexes):
             raise ModemError("معرف الشبكة غير صالح.","bad_index",400)
+        index = indexes[0]
         if not isinstance(name,str) or not name.strip() or name != name.strip() or len(name.encode("utf-8"))>32 or any(ord(c)<32 or ord(c)==127 for c in name):
             raise ModemError("أدخل اسمًا من 1 إلى 32 بايت دون محارف تحكم.","bad_ssid",400)
         basic=self.request("GET","device/basic_information")
         if not re.search(r"\bH155(?:-|\b)",str(basic.get("DeviceName") or basic.get("devicename") or ""),re.I):
             raise ModemError("لم يتحقق الوسيط من طراز H155 الفعلي.","model_unverified",409)
         before=self._ssids()
-        matches=[s for s in before if s["index"]==index]
-        if len(matches)!=1 or len({s["index"] for s in before})!=len(before):
+        matches=[s for s in before if s["index"] in indexes]
+        if len(matches)!=len(indexes) or len({s["index"] for s in before})!=len(before):
             raise ModemError("تعذر تحديد الشبكة المطلوبة.","bad_index",400)
-        if matches[0]["ssid"]==name: return {"changed":False,"verified":True}
+        if all(s["ssid"]==name for s in matches): return {"changed":False,"verified":True}
         # Preserve credentials for every SSID in the multi-network request.
         # Never send a masked value or expose credentials to the portal.
         def payload(rows):
@@ -211,11 +231,11 @@ class HuaweiH155:
         original=payload(before)
         changed=[dict(s,raw=dict(s["raw"])) for s in before]
         for s in changed:
-            if s["index"]==index: s["raw"]["WifiSsid"]=name
+            if s["index"] in indexes: s["raw"]["WifiSsid"]=name
         updated=payload(changed)
         def verified(rows,expected):
             actual={s["index"]:(s["ssid"],s["enabled"]) for s in rows}
-            return all(actual.get(s["index"])==(name if expected and s["index"]==index else s["ssid"],s["enabled"]) for s in before)
+            return all(actual.get(s["index"])==(name if expected and s["index"] in indexes else s["ssid"],s["enabled"]) for s in before)
         try:
             self.request("POST","wlan/multi-basic-settings",updated)
             if not verified(self._ssids(),True): raise ModemError("لم يتأكد تغيير الاسم.")
