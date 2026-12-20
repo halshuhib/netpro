@@ -121,7 +121,7 @@ function renderSchedules(){
 }
 window.refreshServices=function(announce){
  return pair().then(function(){return req("/api/services/state",null,20000)}).then(function(j){
-  state=j;renderState();if(announce)toast("حُدّثت الشبكات والأجهزة فعليًا: "+(j.devices||[]).length+" جهاز");
+  state=j;renderState();if(typeof connPoll==="function")connPoll();if(announce)toast("حُدّثت الشبكات والأجهزة فعليًا: "+(j.devices||[]).length+" جهاز");
   return j;
  }).catch(function(e){
   if($("agentBadge"))$("agentBadge").textContent="الوسيط لا يرد";
@@ -698,10 +698,13 @@ function connPoll(){pair().then(function(){return req("/api/health",null,4000)})
  // Older agent: fall back to real services state
  return req("/api/services/state",null,8000).then(function(j){
   state=j;
-  if(j.modem){if(!connSince)connSince=Date.now()/1000;}
+  if(j.modem||(state&&state.modem)){if(!connSince)connSince=Date.now()/1000;}
   else connSince=null;
   connTick();});
-}).catch(function(){connSince=null;connTick()})}
+}).catch(function(){
+  if(state&&state.modem){if(!connSince)connSince=Date.now()/1000;}
+  else connSince=null;
+  connTick()})}
 connPoll();setInterval(connPoll,10000);setInterval(connTick,1000);
 // Editable packages (admin): name+price saved locally, applied on load
 function planCards(){return Array.prototype.slice.call(document.querySelectorAll("#s6 .grid > div"))}
