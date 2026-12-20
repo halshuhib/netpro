@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.21.0"
+VERSION = "3.22.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -282,6 +282,63 @@ def append_jsonl(path, obj):
     except OSError:
         return False
 
+SERVICE_STATE_PATH=os.path.join(ROOT,"netpro-service-state.json")
+def load_service_state():
+    try:
+        d=json.load(open(SERVICE_STATE_PATH,encoding="utf-8"))
+        return {"deviceNames":d.get("deviceNames") or {},"schedules":d.get("schedules") or []}
+    except Exception: return {"deviceNames":{},"schedules":[]}
+def save_service_state(d):
+    with open(SERVICE_STATE_PATH,"w",encoding="utf-8") as f: json.dump(d,f,ensure_ascii=False,indent=2)
+def merged_devices():
+    devs={d["mac"]:dict(d) for d in arp_devices()}
+    adapter=(STATE.modem or {}).get("adapter")
+    modem_error=None; blocked=[]
+    if adapter and hasattr(adapter,"devices"):
+        try:
+            for d in adapter.devices():
+                cur=devs.get(d["mac"],{}); cur.update({k:v for k,v in d.items() if v not in ("",None,"--")}); devs[d["mac"]]=cur
+        except Exception as e: modem_error=str(e)
+        try: blocked=adapter.mac_filter()["blocked"]
+        except Exception as e: modem_error=(modem_error+"; " if modem_error else "")+str(e)
+    names=load_service_state()["deviceNames"]
+    out=[]
+    for mac,d in devs.items():
+        meta=names.get(mac) or {}; vendor=d.get("vendor") or device_vendor(mac)
+        name=meta.get("name") or (d.get("name") if d.get("name") not in (None,"","--") else vendor or "--")
+        out.append({"name":name,"hostname":d.get("name") or "--","ip":d.get("ip") or "--","mac":mac,
+                    "vendor":vendor,"type":meta.get("type") or d.get("type") or device_type(name,vendor),
+                    "category":meta.get("category") or "غير مصنف","ssid":d.get("ssid") or "",
+                    "blocked":mac in blocked,"active":d.get("active",True)})
+    return sorted(out,key=lambda x:x["name"]),blocked,modem_error
+def schedule_active(rule,now=None):
+    now=now or time.localtime(); cur=now.tm_hour*60+now.tm_min
+    def mins(v):
+        m=re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)",str(v or "")); return int(m.group(1))*60+int(m.group(2)) if m else None
+    a,b=mins(rule.get("from")),mins(rule.get("to"))
+    if a is None or b is None or a==b: return False
+    return a<=cur<b if a<b else cur>=a or cur<b
+def apply_schedules():
+    st=load_service_state(); adapter=(STATE.modem or {}).get("adapter"); changed=False
+    for rule in st["schedules"]:
+        if not rule.get("enabled",True): continue
+        active=schedule_active(rule); key="active" if active else "inactive"
+        if rule.get("lastApplied")==key: continue
+        if not adapter:
+            rule["status"]="بانتظار ربط المودم"; continue
+        try:
+            if rule.get("target")=="guest": adapter.set_guest(not active)
+            elif rule.get("mac"): adapter.set_blocked(rule["mac"],active)
+            else: raise ValueError("هدف الجدولة غير محدد")
+            rule["lastApplied"]=key; rule["status"]="يعمل الآن" if active else "خارج فترة الإيقاف"; rule["error"]=""
+        except Exception as e:
+            rule["status"]="تعذر التطبيق"; rule["error"]=str(e)
+        changed=True
+    if changed:
+        try: save_service_state(st)
+        except OSError: pass
+    return st["schedules"]
+
 def internet_up(timeout=2):
     try:
         with socket.create_connection(("1.1.1.1", 443), timeout=timeout):
@@ -329,7 +386,7 @@ def check_alerts(now=None):
 
 def monitor_loop():
     while True:
-        try: check_alerts()
+        try: check_alerts(); apply_schedules()
         except Exception: pass
         time.sleep(60)
 
@@ -432,13 +489,13 @@ def dashboard_data():
     modem = STATE.modem or {}
     address = modem.get("address") or "192.168.1.1"
     probe, _ = probe_modem(address)
-    devices = arp_devices()
+    devices,blocked,dev_err = merged_devices()
     return {"ok": True, "version": VERSION, "agentRunning": True,
             "startedAt": STARTED_AT, "uptimeSeconds": int(time.time()) - STARTED_EPOCH,
             "internet": internet_up(), "modemAddress": address,
             "modemReachable": bool(probe and probe["reachable"]),
             "modemSession": bool(STATE.modem), "modemRegistry": registry.public_summary() if registry else None,
-            "devicesActive": len(devices), "devices": devices,
+            "devicesActive": len(devices), "devices": devices, "blockedMacs":blocked, "devicesError":dev_err, "schedules":load_service_state()["schedules"],
             "alerts": read_jsonl(ALERT_QUEUE, 50),
             "speedHistory": read_jsonl(SPEED_QUEUE, 90),
             "signalDbm": None, "temperatureC": None,
@@ -561,11 +618,21 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_auth(): return
             return self.send_json(200, {"ok": True, "alerts": read_jsonl(ALERT_QUEUE, 50),
                                         "speedHistory": read_jsonl(SPEED_QUEUE, 90)})
+        if path == "/api/services/state":
+            if not self.require_auth(): return
+            modem=None; err=None; adapter=(STATE.modem or {}).get("adapter")
+            if adapter:
+                try: modem=adapter.read()
+                except Exception as e: err=str(e)
+            devices,blocked,dev_err=merged_devices()
+            return self.send_json(200,{"ok":True,"version":VERSION,"modem":modem,"modemError":err,
+                "devices":devices,"blockedMacs":blocked,"devicesError":dev_err,
+                "schedules":apply_schedules(),"dashboard":dashboard_data()})
         if path == "/api/devices":
             if not self.require_auth(): return
             try:
                 out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10, **hidden_subprocess_kwargs())
-                return self.send_json(200, {"ok": True, "devices": arp_devices()})
+                devices,blocked,err=merged_devices(); return self.send_json(200, {"ok": True, "devices": devices,"blockedMacs":blocked,"error":err})
             except (OSError, subprocess.TimeoutExpired):
                 return self.send_json(502, {"ok": False, "error": "تعذر قراءة جدول الأجهزة."})
         return self.send_json(404, {"ok": False, "error": "غير موجود."})
@@ -811,6 +878,39 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/modem/disconnect":
             STATE.wipe_modem()
             return self.send_json(200, {"ok": True, "message": "مُسحت جلسة المودم وكلمة مروره من الذاكرة."})
+
+        if path == "/api/device/name":
+            mac=str(data.get("mac") or "").replace("-",":").upper()
+            if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}",mac):
+                return self.send_json(400,{"ok":False,"error":"عنوان MAC غير صالح."})
+            st=load_service_state(); st["deviceNames"][mac]={"name":str(data.get("name") or "").strip()[:60],
+                "category":str(data.get("category") or "غير مصنف")[:40]}
+            try: save_service_state(st)
+            except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ تسمية الجهاز على الكمبيوتر."})
+            return self.send_json(200,{"ok":True,"message":"حُفظت تسمية الجهاز فعليًا على وسيطك المحلي."})
+        if path == "/api/schedules":
+            rules=data.get("schedules")
+            if not isinstance(rules,list) or len(rules)>50:
+                return self.send_json(400,{"ok":False,"error":"قائمة الجدولة غير صالحة."})
+            clean=[]
+            for r in rules:
+                if not isinstance(r,dict): continue
+                clean.append({"id":str(r.get("id") or secrets.token_hex(4)),"label":str(r.get("label") or "فترة إيقاف")[:60],
+                    "target":str(r.get("target") or "guest"),"mac":str(r.get("mac") or "").replace("-",":").upper(),
+                    "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),"enabled":bool(r.get("enabled",True))})
+            st=load_service_state(); st["schedules"]=clean
+            try: save_service_state(st)
+            except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ الجدولة على الكمبيوتر."})
+            return self.send_json(200,{"ok":True,"schedules":apply_schedules(),
+                "message":"حُفظت الجدولة في الوسيط وسيطبقها على المودم في أوقاتها ما دام الوسيط والمودم مربوطين."})
+        if path == "/api/backup":
+            devices,blocked,err=merged_devices(); adapter=(STATE.modem or {}).get("adapter"); modem=None
+            if adapter:
+                try: modem=adapter.read()
+                except Exception as e: err=str(e)
+            return self.send_json(200,{"ok":True,"backup":{"product":"NetPro","version":VERSION,
+                "at":time.strftime("%Y-%m-%dT%H:%M:%S"),"modem":modem,"devices":devices,"blockedMacs":blocked,
+                "serviceState":load_service_state(),"speedHistory":read_jsonl(SPEED_QUEUE,90)}})
         if path == "/api/apply":
             action = str(data.get("action") or "")
             if action not in WRITE_ACTIONS:
@@ -827,7 +927,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ModemError as e:
                     return self.send_json(getattr(e, "status", 502), {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e)})
                 return self.send_json(200, {"ok": True, "result": result})
-            if action == "guest.update":
+            if action == "guest.update" and not data.get("ssid") and not data.get("password"):
                 modem_state = STATE.modem or {}
                 adapter = modem_state.get("adapter")
                 if not adapter or modem_state.get("familyId") != "huawei-hilink-5g" or "H155" not in str(modem_state.get("modelName") or ""):
@@ -845,6 +945,29 @@ class Handler(BaseHTTPRequestHandler):
                     "message": ("شُغّلت شبكة الضيوف على المودم وتُحقق منها." if data["enabled"]
                                 else "أُوقفت شبكة الضيوف على المودم وتُحقق منها.") +
                                " الزر المعاكس يعيدها للحالة السابقة."})
+
+            adapter=(STATE.modem or {}).get("adapter")
+            if action in ("network.update","wifi.update","guest.update","device.block","device.unblock","wifi.schedule.multi"):
+                if not adapter:
+                    return self.send_json(409,{"ok":False,"error":"اربط المودم أولًا؛ لم يُنفذ شيء."})
+                try:
+                    if action in ("network.update","wifi.update"):
+                        result=adapter.update_network(data.get("indexes") or data.get("index"),data.get("ssid"),data.get("password") or None,data.get("enabled"))
+                    elif action=="guest.update":
+                        if data.get("ssid") or data.get("password"):
+                            guests=[n for n in adapter.read()["networks"] if n.get("guest")]
+                            if not guests: raise ModemError("لا شبكة ضيوف معرفة في المودم.","no_guest",409)
+                            result=adapter.update_network([i for n in guests for i in n["indexes"]],data.get("ssid"),data.get("password") or None,data.get("enabled"))
+                        else: result=adapter.set_guest(bool(data.get("enabled")))
+                    elif action in ("device.block","device.unblock"):
+                        result=adapter.set_blocked(data.get("mac"),action=="device.block")
+                    else:
+                        return self.send_json(400,{"ok":False,"error":"استخدم خدمة الجدولة لحفظ الفترات؛ الوسيط يطبقها في وقتها."})
+                except ModemError as e:
+                    return self.send_json(getattr(e,"status",502),{"ok":False,"code":getattr(e,"code","modem_error"),"error":str(e)})
+                except Exception as e:
+                    return self.send_json(502,{"ok":False,"error":"تعذر التنفيذ على المودم: "+str(e)})
+                return self.send_json(200,{"ok":True,"result":result,"message":"نُفذ على المودم وتُحقق منه فعليًا."})
             labels={"network.update":"تغيير رقم اتصال الشبكة","wifi.schedule.multi":"جدولة الواي فاي متعددة الفترات","device.block":"حظر الجهاز","device.unblock":"فك حظر الجهاز"}
             return self.send_json(409, {"ok": False, "code": "capability_unproven", "action": action,
                 "error": (labels.get(action,"هذا الإجراء")+" قيد الإثبات على H155: الربط مثبت، لكن هذه الكتابة لم تُثبت حيًا بعد، فلن ندّعي تنفيذها. الزر المعاكس جاهز عند إثباتها.")})

@@ -150,7 +150,7 @@ class HuaweiH155:
         try: status=self.request("GET","monitoring/status")
         except ModemError: pass
         ssids=self._ssids()
-        return {"authenticated":True,"address":self.address,"capabilities":{"wifiRename":True},"model":str(basic.get("DeviceName") or basic.get("devicename") or self.model),
+        return {"authenticated":True,"address":self.address,"capabilities":{"wifiRename":True,"networkUpdate":True,"guest":True,"devices":True,"macFilter":True},"model":str(basic.get("DeviceName") or basic.get("devicename") or self.model),
                 "firmware":str(basic.get("SoftwareVersion") or basic.get("softwareversion") or "--"),
                 "hardware":str(basic.get("HardwareVersion") or basic.get("hardwareversion") or "--"),
                 "connection":self._pick(status,("ConnectionStatus","CurrentNetworkType","CurrentNetworkTypeEx",
@@ -279,3 +279,130 @@ class HuaweiH155:
             raise ModemError("تعذر التحقق من التغيير وأُعيدت حالة الضيوف السابقة.","verify_failed") from exc
         return {"guestEnabled":bool(enabled),"changed":True,"verified":True,
                 "rollback":"أعد الضغط على الزر المعاكس للعودة للحالة السابقة."}
+    def devices(self):
+        if not self.authenticated: self.login()
+        data=self.request("GET","wlan/host-list")
+        hosts=((data.get("Hosts") or {}).get("Host") or data.get("Host") or [])
+        if isinstance(hosts,dict): hosts=[hosts]
+        out=[]
+        for h in hosts:
+            if not isinstance(h,dict): continue
+            mac=str(h.get("MacAddress") or h.get("MACAddress") or h.get("Mac") or "").replace("-",":").upper()
+            if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}",mac): continue
+            out.append({"name":str(h.get("HostName") or h.get("Hostname") or h.get("DeviceName") or "--"),
+                        "ip":str(h.get("IpAddress") or h.get("IPAddress") or h.get("IP") or "--"),
+                        "mac":mac,"ssid":str(h.get("AssociatedSsid") or h.get("Ssid") or ""),
+                        "active":str(h.get("Active") or h.get("Associated") or "1") not in ("0","false","False")})
+        return out
+    def _credential_payload(self,rows):
+        result=self._write_payload(rows)
+        for row,item in zip(rows,result["Ssids"]["Ssid"]):
+            raw=row["raw"]; key=next((k for k in ("WifiWpapsk","WifiWpaPsk","WifiWpaPskKey") if k in raw),None)
+            value=str(raw.get(key,"")) if key else ""; mode=str(raw.get("WifiAuthmode","")).upper()
+            if key and value and not re.search(r"[*•]",value) and value.lower() not in ("<hidden>","hidden"):
+                item[key]=value
+            elif mode not in ("OPEN","NONE","NOENCRYPTION"):
+                raise ModemError("لا يعرض المودم كلمة مرور الشبكة اللازمة لحفظ الإعدادات بأمان؛ لم يُرسل تغيير.","credentials_unavailable",409)
+        return result
+    def update_network(self,indexes,ssid=None,password=None,enabled=None):
+        if not self.authenticated: self.login()
+        indexes=indexes if isinstance(indexes,list) else [indexes]
+        if not indexes or any(not isinstance(i,str) or not re.fullmatch(r"[0-9]{1,3}",i) for i in indexes):
+            raise ModemError("معرف الشبكة غير صالح.","bad_index",400)
+        if ssid is not None and (not ssid.strip() or len(ssid.encode())>32):
+            raise ModemError("اسم الشبكة من 1 إلى 32 بايت.","bad_ssid",400)
+        if password and not (8<=len(password)<=63):
+            raise ModemError("رقم الاتصال من 8 إلى 63 حرفًا.","bad_password",400)
+        before=self._ssids(); matches=[x for x in before if x["index"] in indexes]
+        if len(matches)!=len(indexes): raise ModemError("تعذر تحديد الشبكة.","bad_index",400)
+        original=self._credential_payload(before)
+        changed=[dict(x,raw=dict(x["raw"])) for x in before]
+        for x in changed:
+            if x["index"] in indexes:
+                if ssid is not None: x["raw"]["WifiSsid"]=ssid
+                if enabled is not None: x["raw"]["WifiEnable"]="1" if enabled else "0"
+                if password:
+                    key=next((k for k in ("WifiWpapsk","WifiWpaPsk","WifiWpaPskKey") if k in x["raw"]),"WifiWpapsk")
+                    x["raw"][key]=password
+                    if str(x["raw"].get("WifiAuthmode","")).upper() in ("OPEN","NONE","NOENCRYPTION",""):
+                        x["raw"]["WifiAuthmode"]="WPA2-PSK"
+        updated=self._credential_payload(changed)
+        def ok(rows,exp):
+            m={x["index"]:x for x in rows}
+            for x in before:
+                y=m.get(x["index"])
+                if not y: return False
+                want_ssid=ssid if exp and x["index"] in indexes and ssid is not None else x["ssid"]
+                want_en=bool(enabled) if exp and x["index"] in indexes and enabled is not None else x["enabled"]
+                if y["ssid"]!=want_ssid or y["enabled"]!=want_en: return False
+            return True
+        try:
+            self.request("POST","wlan/multi-basic-settings",updated)
+            if not ok(self._ssids(),True): raise ModemError("لم يتحقق تغيير الشبكة من المودم.")
+        except Exception as exc:
+            try:
+                self.request("POST","wlan/multi-basic-settings",original)
+                if not ok(self._ssids(),False): raise ModemError("rollback")
+            except Exception:
+                raise ModemError("تعذر التحقق من التغيير أو الاستعادة؛ راجع صفحة المودم فورًا.","rollback_unverified") from exc
+            raise ModemError("تعذر تغيير الشبكة وأُعيدت الإعدادات السابقة: "+str(exc),"verify_failed") from exc
+        return {"changed":True,"verified":True,"networks":self._dedupe_networks(self._ssids())}
+    def mac_filter(self):
+        if not self.authenticated: self.login()
+        errors=[]
+        for path in ("wlan/multi-macfilter-settings","wlan/mac-filter"):
+            try:
+                data=self.request("GET",path); return {"path":path,"data":data,"blocked":self._blocked_macs(data)}
+            except ModemError as e: errors.append(str(e))
+        raise ModemError("لا يعرض هذا المودم قائمة حظر MAC عبر واجهته: "+"؛ ".join(errors),"mac_filter_unavailable",409)
+    @staticmethod
+    def _blocked_macs(data):
+        text=str(data).upper(); return sorted(set(re.findall(r"(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}",text)))
+    def set_blocked(self,mac,blocked):
+        if not self.authenticated: self.login()
+        mac=str(mac or "").replace("-",":").upper()
+        if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}",mac):
+            raise ModemError("عنوان MAC غير صالح.","bad_mac",400)
+        state=self.mac_filter(); path=state["path"]; data=state["data"]
+        # Build a payload only from recognized structures; never guess-write.
+        clients=None; key=None
+        for k in ("Clients","Client","MacFilters","MacFilter"):
+            v=data.get(k)
+            if isinstance(v,dict):
+                for kk in ("Client","MacFilter","Item"):
+                    if kk in v: clients=v[kk] or []; key=(k,kk); break
+                if clients is None and k=="Clients": clients=[];key=(k,"Client")
+            elif isinstance(v,list): clients=v; key=(k,None)
+            elif v=="" and k in ("Clients","Client"): clients=[];key=("Clients","Client")
+            if clients is not None: break
+        if clients is None and any(k in data for k in ("WifiMacFilterStatus","WifiMacFilterMac0")):
+            clients=[{"WifiMacFilterMac":data.get("WifiMacFilterMac%d"%i,"")} for i in range(10) if data.get("WifiMacFilterMac%d"%i)]
+            key=("slots",None)
+        if clients is None:
+            raise ModemError("بنية قائمة الحظر في المودم غير معروفة؛ لم يُرسل أي تغيير حتى لا نكسر الإعدادات.","mac_filter_schema",409)
+        if isinstance(clients,dict): clients=[clients]
+        def cmac(c): return str(c.get("WifiMacFilterMac") or c.get("MacAddress") or c.get("MAC") or "").replace("-",":").upper()
+        original=[dict(c) for c in clients if isinstance(c,dict)]
+        kept=[c for c in original if cmac(c)!=mac]
+        if blocked and len(kept)==len(original):
+            if len(kept)>=10: raise ModemError("قائمة الحظر ممتلئة (10 أجهزة).","mac_filter_full",409)
+            kept.append({"wifihostname":"","WifiMacFilterMac":mac})
+        def payload(rows):
+            if key[0]=="slots":
+                out={"WifiMacFilterStatus":"2" if rows else "0"}
+                for i in range(10): out["WifiMacFilterMac%d"%i]=cmac(rows[i]) if i<len(rows) else ""
+                return out
+            if key[1]: return {key[0]:{key[1]:rows},"WifiMacFilterStatus":"2" if rows else "0"}
+            return {key[0]:rows,"WifiMacFilterStatus":"2" if rows else "0"}
+        try:
+            self.request("POST",path,payload(kept))
+            now=self.mac_filter()["blocked"]
+            if (mac in now)!=bool(blocked): raise ModemError("لم يتحقق الحظر من المودم.")
+        except Exception as exc:
+            try:
+                self.request("POST",path,payload(original)); self.mac_filter()
+            except Exception:
+                raise ModemError("تعذر التحقق من الحظر أو استعادته؛ راجع صفحة المودم فورًا.","rollback_unverified") from exc
+            raise ModemError("تعذر تنفيذ الحظر وأُعيدت القائمة السابقة: "+str(exc),"verify_failed") from exc
+        return {"mac":mac,"blocked":bool(blocked),"verified":True,"blockedMacs":self.mac_filter()["blocked"]}
+

@@ -106,4 +106,25 @@ class T(unittest.TestCase):
         with self.assertRaises(ModemError) as e: a.set_guest(True)
         self.assertEqual(e.exception.code,"verify_failed")
         self.assertEqual(f.guest,"0")
+
+    def test_devices_block_unblock_and_guest_update(self):
+        f=Fake(); blocked=[]
+        def transport(method,path,body,headers):
+            def x(v): return 200,{},v.encode()
+            if path.endswith("host-list"):
+                return x("<response><Hosts><Host><HostName>Phone</HostName><IpAddress>192.168.8.4</IpAddress><MacAddress>AA:BB:CC:DD:EE:FF</MacAddress></Host></Hosts></response>")
+            if path.endswith("multi-macfilter-settings"):
+                if method=="POST":
+                    root=ET.fromstring(body); blocked.clear()
+                    for c in root.findall("./Clients/Client"):
+                        blocked.append(c.findtext("WifiMacFilterMac"))
+                    return x("<response>OK</response>")
+                return x("<response><Clients>"+"".join("<Client><WifiMacFilterMac>%s</WifiMacFilterMac></Client>"%m for m in blocked)+"</Clients></response>")
+            return f(method,path,body,headers)
+        a=HuaweiH155("192.168.8.1","admin","new-secret",transport);a.login()
+        self.assertEqual(a.devices()[0]["name"],"Phone")
+        self.assertTrue(a.set_blocked("AA:BB:CC:DD:EE:FF",True)["verified"])
+        self.assertEqual(blocked,["AA:BB:CC:DD:EE:FF"])
+        self.assertTrue(a.set_blocked("AA:BB:CC:DD:EE:FF",False)["verified"])
+        self.assertEqual(blocked,[])
 if __name__=="__main__": unittest.main()
