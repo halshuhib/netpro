@@ -192,16 +192,28 @@ def _get(transport, path):
 
 def _model_hint(text, entries):
     norm = re.sub(r"[^a-z0-9]", "", text.lower())
-    for e in entries:
-        for model in e["models"]:
-            key = re.sub(r"[^a-z0-9]", "", model.lower())
-            # match the distinctive code inside names like "5G CPE 5 (H155-381)"
-            codes = re.findall(r"[a-z]{1,4}\d{3,4}[a-z0-9\-]*", model.lower())
-            if key and key in norm:
+    pairs = [(e, model) for e in entries for model in e["models"]]
+    # 1) Full name or distinctive code, e.g. "H155-381".
+    for e, model in pairs:
+        key = re.sub(r"[^a-z0-9]", "", model.lower())
+        codes = re.findall(r"[a-z]{1,4}\d{3,4}[a-z0-9\-]*", model.lower())
+        if key and key in norm:
+            return e, model
+        for code in codes:
+            if re.sub(r"[^a-z0-9]", "", code) in norm and len(code) >= 5:
                 return e, model
-            for code in codes:
-                if re.sub(r"[^a-z0-9]", "", code) in norm and len(code) >= 5:
-                    return e, model
+    # 2) Base name without the parenthesised code: the H155 login page only
+    # announces "5G CPE 5", never "H155-381".  Longest base first so
+    # "5G CPE 5 Ultra" (H158) wins over its "5G CPE 5" (H155) prefix.
+    bases = []
+    for e, model in pairs:
+        base = re.sub(r"\s*\([^)]*\)\s*", " ", model).strip()
+        key = re.sub(r"[^a-z0-9]", "", base.lower())
+        if len(key) >= 5:
+            bases.append((len(key), e, model, key))
+    for _, e, model, key in sorted(bases, key=lambda b: -b[0]):
+        if key in norm:
+            return e, model
     return None, ""
 
 def _tcp_reachable(address, timeout=0.4):
@@ -249,6 +261,16 @@ def fingerprint(address, transport=None):
             family_id, confidence = "tplink-archer-5g", "medium"; evidence.append("TP-Link locale/Archer")
     if not family_id and home:
         family_id, confidence = "generic-web-ui", "low"; evidence.append("واجهة ويب تستجيب")
+    if family_id == "huawei-hilink-5g":
+        # Unauthenticated HiLink basic info names the device (DeviceName)
+        # even when the login page title is only "5G CPE 5".  Whitelist:
+        # only the name fields feed the hint; IMEI/serial are never read out.
+        _, _, basic = _get(transport, "/api/device/basic_information")
+        names = re.findall(r"<(?:DeviceName|devicename|ProductFamily)>([^<]{1,80})</",
+                           basic or "")
+        if names:
+            text += " " + " ".join(names)
+            evidence.append("HiLink basic_information")
     entries = registry.entries_for_family(family_id, address) if family_id else []
     entry, model = _model_hint(text, entries or registry.ENTRIES)
     if entry and entry not in entries:

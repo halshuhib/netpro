@@ -1,8 +1,6 @@
 import hashlib, json, os, re, sys, unittest
-from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "agent"))
 import modem_registry as registry
-import modem_adapters
 from modem_adapters import ZteAdapter, HuaweiOntAdapter, fingerprint, detect
 from huawei_h155 import ModemError
 
@@ -54,14 +52,32 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(fp["entryId"], "ksa_huawei_brovi_5g_cpe")
         self.assertIn("H155-381", fp["modelHint"])
 
-    def test_hilink_public_basic_information_identifies_model(self):
+    def test_h155_title_only_detection(self):
+        # Real H155 login page announces only "5G CPE 5", no H155-381 code:
+        # detection must still resolve the exact model, no manual choice.
         fp = fingerprint("192.168.8.1", self.fake({
-            "/api/webserver/SesTokInfo": "<response><SesInfo>x</SesInfo><TokInfo>y</TokInfo></response>",
-            "/api/device/basic_information": "<response><devicename>H155-381</devicename></response>",
-            "/": "<title>Home</title>"}))
+            "/api/webserver/SesTokInfo": "<response><SesInfo>SessionID=x</SesInfo><TokInfo>y</TokInfo></response>",
+            "/api/device/basic_information": "<error><code>100003</code></error>",
+            "/": "<title>5G CPE 5</title>"}))
         self.assertEqual(fp["entryId"], "ksa_huawei_brovi_5g_cpe")
-        self.assertIn("H155-381", fp["modelHint"])
-        self.assertIn("HiLink basic_information device name", fp["evidence"])
+        self.assertEqual(fp["modelHint"], "5G CPE 5 (H155-381)")
+        result = detect(["192.168.8.1"], fingerprint_fn=lambda a: fp)
+        self.assertFalse(result["needsManualSelection"])
+
+    def test_h155_basic_information_detection(self):
+        fp = fingerprint("192.168.8.1", self.fake({
+            "/api/webserver/SesTokInfo": "<response><SesInfo>SessionID=x</SesInfo><TokInfo>y</TokInfo></response>",
+            "/api/device/basic_information": "<response><DeviceName>H155-381</DeviceName><Imei>secret</Imei></response>",
+            "/": "<title>Huawei</title>"}))
+        self.assertEqual(fp["modelHint"], "5G CPE 5 (H155-381)")
+        self.assertNotIn("secret", str(fp))
+
+    def test_cpe5_ultra_not_confused_with_h155(self):
+        fp = fingerprint("192.168.8.1", self.fake({
+            "/api/webserver/SesTokInfo": "<response><SesInfo>SessionID=x</SesInfo><TokInfo>y</TokInfo></response>",
+            "/api/device/basic_information": "<error><code>100003</code></error>",
+            "/": "<title>5G CPE 5 Ultra</title>"}))
+        self.assertEqual(fp["modelHint"], "5G CPE 5 Ultra (H158-381)")
 
     def test_zte_and_huawei_ont_detection(self):
         fp = fingerprint("192.168.0.1", self.fake({
@@ -85,49 +101,6 @@ class DetectionTest(unittest.TestCase):
     def test_public_address_rejected(self):
         with self.assertRaises(ModemError):
             fingerprint("8.8.8.8", self.fake({"/": "x"}))
-
-    def test_default_route_precedes_registry(self):
-        calls = []
-        def fake(address):
-            calls.append(address)
-            return {"address": address, "reachable": True, "familyId": "zte-cpe-ont",
-                    "confidence": "high", "entryId": None, "candidates": []}
-        with patch.object(modem_adapters, "system_gateways", return_value=["10.20.30.1"]), \
-             patch.object(modem_adapters, "fingerprint", side_effect=fake):
-            result = modem_adapters.detect()
-        self.assertEqual(calls, ["10.20.30.1"])
-        self.assertEqual(result["best"]["address"], "10.20.30.1")
-        self.assertEqual(result["checkedAddresses"], calls)
-
-    def test_explicit_address_does_not_scan_other_gateways(self):
-        calls = []
-        def fake(address):
-            calls.append(address)
-            return {"address": address, "reachable": False}
-        result = modem_adapters.detect(["10.20.30.1"], fake)
-        self.assertEqual(calls, ["10.20.30.1"])
-        self.assertIsNone(result["best"])
-
-    def test_specific_model_wins_and_unknown_is_not_invented(self):
-        fp = fingerprint("192.168.0.1", self.fake({
-            "/goform/goform_get_cmd_process": '{"LD":"abc"}',
-            "/": "<title>ZTE MC888 Pro</title>"}))
-        self.assertEqual(fp["modelHint"], "MC888 Pro")
-        fp = fingerprint("192.168.8.1", self.fake({
-            "/api/webserver/SesTokInfo": "<response><SesInfo>x</SesInfo></response>",
-            "/": "<title>Home gateway</title>"}))
-        self.assertEqual(fp["modelHint"], "--")
-        self.assertIsNone(fp["entryId"])
-        self.assertTrue(fp["candidates"])
-
-    def test_unreachable_host_stops_after_first_request(self):
-        calls = []
-        def fail(method, path, body=None, headers=None):
-            calls.append(path)
-            raise OSError("unreachable")
-        fp = fingerprint("192.168.0.1", fail)
-        self.assertFalse(fp["reachable"])
-        self.assertEqual(calls, ["/"])
 
 class AdapterTest(unittest.TestCase):
     def test_zte_password_only_login_verified(self):

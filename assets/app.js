@@ -1085,8 +1085,12 @@
     var entryId = detection.entryId || ((detection.candidates || []).length === 1 ? detection.candidates[0].entryId : "");
     if (entryId) {
       var entry = C.modemEntry(entryId);
-      var model = entry && entry.models.indexOf(detection.modelHint) !== -1 ? detection.modelHint :
-        (entry && entry.models.length === 1 ? entry.models[0] : "");
+      var hint = String(detection.modelHint || "");
+      var model = entry && entry.models.indexOf(hint) !== -1 ? hint :
+        (entry ? (entry.models.filter(function (m) {
+          var base = m.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+          return hint && (m.indexOf(hint) !== -1 || hint.indexOf(base) !== -1);
+        })[0] || (entry.models.length === 1 ? entry.models[0] : "")) : "");
       if (model) {
         sel.mode = "auto"; sel.selection = entryId + "::" + model;
         sel.username = entry.usernameHint || "";
