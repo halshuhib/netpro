@@ -5,14 +5,16 @@ var base="http://127.0.0.1:8765",token=null,audio=null,state=null,coupon=null;
 function $(id){return document.getElementById(id)}
 function esc(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function toast(m){if(window.showToast)showToast(m)}
-function req(path,data,timeout){
+function req(path,data,timeout,retried){
  var ctl=window.AbortController?new AbortController():null;
  var t=ctl?setTimeout(function(){ctl.abort()},timeout||20000):null;
  var o={method:data?"POST":"GET",headers:{"Content-Type":"application/json","X-NetPro-Page":"1"},mode:"cors",credentials:"omit",cache:"no-store",signal:ctl?ctl.signal:undefined};
  if(token)o.headers["X-NetPro-Token"]=token;
  if(data)o.body=JSON.stringify(data);
  try{o.targetAddressSpace="loopback"}catch(e){}
- return fetch(base+path,o).then(function(r){return r.json().then(function(j){j._status=r.status;if(!j.ok)throw new Error(j.error||("HTTP "+r.status));return j})})
+ return fetch(base+path,o).then(function(r){return r.json().then(function(j){j._status=r.status;
+   if(r.status===401&&!retried&&path.indexOf("/api/pair")!==0){token=<redacted> pair(true).then(function(){return req(path,data,timeout,true)})}
+   if(!j.ok)throw new Error(j.error||("HTTP "+r.status));return j})})
  .catch(function(e){if(e.name==="AbortError")throw new Error("انتهت مهلة الوسيط؛ تأكد أنه يعمل على كمبيوترك");throw e})
  .finally(function(){if(t)clearTimeout(t)});
 }
@@ -34,8 +36,9 @@ function scanPorts(){
   base="http://127.0.0.1:"+found[0].port;return found[0];
  });
 }
-function pair(){
- if(token)return Promise.resolve({version:agentVersion});
+function pair(force){
+ if(token&&!force)return Promise.resolve({version:agentVersion});
+ if(force)token=<redacted>
  return scanPorts().then(function(){return req("/api/health",null,3000)}).then(function(h){
    if(!h.ok||h.service!=="netpro-agent")throw new Error("الوسيط غير جاهز على كمبيوترك");
    agentVersion=h.version||"";
