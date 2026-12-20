@@ -11,3 +11,6 @@ const csv=D.csv([{at:0,down:10,up:2,ping:3},{demo:true,down:99,up:1}]);
 assert(csv.includes("1970-01-01T00:00:00.000Z,10,2,3"));
 assert(!csv.includes("99"));
 console.log("NetPro console data tests passed");
+assert.equal(D.cleanProfiles([{name:" ok ",start:"08:00",end:"21:00",days:[1,1,9],mac:"aa:bb:cc:dd:ee:ff",password:"secret"}])[0].name,"ok");
+assert.equal(D.cleanProfiles([{name:"bad",start:"08:00",end:"08:00"}]).length,0);
+assert.equal(D.cleanProfiles([{name:"bad",start:"08:00",end:"21:00",days:[]}]).length,0);

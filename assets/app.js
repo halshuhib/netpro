@@ -9,7 +9,7 @@
     set: function (k, v) { try { localStorage.setItem("netpro2:" + k, JSON.stringify(v)); } catch (e) {} }
   };
   var Cloud = window.NetProCloud || null;
-  var cloudUser = null, cloudProfile = null, pricingCache = null;
+  var cloudUser = null, cloudProfile = null, pricingCache = null, pricingConnection="pending";
   var state = {
     account: null,                              // cloud subscriber profile (Firestore)
     systemUser: null,                          // specialist inside the system
@@ -944,11 +944,12 @@
   }
   function annualPrice(plan) { return C.subscriptionPricing(plan,"annual",annualDiscount(),null).finalPrice; }
   function loadPricing() {
-    if (!Cloud || !Cloud.ready) return Promise.resolve(null);
+    if (!Cloud || !Cloud.ready) { pricingConnection="unavailable"; return Promise.resolve(null); }
     return Cloud.getPricing().then(function (pricing) {
+      pricingConnection=pricing&&pricing.plans?"connected":"empty";
       if (pricing && pricing.plans) { pricingCache = pricing; renderPlans(); }
       return pricing;
-    }).catch(function () { return null; });
+    }).catch(function () { pricingConnection="error"; return null; });
   }
 
   function subscriptionExpired() {
@@ -4152,6 +4153,27 @@
     },
     connect: function(){show("support");},
     history: function(){return homeSpeedHistory().slice();},
+    cloudStatus: function(){
+      var u=Cloud&&Cloud.ready?Cloud.currentUser():null;
+      var uid=u&&subscriberSession&&state.account&&state.account.uid===u.uid&&!ownerSession?u.uid:null;
+      return {ready:!!(Cloud&&Cloud.ready),pricing:pricingConnection,uid:uid,
+        email:uid?u.email:null,owner:!!ownerSession};
+    },
+    cloudLogin: function(){openAuthModal("login");},
+    cloudLoad: function(){
+      var uid=this.cloudStatus().uid;
+      if(!uid)return Promise.reject(new Error("سجّل الدخول بحساب المشترك أولًا."));
+      return Cloud.loadConsole(uid).then(function(d){
+        if(!Cloud.consoleIdentity()||Cloud.consoleIdentity()!==uid)throw new Error("تغير الحساب أثناء القراءة.");
+        return {uid:uid,data:d};
+      });
+    },
+    cloudSave: function(profiles,revision){
+      var uid=this.cloudStatus().uid;
+      if(!uid)return Promise.reject(new Error("سجّل الدخول بحساب المشترك أولًا."));
+      return Cloud.saveConsole(uid,window.NetProConsoleData.cleanProfiles(profiles),revision)
+        .then(function(r){return {uid:uid,revision:r};});
+    },
     qr: function(ssid,password){return C.qrMatrix(C.wifiQrPayload(ssid,password,"WPA"));},
     canReport: function(){return reportEntitlement().allowed;},
     plans: function(){show("plans");},

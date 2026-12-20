@@ -28,5 +28,17 @@
     });
     return rows.join("\r\n")+"\r\n";
   }
-  return {minutes:minutes,inWindow:inWindow,recent:recent,csv:csv};
+  function cleanProfiles(input){
+    if(!Array.isArray(input))return [];
+    return input.slice(0,30).filter(function(p){
+      return p&&typeof p.name==="string"&&p.name.trim()&&p.name.length<=40&&
+        minutes(p.start)!==null&&minutes(p.end)!==null&&p.start!==p.end;
+    }).map(function(p){
+      var mac=String(p.mac||"").toUpperCase();
+      return {name:p.name.trim(),mac:/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)?mac:"",
+        start:p.start,end:p.end,days:Array.isArray(p.days)?
+          Array.from(new Set(p.days.filter(function(d){return Number.isInteger(d)&&d>=0&&d<=6;}))):[0,1,2,3,4,5,6]};
+    }).filter(function(p){return p.days.length>0;});
+  }
+  return {cleanProfiles:cleanProfiles,minutes:minutes,inWindow:inWindow,recent:recent,csv:csv};
 });

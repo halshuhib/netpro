@@ -5,6 +5,7 @@
   function el(id){return document.getElementById(id);}
   function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
   var icons={
+    cloud:'<path d="M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8z"/>',
     wifi:'<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0"/><circle cx="12" cy="20" r="1"/>',
     devices:'<rect x="2" y="4" width="14" height="11" rx="2"/><path d="M5 19h8M9 15v4"/><rect x="17" y="10" width="5" height="11" rx="1"/>',
     family:'<circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M17 5a3 3 0 0 1 0 6M19 14a5 5 0 0 1 3 5v1"/>',
@@ -18,9 +19,10 @@
     ["family","إدارة الأبناء","ملفات الأسرة وخطط أوقات الاستخدام المحلية."],
     ["speed","اختبار السرعة","قياس التنزيل والرفع وزمن الاستجابة."],
     ["reports","التقارير","سجل القياسات والتحليل المتقدم للباقة."],
-    ["health","تشخيص الشبكة","حالة المتصفح والوسيط وخطوات معالجة الربط."]
+    ["health","تشخيص الشبكة","حالة المتصفح والوسيط وخطوات معالجة الربط."],
+    ["cloud","حساب Firebase","حالة الحساب والباقات ومزامنة ملفات الأسرة."]
   ];
-  var current="",devices=[],wifi=null,reportData=null,reportAllowed=false,editing=-1,planSignature="",familyKey="netpro-family-local-v1";
+  var current="",devices=[],wifi=null,reportData=null,reportAllowed=false,editing=-1,planSignature="",cloudUid=null,cloudRevision=null,cloudSignature="",familyKey="netpro-family-local-v1";
   function icon(id){return '<span class="nc-icon" aria-hidden="true"><svg viewBox="0 0 24 24">'+icons[id]+'</svg></span>';}
   function button(action,label,dark){return '<button type="button" class="nc-small'+(dark?' dark':'')+'" data-nc-action="'+action+'">'+label+'</button>';}
   function note(s){return '<div class="nc-note">'+esc(s)+'</div>';}
@@ -67,6 +69,7 @@
     var ps=profiles(),p=ps[editing]||{}, days=Array.isArray(p.days)?p.days:[0,1,2,3,4,5,6];
     return head("إدارة الأبناء")+'<p>أنشئ ملفات محلية لتنظيم أجهزة الأسرة ووضع أوقات مقترحة للاستخدام.</p>'+
       note("الخطط محفوظة في هذا المتصفح للتنظيم. لا تحظر الإنترنت تلقائيًا. التطبيق الفعلي يحتاج دعم رقابة أبوية مثبتًا في المودم.")+
+      button("openCloud","مزامنة الملفات مع Firebase")+
       '<form id="ncFamilyForm"><div class="nc-form"><label>اسم الملف<input name="name" maxlength="40" required value="'+esc(p.name||"")+'" placeholder="ملف الأسرة"></label>'+
       '<label>معرّف الجهاز MAC اختياري<input name="mac" dir="ltr" maxlength="17" value="'+esc(p.mac||"")+'" placeholder="AA:BB:CC:DD:EE:FF"></label>'+
       '<label>بداية الوقت<input type="time" name="start" required value="'+esc(p.start||"08:00")+'"></label>'+
@@ -94,10 +97,30 @@
       listRow("الوسيط المحلي",s.paired?"مقترن":s.health==="current"?"يعمل دون اقتران":"غير مقترن")+
       listRow("المودم",s.connected?"متصل":"غير مربوط")+'</div><div class="nc-row">'+button("healthRefresh","إعادة الفحص")+button("connect","إعداد الربط",true)+'</div>';
   }
-  var views={wifi:wifiView,devices:devicesView,family:familyView,speed:speedView,reports:reportsView,health:healthView};
+  function cloudView(){
+    return head("الحساب والمزامنة")+'<div id="ncCloudStatus"></div>'+
+      '<div class="nc-row">'+button("cloudLogin","تسجيل الدخول",true)+button("cloudSave","حفظ ملفات الأسرة في Firebase")+
+      button("cloudLoad","استعادة ملفات الأسرة")+'</div>'+
+      note("المزامنة اختيارية. الحفظ يرسل أسماء الملفات ومعرّفات MAC وأوقات الاستخدام إلى حسابك في Firestore. الاستعادة تستبدل ملفات هذا المتصفح بعد التأكيد. كلمات مرور المودم لا تُرفع.");
+  }
+  function refreshCloud(){
+    var status=el("ncCloudStatus");if(!status)return;
+    var c=B.cloudStatus(),sig=JSON.stringify(c);
+    if(sig===cloudSignature)return;
+    cloudSignature=sig;
+    if(c.uid!==cloudUid){cloudUid=c.uid;cloudRevision=null;}
+    status.innerHTML='<div class="nc-list">'+
+      listRow("مكتبة Firebase",c.ready?"مهيأة":"غير متاحة")+
+      listRow("قراءة الباقات من Firestore",({connected:"نجحت",empty:"لا توجد باقات منشورة",error:"تعذرت القراءة",pending:"جارٍ التحقق",unavailable:"غير متاحة"})[c.pricing]||"غير معروفة")+
+      listRow("حساب المشترك",c.uid?c.email||"مسجل":"لم يسجل الدخول")+'</div>';
+    var login=root.querySelector('[data-nc-action="cloudLogin"]');if(login)login.hidden=!!c.uid;
+    ["cloudSave","cloudLoad"].forEach(function(a){var b=root.querySelector('[data-nc-action="'+a+'"]');if(b)b.disabled=!c.uid;});
+  }
+  var views={wifi:wifiView,devices:devicesView,family:familyView,speed:speedView,reports:reportsView,health:healthView,cloud:cloudView};
   function render(){
     if(!views[current])return;
     root.innerHTML=views[current]()+'<p class="nc-muted" id="ncMessage" role="status"></p>';
+    if(current==="cloud"){cloudSignature="";refreshCloud();}
     if(current==="devices"){
       el("ncSearch").oninput=function(){var q=this.value.toLowerCase().trim();el("ncDeviceList").innerHTML=deviceRows(devices.filter(function(d){return [d.name,d.ip,d.mac].join(" ").toLowerCase().indexOf(q)!==-1;}));};
     }
@@ -138,6 +161,35 @@
     var svc=e.target.closest("[data-nc-service]");if(svc){open(svc.dataset.ncService);return;}
     var btn=e.target.closest("[data-nc-action]");if(!btn)return;
     var a=btn.dataset.ncAction;
+    if(a==="openCloud"){open("cloud");return;}
+    if(a==="cloudLogin"){B.cloudLogin();return;}
+    if(a==="cloudLoad"){
+      task(B.cloudLoad,function(result){
+        if(B.cloudStatus().uid!==result.uid){msg("تغير الحساب أثناء القراءة.");return;}
+        var data=result.data;
+        if(!data){cloudRevision=0;msg("لا توجد نسخة سحابية بعد.");return;}
+        if(data.schema!==1||!Array.isArray(data.profiles)||!Number.isInteger(data.revision)){
+          msg("صيغة النسخة السحابية غير مدعومة.");return;
+        }
+        var clean=D.cleanProfiles(data.profiles);
+        if(clean.length!==data.profiles.length){msg("تحتوي النسخة السحابية على بيانات غير صالحة.");return;}
+        cloudRevision=data.revision;
+        if(!window.confirm("استبدال ملفات الأسرة في هذا المتصفح بالنسخة السحابية؟"))return;
+        if(saveProfiles(clean)){editing=-1;msg("استُعيدت الملفات إلى هذا المتصفح.");}
+      });
+    }
+    if(a==="cloudSave"){
+      if(!window.confirm("إرسال ملفات الأسرة ومعرّفات MAC وأوقات الاستخدام إلى حسابك في Firebase؟"))return;
+      var local=profiles(),clean=D.cleanProfiles(local);
+      if(clean.length!==local.length){msg("تعذر التحقق من جميع الملفات المحلية.");return;}
+      task(function(){
+        if(cloudRevision!==null)return B.cloudSave(clean,cloudRevision);
+        return B.cloudLoad().then(function(r){
+          if(r.data)throw new Error("توجد نسخة سحابية. استعدها أولًا للتحقق منها قبل الحفظ.");
+          return B.cloudSave(clean,0);
+        });
+      },function(r){if(B.cloudStatus().uid!==r.uid){msg("تغير الحساب أثناء الحفظ.");return;}cloudRevision=r.revision;msg("حُفظت الملفات في Firebase.");});
+    }
     if(a==="connect"){B.connect();return;}
     if(a==="free"){open("speed");return;}
     if(a==="basicCsv"){var h=D.recent(B.history());if(!h.length){msg("لا توجد قياسات للتصدير.");return;}download(D.csv(h),"netpro-local-speed.csv");}
@@ -169,5 +221,5 @@
   el("ncConnect").onclick=B.connect;
   el("ncTest").onclick=function(){open("speed");};
   window.addEventListener("netpro-speed",function(e){refresh();if(current==="speed"){render();msg(e.detail.error||"اكتمل القياس.");}});
-  refresh();setInterval(refresh,5000);
+  refresh();setInterval(function(){refresh();if(current==="cloud")refreshCloud();},5000);
 })();
