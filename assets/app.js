@@ -111,7 +111,7 @@
       el.hasAttribute("data-owner-jump") ||
       el.id === "sideToggle" ||
       !!(el.closest && (el.closest(".side-nav") || el.closest("#mainNav")));
-    if (isNav || isToggle || el.id === "wizNext" || el.id === "wizRestart" || el.id === "autoStartBtn" || el.id === "autoStartBtn2" || el.id === "autoStopBtn") {
+    if (isNav || isToggle || el.id === "podcastBtn" || el.id === "wizNext" || el.id === "wizRestart" || el.id === "autoStartBtn" || el.id === "autoStartBtn2" || el.id === "autoStopBtn") {
       actionSeq++; clearActionBusy(activeActionEl); hideActionStatus(); return;
     }
     clearActionBusy(activeActionEl); activeActionEl = el;
@@ -661,6 +661,7 @@
     }
     tick(); setInterval(tick, 1000);
   }
+  startClock();
   // ---- unified login: one «دخول» button, owner vs subscriber by email ----
   function signedInRole() {
     if (ownerSession && cloudUser && Cloud && Cloud.isOwner(cloudUser))
@@ -1364,7 +1365,7 @@
       if (!wiz.modem.selection || wiz.modem.selection === "auto") {
         var addrEl = $("#wizAddr");
         wiz.modem.address = addrEl ? addrEl.value.trim() : "";
-        agentPost("/api/modem/detect", { consent: true, address: wiz.modem.address }, 45000).then(function (r) {
+        agentPost("/api/modem/detect", { consent: true, address: wiz.modem.address }, 15000).then(function (r) {
           if (!r.ok) throw new Error(r.error || "تعذر الكشف التلقائي.");
           var resolved = applyDetection(wiz.modem, r.best);
           wiz.busy = false; wizRender();
@@ -2937,7 +2938,7 @@
         if (!sel.selection || sel.selection === "auto") {
           flowStatus(statusEl, "الكشف التلقائي عن المودم من قاعدة المودمات السعودية…",
             "دون كلمة مرور؛ بعد الكشف تظهر حقول الدخول حسب نوع مودمك فقط.");
-          return agentPost("/api/modem/detect", { consent: true, address: sel.address || "" }, 45000)
+          return agentPost("/api/modem/detect", { consent: true, address: sel.address || "" }, 15000)
             .then(function (r) {
               if (!r.ok) throw new Error(r.error || "تعذر الكشف التلقائي.");
               var resolved = applyDetection(sel, r.best);
@@ -3271,7 +3272,7 @@
       if (!r.ok) throw new Error(r.error || "فشل الاقتران.");
       state.agent.token = r.token; state.agent.paired = true;
       if (!sel.selection || sel.selection === "auto") {
-        return agentPost("/api/modem/detect", { consent: true, address: creds.address || "" }, 45000)
+        return agentPost("/api/modem/detect", { consent: true, address: creds.address || "" }, 15000)
           .then(function (d) {
             var resolved = d.ok && applyDetection(sel, d.best);
             renderAgent();
@@ -4288,17 +4289,20 @@
       .catch(function () { news.innerHTML = "<p>تعذر جلب الأخبار الآن؛ تحقق من الإنترنت وحدّث الصفحة. لا نعرض أخبارًا وهمية.</p>"; });
     // Podcast latest episode play button
     var audio = null, ep = null, pBtn = $("#podcastBtn");
-    fetch("https://halshuhib.github.io/netguard-pro/podcast/latest.json").then(function (r) { return r.json(); })
+    fetch("https://halshuhib.github.io/netguard-pro/podcast/latest.json", { cache: "no-cache" }).then(function (r) { return r.json(); })
       .then(function (j) { ep = j; var t = $("#podcastTitle");
         if (t) t.textContent = j.title || "أحدث حلقة تك الخليج"; })
       .catch(function () { var t = $("#podcastTitle"); if (t) t.textContent = "تعذر جلب أحدث حلقة الآن"; });
     if (pBtn) pBtn.onclick = function () {
+      hideActionStatus(); pBtn.disabled = false; pBtn.removeAttribute("aria-busy");
       if (!ep || !(ep.audioUrl || ep.url || ep.spotifyUrl)) { toast("أحدث حلقة لم تُجلب بعد؛ انتظر لحظات أو حدّث الصفحة."); return; }
       if (audio && !audio.paused) { audio.pause(); pBtn.textContent = "▶"; return; }
       if (!audio && ep.audioUrl) { audio = new Audio(ep.audioUrl);
         audio.ontimeupdate = function () { var el = $("#podcastTime");
           if (el) el.textContent = Math.floor(audio.currentTime / 60) + ":" + String(Math.floor(audio.currentTime % 60)).padStart(2, "0"); };
-        audio.onended = function () { pBtn.textContent = "▶"; }; }
+        audio.onended = function () { pBtn.textContent = "▶"; };
+        audio.onplaying = function () { hideActionStatus(); pBtn.disabled = false;
+          pBtn.removeAttribute("aria-busy"); pBtn.textContent = "⏸"; }; }
       if (audio) { audio.play().then(function () { pBtn.textContent = "⏸"; })
         .catch(function () { window.open(ep.spotifyUrl || ep.url, "_blank"); }); }
       else window.open(ep.spotifyUrl || ep.url, "_blank");

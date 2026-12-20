@@ -554,3 +554,10 @@ header.top nav.main button:hover,header.top nav.main button.active{background:rg
 .tip-card{background:linear-gradient(135deg,#fff7ed,#fde68a);border-color:#f59e0b}.news-card{background:linear-gradient(135deg,#eff6ff,#bae6fd);border-color:#38bdf8}
 .control-suite{border:3px solid #38bdf8;background:linear-gradient(180deg,#f0f9ff,#fff)}
 .net-card{border-top:6px solid #2563eb}.dev-card{border-top:6px solid #8b5cf6}
+
+/* v3.19.1 visible version/clock + no clipped header row */
+header.top .clockbar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;min-height:38px;padding:5px 16px 8px;line-height:1.45;position:relative;z-index:2}
+header.top .version-badge{background:rgba(2,32,71,.72);border:1.5px solid rgba(255,255,255,.85);color:#fff;border-radius:99px;padding:2px 12px;font-weight:900;white-space:nowrap}
+header.top #liveClock{background:rgba(2,32,71,.55);border-radius:99px;padding:2px 12px;color:#fff;font-weight:800}
+.action-status{top:198px}
+@media(max-width:900px){.action-status{top:252px}header.top .clockbar{font-size:13px}}

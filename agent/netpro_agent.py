@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.19.0"
+VERSION = "3.19.1"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -157,8 +157,9 @@ def probe_modem(address):
     result = {"address": address, "reachable": False, "ports": []}
     for port in (80, 443):
         try:
-            with socket.create_connection((address, port), timeout=2):
+            with socket.create_connection((address, port), timeout=0.6):
                 result["ports"].append(port)
+                break  # one answering port is enough; do not wait on the other
         except OSError:
             pass
     result["reachable"] = bool(result["ports"])
