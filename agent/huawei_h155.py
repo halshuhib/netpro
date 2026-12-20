@@ -67,7 +67,7 @@ class HuaweiH155:
         self.address=str(ip); self.username=(username or "admin").strip() or "admin"
         self.password=password or ""; self.cookie=""; self.token=""
         self.transport=transport or self._http
-        self.model="H155-381"; self.authenticated=False
+        self.model="H155-381"; self.authenticated=False; self._retrying=False
     def _http(self,method,path,body=None,headers=None):
         conn=http.client.HTTPConnection(self.address,80,timeout=6)
         try:
@@ -83,7 +83,19 @@ class HuaweiH155:
         body=None
         if fields is not None:
             body=_body(fields); headers["Content-Type"]="application/xml; charset=UTF-8"
-        status,hdrs,data=self.transport(method,"/api/"+path,body,headers)
+        try:
+            status,hdrs,data=self.transport(method,"/api/"+path,body,headers)
+            return self._finish(status,hdrs,data)
+        except ModemError as e:
+            # 125001/125002 = expired token/session on HiLink, not unsupported.
+            if e.code in ("modem_125001","modem_125002") and self.authenticated and not self._retrying and path not in ("webserver/SesTokInfo","user/challenge_login","user/authentication_login","user/login"):
+                self._retrying=True
+                try:
+                    self.authenticated=False; self.cookie=""; self.token=""; self.login()
+                    return self.request(method,path,fields)
+                finally: self._retrying=False
+            raise
+    def _finish(self,status,hdrs,data):
         cookie=hdrs.get("Set-Cookie") or hdrs.get("set-cookie")
         if cookie: self.cookie=cookie.split(";",1)[0]
         token=hdrs.get("__RequestVerificationToken") or hdrs.get("__requestverificationtoken")
@@ -364,6 +376,37 @@ class HuaweiH155:
         if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}",mac):
             raise ModemError("عنوان MAC غير صالح.","bad_mac",400)
         state=self.mac_filter(); path=state["path"]; data=state["data"]
+        ssids=((data.get("Ssids") or {}).get("Ssid") if isinstance(data.get("Ssids"),dict) else None)
+        if ssids is not None:
+            if isinstance(ssids,dict): ssids=[ssids]
+            def slots(row): return [str(row.get("WifiMacFilterMac%d"%i,"")).replace("-",":").upper() for i in range(10) if row.get("WifiMacFilterMac%d"%i)]
+            original=[dict(r) for r in ssids if isinstance(r,dict)]
+            def build(rows_macs):
+                out=[]
+                for r in original:
+                    item=dict(r); macs=rows_macs
+                    item["WifiMacFilterStatus"]="2" if macs else "0"
+                    for i in range(10):
+                        item["WifiMacFilterMac%d"%i]=macs[i] if i<len(macs) else ""
+                        if "wifihostname%d"%i in item: item["wifihostname%d"%i]=""
+                    out.append(item)
+                return {"Ssids":{"Ssid":out}}
+            current=sorted(set(m for r in original for m in slots(r)))
+            kept=[m for m in current if m!=mac]
+            if blocked and mac not in kept:
+                if len(kept)>=10: raise ModemError("قائمة الحظر ممتلئة (10 أجهزة).","mac_filter_full",409)
+                kept.append(mac)
+            try:
+                self.request("POST",path,build(kept))
+                now=self.mac_filter()["blocked"]
+                if (mac in now)!=bool(blocked): raise ModemError("لم يتحقق الحظر من المودم.")
+            except Exception as exc:
+                try:
+                    self.request("POST",path,build(current)); self.mac_filter()
+                except Exception:
+                    raise ModemError("تعذر التحقق من الحظر أو استعادته؛ راجع صفحة المودم فورًا.","rollback_unverified") from exc
+                raise ModemError("تعذر تنفيذ الحظر وأُعيدت القائمة السابقة: "+str(exc),"verify_failed") from exc
+            return {"mac":mac,"blocked":bool(blocked),"verified":True,"blockedMacs":self.mac_filter()["blocked"]}
         # Build a payload only from recognized structures; never guess-write.
         clients=None; key=None
         for k in ("Clients","Client","MacFilters","MacFilter"):
