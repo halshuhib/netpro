@@ -13,7 +13,7 @@ function req(path,data,timeout,retried){
  if(data)o.body=JSON.stringify(data);
  try{o.targetAddressSpace="loopback"}catch(e){}
  return fetch(base+path,o).then(function(r){return r.json().then(function(j){j._status=r.status;
-   if(r.status===401&&!retried&&path.indexOf("/api/pair")!==0){token=<redacted> pair(true).then(function(){return req(path,data,timeout,true)})}
+   if(r.status===401&&!retried&&path.indexOf("/api/pair")!==0){token="";return pair(true).then(function(){return req(path,data,timeout,true)})}
    if(!j.ok)throw new Error(j.error||("HTTP "+r.status));return j})})
  .catch(function(e){if(e.name==="AbortError")throw new Error("انتهت مهلة الوسيط؛ تأكد أنه يعمل على كمبيوترك");throw e})
  .finally(function(){if(t)clearTimeout(t)});
@@ -38,7 +38,7 @@ function scanPorts(){
 }
 function pair(force){
  if(token&&!force)return Promise.resolve({version:agentVersion});
- if(force)token=<redacted>
+ if(force)token="";
  return scanPorts().then(function(){return req("/api/health",null,3000)}).then(function(h){
    if(!h.ok||h.service!=="netpro-agent")throw new Error("الوسيط غير جاهز على كمبيوترك");
    agentVersion=h.version||"";
