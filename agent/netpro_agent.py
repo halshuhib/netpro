@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.13.10 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.13.11 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -24,7 +24,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.13.10"
+VERSION = "3.13.11"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -283,31 +283,98 @@ def monitor_loop():
         except Exception: pass
         time.sleep(60)
 
-def measure_speed(down_bytes=5000000, up_bytes=1000000, opener=None):
-    """Real measurement against Cloudflare's free speed endpoints.
-    Returns Mbps; raises on failure - never invents a number."""
-    open_fn = opener or (lambda req, timeout: urllib.request.urlopen(req, timeout=timeout))
-    ping_ms, _ = run_ping("1.1.1.1")
-    req = urllib.request.Request("https://speed.cloudflare.com/__down?bytes=%d" % down_bytes,
-                                 headers={"User-Agent": "NetPro-SpeedTest"})
-    t0 = time.time(); got = 0
-    with open_fn(req, 30) as r:
-        while True:
-            chunk = r.read(65536)
-            if not chunk: break
-            got += len(chunk)
-    down_s = max(time.time() - t0, 0.001)
-    down = round(got * 8 / down_s / 1e6, 1)
-    payload = b"x" * up_bytes
-    req = urllib.request.Request("https://speed.cloudflare.com/__up", data=payload,
-                                 headers={"User-Agent": "NetPro-SpeedTest",
-                                          "Content-Type": "application/octet-stream"})
+def _steady_rate_mbps(samples, warmup):
+    """Mbps over the steady window only: the first `warmup` seconds
+    (TLS + TCP slow-start ramp) are discarded, like real speed tests.
+    samples = [(elapsed_s, cumulative_bytes), ...]."""
+    if len(samples) < 2:
+        return 0.0
+    t_end, b_end = samples[-1]
+    if t_end <= warmup:  # cap hit during warmup (very fast line / fake)
+        return b_end * 8 / max(t_end, 0.001) / 1e6
+    b_warm = samples[0][1]
+    for (t0, b0), (t1, b1) in zip(samples, samples[1:]):
+        if t1 >= warmup:
+            b_warm = b0 + (b1 - b0) * ((warmup - t0) / max(t1 - t0, 1e-9))
+            break
+    return max(b_end - b_warm, 0) * 8 / (t_end - warmup) / 1e6
+
+def _parallel_transfer(kind, cap_bytes, max_seconds, warmup, streams, opener):
+    """Measure with parallel connections (a single flow under-reads a
+    fast line badly: 5 MB on one connection read 28.5 Mbps on a line
+    Speedtest measured at 206). Counts real bytes, samples every
+    100 ms, stops at the byte cap or the time cap, rates only the
+    steady window after warmup. Raises if nothing transferred."""
+    if opener is None:
+        opener = lambda req, timeout: urllib.request.urlopen(req, timeout=timeout)
+    counter = [0]; errors = []; lock = threading.Lock(); stop = threading.Event()
+    def add(n):
+        with lock:
+            counter[0] += n
+    def worker():
+        payload = b"x" * 524288 if kind == "up" else None  # counted on server completion: honest, frequent enough
+        while not stop.is_set():
+            try:
+                if kind == "down":
+                    req = urllib.request.Request(
+                        "https://speed.cloudflare.com/__down?bytes=10000000&r=" + secrets.token_hex(4),
+                        headers={"User-Agent": "NetPro-SpeedTest"})
+                    with opener(req, 15) as r:
+                        while not stop.is_set():
+                            chunk = r.read(262144)
+                            if not chunk:
+                                break
+                            add(len(chunk))
+                else:
+                    req = urllib.request.Request(
+                        "https://speed.cloudflare.com/__up", data=payload,
+                        headers={"User-Agent": "NetPro-SpeedTest",
+                                 "Content-Type": "application/octet-stream"})
+                    with opener(req, 15) as r:
+                        r.read()
+                    add(len(payload))
+            except Exception as e:  # one stream failing must not fake a result
+                with lock:
+                    errors.append(e)
+                return
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(streams)]
     t0 = time.time()
-    with open_fn(req, 30) as r:
-        r.read()
-    up_s = max(time.time() - t0, 0.001)
-    up = round(up_bytes * 8 / up_s / 1e6, 1)
-    sample = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "down": down, "up": up, "ping": ping_ms}
+    for t in threads:
+        t.start()
+    samples = [(0.0, 0)]
+    while True:
+        time.sleep(0.1)
+        elapsed = time.time() - t0
+        with lock:
+            total = counter[0]
+        samples.append((elapsed, total))
+        if total >= cap_bytes or elapsed >= max_seconds:
+            break
+        if not any(t.is_alive() for t in threads):
+            break
+    stop.set()
+    for t in threads:
+        t.join(timeout=2)
+    if samples[-1][1] <= 0:
+        raise errors[0] if errors else RuntimeError("speed transfer moved no bytes")
+    return round(_steady_rate_mbps(samples, warmup), 1)
+
+def measure_speed(down_bytes=100000000, up_bytes=25000000, opener=None):
+    """Real measurement against Cloudflare's free speed endpoints:
+    8 parallel download streams / 6 upload, byte caps 100 MB / 25 MB,
+    steady-window rate after a warmup discard. Returns Mbps; raises
+    on failure - never invents a number."""
+    ping_ms, _ = run_ping("1.1.1.1")
+    def transfer(kind, cap, secs, warmup, streams):
+        try:
+            return _parallel_transfer(kind, cap, secs, warmup, streams, opener)
+        except Exception:
+            # one calmer retry (fewer streams, longer) before failing
+            return _parallel_transfer(kind, cap, secs + 4, warmup, 2, opener)
+    down = transfer("down", down_bytes, 8, 1.2, 8)
+    up = transfer("up", up_bytes, 7, 1.0, 6)
+    sample = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "down": down, "up": up,
+              "ping": ping_ms, "method": "parallel-steady"}
     append_jsonl(SPEED_QUEUE, sample)
     return sample
 

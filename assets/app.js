@@ -170,7 +170,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3139#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=31311#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -533,26 +533,87 @@
       var status = $("#homeSpeedStatus");
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner light"></span> جارٍ فحص السرعة الحقيقي…';
-      if (status) status.innerHTML = '<div class="notice"><span class="spinner"></span> نقيس التنزيل والرفع والبنق من جهازك الآن؛ لا تغلق الصفحة.</div>';
+      if (status) status.innerHTML = '<div class="notice"><span class="spinner"></span> نقيس التنزيل والرفع والبنق باتصالات متوازية نحو 15 ثانية (حتى ~125 ميغابايت بيانات)؛ لا تغلق الصفحة.</div>';
       function browserSpeed() {
-        var t0 = performance.now();
-        return fetch("https://speed.cloudflare.com/__down?bytes=1000&r=" + Date.now(), { cache: "no-store" })
-          .then(function (r) { return r.arrayBuffer(); })
-          .then(function () {
-            var ping = Math.round(performance.now() - t0);
-            var d0 = performance.now(), bytes = 8000000;
-            return fetch("https://speed.cloudflare.com/__down?bytes=" + bytes + "&r=" + Date.now(), { cache: "no-store" })
-              .then(function (r) { return r.arrayBuffer(); })
-              .then(function (buf) {
-                var down = Math.round(buf.byteLength * 8 / ((performance.now() - d0) / 1000) / 1e5) / 10;
-                var upBytes = 2000000, payload = new Uint8Array(upBytes), u0 = performance.now();
-                return fetch("https://speed.cloudflare.com/__up", { method: "POST", body: payload, cache: "no-store" })
-                  .then(function () {
-                    var up = Math.round(upBytes * 8 / ((performance.now() - u0) / 1000) / 1e5) / 10;
-                    return { ok: true, sample: { down: down, up: up, ping: ping, at: Date.now(), source: "browser" } };
-                  });
-              });
+        // Parallel streams + steady-window rate (warmup discarded),
+        // mirroring the agent: one small fetch under-read a 206 Mbps
+        // line as 28.5. Browser HTTP/2 may still share one connection
+        // to Cloudflare, so the agent path stays the reference.
+        function steady(samples, warmup) {
+          var last = samples[samples.length - 1];
+          if (last[0] <= warmup) return Math.round(last[1] * 8 / Math.max(last[0], 0.001) / 1e5) / 10;
+          var bw = samples[0][1];
+          for (var i = 1; i < samples.length; i++) {
+            if (samples[i][0] >= warmup) {
+              var t0 = samples[i - 1][0], b0 = samples[i - 1][1], t1 = samples[i][0], b1 = samples[i][1];
+              bw = b0 + (b1 - b0) * ((warmup - t0) / Math.max(t1 - t0, 1e-9));
+              break;
+            }
+          }
+          return Math.round(Math.max(last[1] - bw, 0) * 8 / (last[0] - warmup) / 1e5) / 10;
+        }
+        function transfer(kind, cap, maxSec, warmup, streams) {
+          return new Promise(function (resolve, reject) {
+            var total = 0, samples = [[0, 0]], t0 = performance.now(), stop = false, finished = 0;
+            var ctrl = window.AbortController ? new AbortController() : null;
+            var payload = kind === "up" ? new Uint8Array(524288) : null;
+            function worker() {
+              if (stop) { finished++; return; }
+              if (kind === "down") {
+                fetch("https://speed.cloudflare.com/__down?bytes=10000000&r=" + Date.now() + Math.random(),
+                  { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+                  .then(function (r) {
+                    if (!r.body || !r.body.getReader) {
+                      return r.arrayBuffer().then(function (b) { total += b.byteLength; worker(); });
+                    }
+                    var reader = r.body.getReader();
+                    (function read() {
+                      reader.read().then(function (res) {
+                        if (res.done) { worker(); return; }
+                        total += res.value.byteLength;
+                        if (stop) { try { reader.cancel(); } catch (e) {} finished++; return; }
+                        read();
+                      }).catch(function () { if (!stop) finished++; });
+                    })();
+                  }).catch(function () { if (!stop) finished++; });
+              } else {
+                fetch("https://speed.cloudflare.com/__up",
+                  { method: "POST", body: payload, cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+                  .then(function () { total += payload.byteLength; worker(); })
+                  .catch(function () { if (!stop) finished++; });
+              }
+            }
+            for (var i = 0; i < streams; i++) worker();
+            var iv = setInterval(function () {
+              var el = (performance.now() - t0) / 1000;
+              samples.push([el, total]);
+              if (total >= cap || el >= maxSec || finished >= streams) {
+                clearInterval(iv); stop = true;
+                if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+                if (total <= 0) reject(new Error("تعذر نقل بيانات القياس"));
+                else resolve(steady(samples, warmup));
+              }
+            }, 100);
           });
+        }
+        function pingOnce() {
+          var t0 = performance.now();
+          return fetch("https://speed.cloudflare.com/__down?bytes=1000&r=" + Date.now(), { cache: "no-store" })
+            .then(function (r) { return r.arrayBuffer(); })
+            .then(function () { return performance.now() - t0; });
+        }
+        return pingOnce().then(function (p1) {
+          return pingOnce().then(function (p2) {
+            return pingOnce().then(function (p3) {
+              var ping = Math.round([p1, p2, p3].sort(function (a, b) { return a - b; })[1]);
+              return transfer("down", 100000000, 8, 1.2, 8).then(function (down) {
+                return transfer("up", 25000000, 7, 1.0, 6).then(function (up) {
+                  return { ok: true, sample: { down: down, up: up, ping: ping, at: Date.now(), source: "browser" } };
+                });
+              });
+            });
+          });
+        });
       }
       var isMobile = window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
       (isMobile ? browserSpeed() : ensurePaired(status).then(function () { return agentPost("/api/speedtest", {}, 65000); })
@@ -3514,7 +3575,7 @@
         v.speedHistory=C.recordSpeed(v.speedHistory,sample);renderTab("services");
         toast("قياس تجريبي موسوم: تنزيل "+sample.down+" Mbps. القياس الحقيقي في الوضع الحقيقي عبر الوسيط.");return;}
       sb.disabled=true;sb.innerHTML='<span class="spinner light"></span> جارٍ قياس السرعة الحقيقي… مهلة حتى 60 ثانية';
-      $("#speedStatus").innerHTML='<div class="notice"><span class="spinner"></span> نقيس التنزيل ثم الرفع من جهازك؛ لا تغلق الصفحة.</div>';
+      $("#speedStatus").innerHTML='<div class="notice"><span class="spinner"></span> نقيس التنزيل ثم الرفع باتصالات متوازية نحو 15 ثانية (حتى ~125 ميغابايت بيانات)؛ لا تغلق الصفحة.</div>';
       ensurePaired($("#speedStatus")).then(function(){return agentPost("/api/speedtest",{},65000);})
       .then(function(r){if(!r.ok)throw new Error(r.error);v.speedHistory=r.speedHistory||C.recordSpeed(v.speedHistory,r.sample);
         v.internet=true;persistSvc();renderTab("services");
@@ -3775,7 +3836,7 @@
     });
   }
 
-  // ---- v3.13.9 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.13.11 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
       var t = document.getElementById(b.dataset.mobileTarget || "") ||

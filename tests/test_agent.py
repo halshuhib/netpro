@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.13.10")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.13.11")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -217,7 +217,7 @@ class ServicesTest(unittest.TestCase):
     def test_dashboard_auth_and_honest_nulls(self):
         s, _ = self.call("/api/dashboard"); self.assertEqual(s, 401)
         s, j = self.call("/api/dashboard", token=self.token)
-        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.13.10")
+        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.13.11")
         self.assertIsNone(j["signalDbm"]); self.assertIsNone(j["temperatureC"])
     def test_alerts_check(self):
         s, j = self.call("/api/alerts/check", {}, token=self.token)
@@ -244,3 +244,14 @@ class ServicesTest(unittest.TestCase):
             return Resp(b"x" * 1000000)
         sample = agent.measure_speed(down_bytes=1000000, up_bytes=100000, opener=opener)
         self.assertGreater(sample["down"], 0); self.assertGreater(sample["up"], 0)
+    def test_speed_steady_window_discards_warmup(self):
+        # 206 Mbps line, slow first 1.2 s then steady: steady rate must
+        # read ~206, not the whole-window average (~150).
+        rate = 206e6 / 8  # bytes/s steady
+        samples = [(0.0, 0), (1.2, int(rate * 0.3))]
+        t, b = 1.2, rate * 0.3
+        while t < 5.0:
+            t += 0.5; b += rate * 0.5; samples.append((round(t, 2), int(b)))
+        self.assertAlmostEqual(agent._steady_rate_mbps(samples, 1.2), 206, delta=2)
+        whole = samples[-1][1] * 8 / samples[-1][0] / 1e6
+        self.assertLess(whole, 180)  # old whole-window math under-reads
