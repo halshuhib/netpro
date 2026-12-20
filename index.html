@@ -1,356 +1,1544 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#10b981">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="NetPro">
-<title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
-<meta name="description" content="بيتي والتحكم وحسابي: حالة شبكتك وسرعتها وربط مودمك ببساطة، مع حظر وفك حظر بطلبك.">
-<link rel="stylesheet" href="assets/app.css?v=3161">
-<link rel="stylesheet" href="assets/console.css?v=3200">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تصميم شاشات بوابة إدارة الشبكات المنزلية | NetPro</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Arial', 'Segoe UI', 'Tahoma', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0ea5e9',
+              700: '#0f4c81',
+              800: '#0a365c',
+              900: '#0f172a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: Arial, "Segoe UI", Tahoma, sans-serif;
+    }
+    .screen {
+      display: none;
+      animation: fadeIn 0.2s ease-in-out;
+    }
+    .screen.active {
+      display: block;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes adProgress {
+      from { width: 0%; }
+      to { width: 100%; }
+    }
+    .ad-progress-bar {
+      animation: adProgress linear forwards;
+    }
+    /* Custom scrollbar for sidebar */
+    .sidebar-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .sidebar-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 999px;
+    }
+  </style>
 </head>
-<body data-theme="mint">
-<header class="top">
-<div class="wrap topbar">
-  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">نت برو NetPro<small>مركز إدارة المنزل · واجهة 3.20.0</small></div></div>
-  <span class="portal-system-status" id="portalSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
-  <nav class="main" id="mainNav">
-    <button data-view="home" class="active">🏠 بيتي</button>
-    <button data-view="support">🎛️ التحكم</button>
-    <button data-view="plans">👑 الباقات والاشتراكات</button>
-    <button data-view="subscribe">👤 حسابي</button>
-    <span id="authUserChip" class="badge hidden" aria-live="polite"></span>
-    <button id="authBtn" class="owner-nav" type="button">دخول</button>
-  </nav>
-  <select id="themeSel" aria-label="الثيم" style="width:auto">
-    <option value="mint">ثيم النعناع</option><option value="sky">ثيم السماء</option><option value="sand">ثيم الرمال</option>
-  </select>
-</div>
-<div class="podcast-bar"><div class="wrap podcast-inner"><button class="podcast-toggle" id="podcastBtn" type="button" aria-label="تشغيل أحدث حلقة تك الخليج">▶</button><span class="podcast-label">🎙️ تك الخليج</span><span class="podcast-title" id="podcastTitle">جارٍ جلب أحدث حلقة…</span><span class="podcast-time" id="podcastTime">--</span></div></div>
-<div class="wrap clockbar"><span class="version-badge" id="versionBadge">الإصدار v3.20.0</span><span id="liveClock" aria-live="off">🕐 جارٍ ضبط الساعة بتوقيت الرياض…</span></div>
-</header>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
 
-<main class="wrap">
-<div id="originNotice" class="notice warn hidden" role="alert">
-  <strong>هذا النطاق لا يُسمح له بالاقتران بالمودم.</strong>
-  <p>افتح البوابة الرسمية أو بوابة الوسيط على جهازك. يبقى اتصال المودم وكلمة مروره محليًا.</p>
-  <p><a class="btn" href="http://127.0.0.1:8765/#support">افتح بوابة الوسيط المحلية</a>
-  <a class="btn ghost" href="https://halshuhib.github.io/netpro/#support">افتح بوابة GitHub الرسمية</a></p>
-  <small>إذا كان الوسيط يستخدم منفذًا آخر، افتح عنوانه المحلي الفعلي.</small>
-</div>
-<div id="actionStatus" class="action-status hidden" role="status" aria-live="polite"></div>
-<!-- HOME -->
-<div id="view-home">
-<section class="nc-console" aria-label="لوحة المنزل">
-  <div class="nc-hero">
-    <div class="nc-hero-copy">
-      <div class="nc-eyebrow"><span class="nc-mark"></span> مركز الشبكة المنزلية <span class="nc-version">NETPRO 3.20.0</span></div>
-      <h1>شبكة منزلك،<br>في لوحة واحدة.</h1>
-      <p>لوحة واحدة لمتابعة الإنترنت وإدارة الواي فاي وتنظيم استخدام الأسرة.</p>
-      <div class="nc-actions"><button type="button" class="nc-primary" id="ncConnect">ربط المودم</button><button type="button" class="nc-secondary" id="ncTest">اختبر السرعة</button></div>
-    </div>
-    <div class="nc-art" aria-hidden="true">
-      <svg viewBox="0 0 320 240" fill="none">
-        <defs><linearGradient id="ncGlow" x2="1" y2="1"><stop stop-color="#59e2c4"/><stop offset="1" stop-color="#6b9bff"/></linearGradient></defs>
-        <g stroke="#79bfb9" stroke-opacity=".28"><ellipse cx="161" cy="193" rx="132" ry="34"/><ellipse cx="161" cy="193" rx="102" ry="25"/><path d="M30 193h262M161 158v70"/></g>
-        <path d="M83 164V91l77-54 77 54v73l-77 42z" fill="#174a50" stroke="#6dcbbd" stroke-width="2"/>
-        <path d="M83 91l77 47 77-47M160 138v68M72 95l88-64 88 64" stroke="#8de6d3" stroke-width="3" stroke-linejoin="round"/>
-        <path d="M105 149l32 18v-30l-32-18z" fill="#266c70" stroke="#7edaca"/>
-        <g stroke="url(#ncGlow)" stroke-width="5" stroke-linecap="round"><path d="M183 121q17-15 34 0"/><path d="M188 129q12-10 24 0"/><path d="M195 137q5-4 10 0"/></g>
-        <circle cx="200" cy="145" r="3" fill="#8de6d3"/>
-        <g fill="#9ce9d9"><circle cx="57" cy="154" r="4"/><circle cx="265" cy="146" r="4"/><circle cx="254" cy="65" r="3"/></g>
-        <g stroke="#6dcbbd" stroke-dasharray="4 5"><path d="M57 154l26-13M237 131l28 15M237 80l17-15"/></g>
-      </svg>
-    </div>
-  </div>
-  <div class="nc-status" id="ncStatus" role="status"><span class="nc-dot"></span><span>جارٍ فحص حالة الربط</span></div>
-  <div class="nc-metrics" id="ncMetrics"></div>
-  <div class="nc-section-head"><div><span class="nc-kicker">الخدمات</span><h2>مركز إدارة المنزل</h2></div><p>اختر خدمة لعرض أدواتها</p></div>
-  <div class="nc-services" id="ncServices"></div>
-  <section class="nc-workspace hidden" id="ncWorkspace" aria-live="polite"></section>
-  <div class="nc-section-head plans-head"><div><span class="nc-kicker">👑 الباقات والاشتراكات</span><h2>باقات NetPro والاشتراكات</h2><p>تجربة 14 يومًا بالخدمات الأساسية، ثم اختر باقتك. لا باقة مجانية دائمة.</p></div><button class="btn" type="button" data-go="plans">عرض كل الباقات والاشتراك</button></div>
-  <div class="nc-plans" id="ncPlans"><div class="nc-plan"><span class="nc-pill">19 ر.س / شهر</span><h3>الأساسية</h3><p>شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص وتنبيهات.</p></div><div class="nc-plan featured"><span class="nc-pill">39 ر.س / شهر</span><h3>العائلية</h3><p>كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية.</p></div><div class="nc-plan"><span class="nc-pill">59 ر.س / شهر</span><h3>الاحترافية</h3><p>جميع الخدمات المتقدمة وحدود أوسع ودعم أولوية.</p></div></div>
-</section>
-<details class="nc-legacy"><summary>أدوات إضافية وسجل الفحوصات</summary>
-  <h1>بيتي</h1>
-  <p>حالة شبكتك وسرعتها ورمز ضيوفك — دون ازدحام. للتحكم بالمودم انتقل إلى «التحكم».</p>
-  <div class="grid">
-    <div class="card live-card"><h3>الوسيط المحلي</h3><div class="live-value" id="kpiAgent">--</div><p id="homeNetAgent">--</p></div>
-    <div class="card live-card"><h3>سرعة التنزيل</h3><div class="live-value" id="homeNetDown">--</div><p>Mbps</p></div>
-    <div class="card live-card"><h3>سرعة الرفع</h3><div class="live-value" id="homeNetUp">--</div><p>Mbps</p></div>
-    <div class="card live-card"><h3>البنق</h3><div class="live-value" id="homeNetPing">--</div><p>ms</p></div>
-  </div>
-  <p class="network-verdict" id="homeNetVerdict">ما لم يُقَس يظهر «--» — لا قيم وهمية.</p>
-  <div class="card" id="serviceCenter">
-    <h3>🧰 مركز الخدمات المجانية</h3>
-    <details>
-      <summary>مخطط احتياجات سرعة المنزل</summary>
-      <p>أدخل عدد الجلسات المتزامنة لكل نشاط للحصول على تقدير تقريبي للسرعة المطلوبة.</p>
-      <div id="capacityFields" class="grid"></div>
-      <div id="capacityResult" class="notice" aria-live="polite"></div>
-      <small>تقديرات إرشادية مع هامش 30%، وقد تختلف حسب جودة الفيديو والتطبيقات.</small>
-    </details>
-    <details>
-      <summary>فحص اتصال المتصفح والوسيط</summary>
-      <p>يعرض حالة اتصال المتصفح بالشبكة واستجابة الوسيط المحلي.</p>
-      <button class="btn ghost" id="connectionCheck" type="button">افحص الاتصال</button>
-      <div id="connectionResult" aria-live="polite"></div>
-    </details>
-    <p><span class="badge">خدمات مدفوعة</span> تحليل سجل السرعة والانقطاعات وتصدير CSV متاح ضمن باقات التقارير في لوحة التحكم.</p>
-  </div>
-  <div class="card" id="homeSpeedCard">
-    <div class="row" style="align-items:center">
-      <div style="flex:2"><h3>🚀 فحص سرعة الإنترنت الحقيقي</h3>
-      <p>قياس فعلي من جهازك: تنزيل ورفع وبنق، نحو 15 ثانية. دون حد يومي.</p></div>
-      <button class="btn" id="homeSpeedBtn" type="button" style="font-size:19px;padding:14px 30px">افحص السرعة الآن</button>
-    </div>
-    <div id="homeSpeedStatus" aria-live="polite"></div>
-    <div class="grid" id="homeSpeedCards">
-      <div class="card live-card"><h3>التنزيل</h3><div class="live-value" id="homeSpeedDown">--</div><p>Mbps</p></div>
-      <div class="card live-card"><h3>الرفع</h3><div class="live-value" id="homeSpeedUp">--</div><p>Mbps</p></div>
-      <div class="card live-card"><h3>البنق</h3><div class="live-value" id="homeSpeedPing">--</div><p>ms</p></div>
-    </div>
-    <div id="homeSpeedChart" aria-live="polite"><p>لا سجل سرعة بعد — اضغط «افحص السرعة الآن» لقياس حقيقي أول.</p></div>
-    <div id="homeSpeedHistory"></div>
-  </div>
-  <div class="card" id="freeGuestCard">
-    <h3>📷 QR واي فاي الضيوف</h3>
-    <p>ولّد رمز QR لشبكة ضيوفك محليًا على جهازك؛ كلمة المرور داخل الرمز فقط ولا تُرسل لأي خادم. دون حد يومي.</p>
-    <div class="row"><div><label>اسم شبكة الضيوف</label><input id="freeGuestSsid" placeholder="NetPro-Guest"></div>
-    <div><label>كلمة مرور الضيوف</label><input id="freeGuestPass" type="text" autocomplete="off"></div></div>
-    <p><button class="btn" id="freeGuestBtn" type="button">ولّد QR الضيوف</button></p>
-    <div id="freeGuestOut" aria-live="polite"></div>
-  </div>
-  <div class="card">
-    <h3>🎛️ التحكم بالمودم</h3>
-    <p>فحص دعم مودمك وربطه خطوة خطوة، ثم تشغيل شبكة الضيوف وإيقافها حيث ثبتت. ما لم يثبت حيًا يظهر «قيد الإثبات» ولا يُنفذ وهميًا.</p>
-    <p><button class="btn" type="button" data-go="support">افتح التحكم</button>
-    <button class="btn ghost hidden" type="button" id="mobileInstallBtn">⬇️ تثبيت NetPro كتطبيق</button></p>
-  </div>
-</div>
-</details>
-</div>
-
-<section class="grid vibrant-extra"><div class="card tip-card"><h3>💡 نصيحة شبكات اليوم</h3><p id="dailyTip">--</p><small id="dailyTipDate"></small></div>
-<div class="card news-card"><h3>📰 آخر الأخبار التقنية</h3><div id="techNews"><p>جارٍ جلب آخر الأخبار…</p></div><small>المصدر مع كل خبر؛ عند تعذر الجلب لا أخبار وهمية.</small></div>
-<div class="card free-card"><h3>🎁 خدمات مجانية ودعائية</h3><p>فحص سرعة وQR ضيوف وفحص دعم المودم ونصيحة يومية — دون حد يومي.</p><p><button class="btn" type="button" data-go="support">استكشف الخدمات</button></p></div></section>
-<section class="grid vibrant-extra" id="homeFun">
-<div class="card"><h3>🔗 ربط المودم</h3><p>اكشف مودمك تلقائيًا واربطه خطوة خطوة، ثم تحكم بالشبكات والأجهزة.</p><p><button class="btn" type="button" data-go="support">اربط مودمك الآن</button></p></div>
-<div class="card"><h3>🧮 تحويلات مريحة</h3>
-<label>سرعة الإنترنت Mbps</label><input id="convMbps" type="number" min="0" value="200">
-<label>حجم ملف GB</label><input id="convGb" type="number" min="0" value="5">
-<p id="convOut" aria-live="polite"></p>
-<p><a class="btn ghost" href="https://halshuhib.github.io/hawwala/" target="_blank" rel="noopener">حوّل ملفاتك PDF وWord وExcel — حوّلها</a></p></div>
-<div class="card"><h3>🎲 خدمات تقنية للتسلية</h3><p id="funFact">اضغط الزر لمعلومة تقنية سريعة.</p>
-<p><button class="btn" type="button" id="funFactBtn">معلومة جديدة</button>
-<button class="btn ghost" type="button" id="passGenBtn">ولّد كلمة مرور قوية</button></p>
-<p id="passGenOut" dir="ltr" aria-live="polite"></p></div>
-</section>
-<!-- SUPPORT CHECK -->
-<div id="view-support" class="hidden">
-  <div class="card support-card">
-  <h2>التحكم — فحص الدعم والربط</h2>
-  <p>فحص دعم مودمك وربطه من هذه الشاشة فقط، خطوة خطوة: كل خطوة تُنفذ وتُتحقق فعليًا قبل الانتقال للتالية، بعلامة إتمام ووقت لكل عملية. لا انتقال دون نجاح، وعند الفشل سبب صريح وخطوة حل وإعادة محاولة من المكان نفسه.</p>
-  <ol class="modem-flow" id="wizFlow" aria-label="خطوات ربط المودم خطوة خطوة"></ol>
-  <div id="wizPanel" aria-live="polite"></div>
-  <div id="wizStatus" aria-live="polite"></div>
-  <div class="wiz-actions">
-    <button class="btn wiz-next" id="wizNext" type="button">افحص الدعم الآن</button>
-    <button class="btn ghost" id="wizRestart" type="button">بدء المعالج من جديد</button>
-  </div>
-  <div id="capResult"></div>
-  <div id="supportRequestBox"></div>
-    <div id="installPanel" class="notice warn hidden" style="text-align:start">
-      <strong>أول مرة فقط — خطوة تثبيت واحدة:</strong>
-      يبدو أن الوسيط غير مثبّت على هذا الجهاز بعد.
-      <ol>
-        <li>نزّل <a class="btn warn" href="NetPro-Setup.bat" download>مثبّت نت برو المجاني (ملف واحد)</a> وشغّله <strong>مرة واحدة فقط</strong>؛ يثبّت الوسيط لحسابك الحالي فقط دون صلاحيات مدير، ويجعله يعمل تلقائيًا في الخلفية مع تشغيل ويندوز وتسجيل دخولك دون نافذة مزعجة، ويعيد تشغيله ذاتيًا إن تعطل.</li>
-        <li>في نهاية المثبّت سيشغّل الوسيط ويتحقق من رده <strong>دون فتح أي صفحة أو تبويب جديد</strong>؛ ارجع لهذه الصفحة نفسها وستتحدث حالتها وتقترن تلقائيًا في مكانها.</li>
-        <li>بعدها لا زر تشغيل يدوي ولا رمز تنسخه: أعد تشغيل الكمبيوتر أو سجّل الدخول ثم افتح هذه الصفحة، وستكتشف الوسيط العامل وتقترن به تلقائيًا. وافق على إذن الوصول للشبكة المحلية إن طلبه كروم مرة واحدة.</li>
-        <li>لإيقافه الآن أو تعطيل بدئه التلقائي أو إزالته توجد أزرار واضحة في لوحة الشبكة وبطاقة التشخيص.</li>
-      </ol>
-    </div>
-    <details class="card" style="text-align:start">
-      <summary><strong>تشخيص وإصلاح ذاتي</strong> — افتحه عند الحاجة فقط</summary>
-      <p>إن لم يرد الوسيط: افحص إذن الشبكة المحلية في كروم وردّ الوسيط، أو أعد التثبيت/الإصلاح بالمثبّت نفسه، أو نزّل تقريرًا دون أي كلمات مرور أو رموز.</p>
-      <div class="row">
-        <button class="btn" id="selfTestBtn" type="button">فحص ذاتي</button>
-        <a class="btn warn" href="NetPro-Setup.bat" download>إصلاح / إعادة تثبيت</a>
-        <button class="btn ghost" id="reportBtn" type="button">تنزيل تقرير التشخيص</button>
-        <button class="btn ghost" id="diagRefreshBtn" type="button">تحديث الحالة</button>
+  <!-- Mobile Header -->
+  <div class="lg:hidden bg-slate-900 text-white p-4 flex items-center justify-between sticky top-0 z-50 shadow-md">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-500 to-blue-800 flex items-center justify-center font-bold text-sm">NP</div>
+      <div>
+        <div class="font-bold text-base leading-tight">NetPro Portal</div>
+        <div class="text-xs text-slate-400">إدارة الشبكات المنزلية</div>
       </div>
-      <div id="diagHealth" aria-live="polite"></div>
-      <div id="diagResult" aria-live="polite"></div>
-    </details>
-  </div>
-</div>
-
-<section class="card control-suite" id="controlSuite"><h2>🎛️ خدمات التحكم المتقدمة</h2><p>ربط H155 مثبت. تغيير اسم الشبكة فعلي عبر الوسيط؛ رقم الاتصال والجدولة المتعددة والحظر تظهر «قيد الإثبات» حتى تثبت حيًا. تحذير قبل المؤثر وزر معاكس لكل إجراء.</p>
-<p><button class="btn" id="refreshControlBtn" type="button">🔄 تحديث الشبكات والأجهزة</button> <span id="controlStatus" aria-live="polite"></span></p>
-<h3>📶 الشبكات — الاسم ورقم الاتصال</h3><div id="networksBox"><div class="notice">اربط H155 ثم اضغط تحديث؛ لا شبكات وهمية.</div></div>
-<h3>📱 الأجهزة — الاسم والنوع والتسمية والحظر</h3><div id="controlDevicesBox"><div class="notice">لا أجهزة مقروءة بعد.</div></div>
-<h3>⏰ جدولة الواي فاي — فترات إيقاف متعددة يوميًا</h3><p>صلاة، مذاكرة، نوم… الحفظ المحلي فوري والتطبيق على المودم قيد الإثبات.</p>
-<div class="row"><div><label>اسم الفترة</label><input id="schedLabel" placeholder="وقت المذاكرة"></div><div><label>يبدأ الإيقاف</label><input id="schedFrom" type="time" value="19:00"></div><div><label>ينتهي</label><input id="schedTo" type="time" value="21:00"></div></div>
-<p><button class="btn" id="addSchedBtn" type="button">➕ إضافة فترة</button> <button class="btn warn" id="applySchedBtn" type="button">تطبيق الجدولة على المودم</button> <button class="btn ghost" id="clearSchedBtn" type="button">إلغاء الجدولة (المعاكس)</button></p>
-<div id="schedList"></div><div id="schedStatus" aria-live="polite"></div></section>
-<!-- PLANS -->
-<div id="view-plans" class="hidden">
-  <h2>👑 الباقات والاشتراكات</h2>
-  <p>سعر الاشتراك المعلن نهائي؛ إن سُجل رقم ضريبي صحيح لدى Administrator كان السعر شاملًا ضريبة القيمة المضافة وتُستخرج منه في الفاتورة دون إضافة فوقه عند الدفع، وإن لم يوجد فلا ضريبة.</p>
-  <p>لا توجد باقة مجانية دائمة. أول تسجيل يمنح تجربة 14 يومًا بكامل الخدمات الأساسية فقط، وبعدها تُطالب بالترقية لاستمرار خدمات الاشتراك مع بقاء بياناتك والاطلاع على فواتيرك. يمكن منح كود خصم للاشتراك السنوي من إعدادات الأكواد لدى Administrator.</p>
-  <div class="grid" id="plansGrid">
-    <div class="card"><h3>الأساسية</h3><div class="price">19 ر.س<small>/شهر</small></div><p>شبكة واحدة: جدولة واي فاي وإدارة مواقع وتشخيص.</p><p><button class="btn" data-go="subscribe">سجّل وابدأ تجربة 14 يومًا أساسية</button></p></div>
-    <div class="card"><h3>العائلية</h3><div class="price">39 ر.س<small>/شهر</small></div><p>كل الشبكات والموسعات: سرعة أجهزة ومجموعات وتقارير ودعم أولوية.</p><p><button class="btn" data-go="subscribe">سجّل وابدأ تجربة 14 يومًا أساسية</button></p></div>
-  </div>
-  <div class="notice warn">الدفع تحويل بنكي أو محفظة برقم الجوال، والتفعيل باعتماد Administrator بعد الاستلام. لا بوابات دفع ولا تجربة تطلب بطاقة.</div>
-</div>
-
-<!-- UNIFIED LOGIN (approved popup; box lives in auth modal) -->
-<div id="view-auth" class="hidden"><div class="card"><h2>دخول</h2><p>شاشة الدخول منبثقة فوق الصفحة.</p><p><button class="btn" type="button" data-open-auth="login">افتح نافذة الدخول</button></p></div></div>
-
-<!-- SUBSCRIBE (new subscription lives in auth modal; account hub slot here) -->
-<div id="view-subscribe" class="hidden"><h2>حسابي — الباقات والاشتراكات</h2><p>اشتراكي وفواتيري وتواصل ودعم، وباقات الترقية والتمديد.</p><p><button class="btn" type="button" data-go="system">🏠 دخول بوابة المشترك الداخلية</button></p><section class="account-plans"><h3>👑 الباقات والاشتراكات</h3><div class="grid" id="accountPlansGrid"></div></section><p><button class="btn ghost" type="button" data-go="plans">الباقات والترقية</button> <button class="btn ghost" type="button" data-go="terms">الشروط والسياسات</button></p><div id="accountSlot"></div></div>
-
-<!-- SUBSCRIBER LOGIN -->
-<div id="view-login" class="hidden">
-  <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3161#login'">تحديث نموذج الدخول</button></p></div></div>
-</div>
-
-<!-- PLATFORM OWNER LOGIN -->
-<div id="view-owner" class="hidden">
-  <h2>دخول Administrator Super Admin</h2>
-  <div id="ownerBox"><div class="card owner-first-card"><h3>حساب Administrator منشأ ✅ — أول دخول</h3>
-  <p>حسابك Administrator الأساسي الوحيد في Firebase: <strong dir="ltr">halshuhiyb@gmail.com</strong>. أول مرة اضبط كلمة مرورك ووثّق بريدك، ثم ادخل لوحتك.</p>
-  <form id="ownerLoginForm" method="post" autocomplete="on">
-  <label>بريد Administrator</label><input id="ownerEmail" name="username" type="email" dir="ltr" autocomplete="username" value="halshuhiyb@gmail.com" readonly>
-  <label>كلمة مرور جديدة (8 أحرف على الأقل)</label><div class="pw"><input id="ownerPass1" name="password" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass1" aria-label="إظهار كلمة المرور">👁</button></div>
-  <label>أعد كلمة المرور</label><div class="pw"><input id="ownerPass2" type="password" autocomplete="new-password"><button type="button" data-eye="ownerPass2" aria-label="إظهار كلمة المرور">👁</button></div>
-  <label class="remember"><input type="checkbox" id="ownerRemember" checked><span>تذكرني على هذا الجهاز<small>تبقى مسجلًا دون إعادة كلمة المرور، وقد يعرض متصفحك حفظها كما في تطبيقاتك السابقة. زر الخروج يمسح الجلسة.</small></span></label>
-  <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة Administrator</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
-  <div id="ownerResetStatus" aria-live="polite"></div></form>
-  <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=3161#owner'">تحديث صفحة Administrator</button></p></div></div>
-</div>
-
-<!-- SYSTEM LOGIN -->
-<div id="view-system" class="hidden">
-  <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3161#system'">تحديث دخول النظام</button></p></div></div>
-</div>
-
-<!-- DASHBOARD -->
-<div id="view-dash" class="hidden">
-  <div class="dash-hero">
-    <div class="dash-hero-brand"><span class="portal-house big" aria-hidden="true">🏠<i>📶</i></span>
-      <div><h2 id="dashTitle">بوابة إدارة الشبكة المنزلية الذكية</h2><p>شبكتك .. بين يديك</p></div></div>
-    <div class="dash-hero-actions">
-      <span class="portal-system-status" id="dashSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
-      <button class="hero-icon" id="dashBell" type="button" aria-label="الإشعارات والتنبيهات">🔔<span class="hero-badge hidden" id="dashBellCount">0</span></button>
-      <button class="hero-icon" id="dashGear" type="button" aria-label="الإعدادات العامة">⚙️</button>
-      <span class="dash-user"><span class="dash-avatar" aria-hidden="true">👤</span><span><strong id="dashUserName">--</strong><small id="dashUserRole">--</small></span></span>
-      <button class="btn ghost" id="switchUser">تبديل المختص</button>
     </div>
+    <button onclick="toggleSidebar()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-bold">
+      القائمة ☰
+    </button>
   </div>
-  <div id="modeBanner" class="notice" role="status"></div>
-  <button class="btn ghost side-toggle" id="sideToggle" type="button" aria-expanded="false" aria-controls="dashTabs">☰ قائمة الخدمات</button>
-  <div class="portal-layout">
-  <aside class="side-nav picture-side approved-side" id="dashTabs" aria-label="بوابة المشترك الداخلية — قائمة جانبية ثابتة وتبويب لكل خدمة">
-    <h3>🏠 بوابة المشترك الداخلية</h3><p class="side-subtitle">المشترك · الباقة --</p>
-    <div class="side-group">الشبكة</div>
-    <button data-tab="overview" class="active">🏠 نظرة عامة</button>
-    <button data-tab="devices">📡 الأجهزة</button>
-    <button data-tab="wifi">📶 الواي فاي وأوقاته</button>
-    <button data-tab="sites">🌐 إدارة المواقع</button>
-    <button data-tab="speed">🚀 سرعة الأجهزة</button>
-    <div class="side-group">الأسرة</div>
-    <button data-tab="sites">👨‍👩‍👧 رقابة أبوية</button>
-    <button data-tab="guests">🎟️ الضيوف وQR</button>
-    <button data-tab="modes">🎭 الأوضاع الجاهزة</button>
-    <button data-tab="alerts">🔔 التنبيهات والإشعارات</button>
-    <button data-tab="reports">📊 التقارير والإحصائيات</button>
-    <button data-tab="backup">💾 النسخ الاحتياطي</button>
-    <button data-tab="coverage">🗺️ خريطة التغطية</button>
-    <button data-tab="supportSvc">🛟 الدعم وطلب تطوير طراز</button>
-    <div class="side-group">حسابي</div>
-    <button data-tab="subscription">👑 اشتراكي وباقتي</button>
-    <button type="button" data-go="plans">👑 إدارة الباقات والاشتراكات والترقية</button>
-    <button type="button" data-go="subscribe">💳 فواتيري وتواصل والدعم الفني</button>
-    <button data-tab="diag">🛡️ إدارة النظام — الأمن والحماية والتشخيص</button>
-    <button type="button" data-go="system">👥 المستخدمون والإعدادات</button>
-    <div class="side-promo"><strong>إدارة احترافية لشبكتك المنزلية</strong><span class="side-promo-house" aria-hidden="true">🏡📶</span><small>واي فاي ومواقع وسرعة أجهزة من مكان واحد</small></div>
+
+  <!-- Sidebar Overlay (Mobile) -->
+  <div id="sidebarOverlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-40 hidden lg:hidden"></div>
+
+  <!-- Right Sidebar Navigation -->
+  <aside id="sidebar" class="fixed top-0 right-0 bottom-0 w-72 bg-slate-900 text-slate-100 flex flex-col z-50 transform translate-x-full lg:translate-x-0 transition-transform duration-200 sidebar-scroll overflow-y-auto shadow-xl">
+    <div class="p-5 border-b border-slate-800 flex items-center gap-3">
+      <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-400 to-blue-800 flex items-center justify-center font-bold text-lg text-white shadow">NP</div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">NetPro Portal</h1>
+        <p class="text-xs text-slate-400">تصميم شاشات إدارة الشبكات</p>
+      </div>
+    </div>
+
+    <div class="px-4 pt-4 pb-2 text-xs font-bold text-slate-400 uppercase">الشاشات الكاملة (9 شاشات)</div>
+
+    <nav class="px-3 space-y-1 flex-1">
+      <button onclick="showScreen('s1', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between bg-brand-700 text-white transition">
+        <span>1. الصفحة الرئيسية والهبوط</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/15">عام</span>
+      </button>
+      <button onclick="showScreen('s2', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>2. الدخول والتجربة المجانية</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Auth</span>
+      </button>
+      <button onclick="showScreen('s3', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>3. لوحة تحكم المشترك</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">KPI</span>
+      </button>
+      <button onclick="showScreen('s4', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>4. الأجهزة والرقابة الأبوية</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">تحكم</span>
+      </button>
+      <button onclick="showScreen('s5', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>5. الواي فاي والمودمات</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Wi-Fi</span>
+      </button>
+      <button onclick="showScreen('s6', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>6. الباقات والاشتراكات</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">SAR</span>
+      </button>
+      <button onclick="showScreen('s7', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>7. الخدمات والأفكار (مجاني/مدفوع)</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">أفكار</span>
+      </button>
+      <button onclick="showScreen('s8', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>8. لوحة مدير النظام</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Admin</span>
+      </button>
+      <button onclick="showScreen('s9', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+        <span>9. المشتركين المدفوعين</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">VIP</span>
+      </button>
+    </nav>
+
+    <div class="p-4 border-t border-slate-800 space-y-2">
+      <button onclick="toggleTheme()" class="w-full py-2.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-bold flex items-center justify-center gap-2 transition">
+        <span id="themeIcon">🌙</span>
+        <span id="themeText">الوضع الليلي</span>
+      </button>
+      <div class="text-[11px] text-center text-slate-500">واجهة عربية RTL — معاينة تفاعلية</div>
+    </div>
   </aside>
-  <div class="portal-content">
-  <div id="agentBox" class="card"></div>
-  <div id="tabBody"><div class="card"><h3>لوحة شبكتي الحقيقية</h3><p>لا بطاقات تجريبية. ادخل من «دخول المشترك» ثم «دخول نظام الشبكة» لعرض بيانات مودمك الحقيقية؛ ما لم يأتِ من الوسيط يظهر «--».</p></div></div>
-  </div></div>
-</div>
-<div id="view-terms" class="hidden"><div id="termsBox"><div class="card"><h2>الشروط والسياسات</h2><p>يضبطها Administrator وحده، وتظهر هنا للقراءة فقط.</p></div></div></div>
-</main>
 
-<footer class="portal-footer"><div class="wrap portal-footer-inner">
-  <span>الإصدار v3.20.0</span>
-  <span>جميع الحقوق محفوظة - بوابة إدارة الشبكة المنزلية الذكية ©2026 — كلمة مرور مودمك تبقى على جهازك فقط</span>
-  <span>آخر تحديث: <span id="footerUpdated">--</span></span><button class="btn ghost" type="button" data-go="terms">الشروط والسياسات</button>
-</div></footer>
-
-<div class="modal" id="confirmModal"><div class="box">
-  <h3 id="confirmTitle">تأكيد</h3><p id="confirmText"></p>
-  <div class="row"><button class="btn danger" id="confirmYes">نعم، نفّذ</button><button class="btn ghost" id="confirmNo">إلغاء</button></div>
-</div></div>
-<div class="modal" id="toastModal"><div class="box"><p id="toastText"></p>
-  <button class="btn" id="toastOk">حسنًا، فهمت</button></div></div>
-
-<div class="modal auth-modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" aria-hidden="true">
-  <div class="box auth-box">
-    <button class="auth-close" id="authModalClose" type="button" aria-label="إغلاق نافذة الدخول">×</button>
-    <div class="auth-brand"><span aria-hidden="true">🏠📶</span><h2 id="authModalTitle">نت برو NetPro</h2><p>بوابة إدارة الشبكة المنزلية الذكية</p></div>
-    <div class="auth-tabs" role="tablist" aria-label="خيارات الدخول">
-      <button type="button" role="tab" data-auth-tab="login" class="active" aria-selected="true">تسجيل الدخول</button>
-      <button type="button" role="tab" data-auth-tab="reset" aria-selected="false">نسيت كلمة المرور</button>
-      <button type="button" role="tab" data-auth-tab="signup" aria-selected="false">اشتراك جديد</button>
-    </div>
-    <section data-auth-panel="login"><div id="authBox"><div class="card"><h3>دخول</h3>
-  <p>أدخل بريدك وكلمة مرورك؛ يميّز النظام Administrator عن المشترك تلقائيًا بالبريد.</p>
-  <form id="authLoginForm" method="post" autocomplete="on">
-  <label>البريد الإلكتروني</label><input id="authEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="بريد حسابك">
-  <label>كلمة المرور</label><div class="pw"><input id="authPass" name="password" type="password" autocomplete="current-password"><button type="button" data-eye="authPass" aria-label="إظهار كلمة المرور">👁</button></div>
-  <label class="remember"><input type="checkbox" id="authRemember" checked><span>تذكرني على هذا الجهاز<small>تبقى مسجلًا دون إعادة كلمة المرور. زر الخروج يمسح الجلسة.</small></span></label>
-  <p><button class="btn" id="authLoginBtn" type="submit">دخول</button></p>
-  <div id="authResetStatus" aria-live="polite"></div></form></div></div>
-<p class="auth-note">نموذج واحد للأدمن والمشترك والموظف، ويميّز النظام دورك بعد الدخول. يتحول الزر بعدها إلى «خروج» مع اسمك ودورك.</p></section>
-    <section data-auth-panel="reset" class="hidden">
-      <div class="card auth-inner-card"><h3>نسيت كلمة المرور</h3>
-      <p>أدخل بريد حسابك وسنرسل رابط استعادة واحدًا. لا تطلب رابطًا جديدًا قبل وصول السابق لأن الجديد يلغي القديم.</p>
-      <form id="authResetForm" method="post" autocomplete="on">
-      <label>البريد الإلكتروني</label><input id="authResetEmail" name="username" type="email" dir="ltr" autocomplete="username" placeholder="name@example.com">
-      <p><button class="btn auth-submit" id="authResetSend" type="submit">إرسال رابط الاستعادة</button></p>
-      <div id="authResetModalStatus" aria-live="polite"></div></form></div>
-    </section>
-    <section data-auth-panel="signup" class="hidden"><div id="accountModalSlot"></div></section>
+  <!-- Toast Notification (Instead of alert) -->
+  <div id="toast" class="fixed bottom-5 left-5 z-50 hidden bg-slate-900 text-white dark:bg-sky-600 px-4 py-3 rounded-xl shadow-lg text-sm font-bold flex items-center gap-2 max-w-sm">
+    <span>✓</span>
+    <span id="toastMsg">تم تنفيذ الإجراء بنجاح</span>
   </div>
-</div>
-<div id="accountHolder" class="hidden"><div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3161#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
-</div>
-<nav class="mobile-bottom-nav" aria-label="تنقل الجوال">
-  <button type="button" data-go="home"><span>🏠</span>بيتي</button>
-  <button type="button" data-go="support"><span>🎛️</span>التحكم</button>
-  <button type="button" data-go="plans"><span>👑</span>الباقات</button>
-  <button type="button" data-go="subscribe"><span>👤</span>حسابي</button>
-</nav>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=3200"></script>
-<script src="assets/insights.js?v=3161"></script>
-<script src="assets/cloud.js?v=3171"></script>
-<script src="assets/app.js?v=3200"></script>
-<script src="assets/console-data.js?v=3200"></script>
-<script src="assets/console.js?v=3200"></script>
+
+  <!-- Main Workspace -->
+  <main class="lg:mr-72 p-4 sm:p-6 lg:p-8 min-h-screen flex flex-col">
+    <!-- Top Utility Bar: Live Date/Time, Version & Podcast Player Button -->
+    <div class="mb-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
+        <span class="flex items-center gap-1.5">
+          <span>🕒</span>
+          <span id="liveClock">--:--:--</span>
+        </span>
+        <span class="text-slate-300 dark:text-slate-700">|</span>
+        <span class="flex items-center gap-1.5">
+          <span>📅</span>
+          <span id="liveDate">--/--/----</span>
+        </span>
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          الإصدار v3.21.0
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+          <span id="podcastIcon">🎙️</span>
+          <span id="podcastLabel">تشغيل بودكاست NetPro</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Auto-Rotating Top Ad Banner Carousel -->
+    <div id="topAdBanner" class="mb-5 relative rounded-2xl overflow-hidden shadow-md text-white transition-all duration-500 bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500"
+         onmouseenter="pauseAdCarousel()" onmouseleave="resumeAdCarousel()">
+      <!-- Progress Bar -->
+      <div class="absolute top-0 left-0 right-0 h-1 bg-white/20">
+        <div id="adProgressBar" class="h-full bg-white/90 w-0"></div>
+      </div>
+
+      <div class="p-4 sm:px-6 sm:py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <!-- Ad Content -->
+        <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+          <span id="topAdBadge" class="shrink-0 px-3 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-bold border border-white/30">
+            عرض موسمي
+          </span>
+          <div class="min-w-0">
+            <h3 id="topAdTitle" class="font-bold text-base sm:text-lg leading-snug truncate">
+              خصم 20% على الباقة الفضية لفترة محدودة!
+            </h3>
+            <p id="topAdDesc" class="text-xs sm:text-sm text-white/90 truncate">
+              استخدم كود المؤثرين واحصل على رقابة أبوية مجدولة وإدارة حتى 20 جهازاً بسهولة.
+            </p>
+          </div>
+        </div>
+
+        <!-- Ad Actions & Controls -->
+        <div class="flex items-center gap-2 shrink-0 self-end md:self-center">
+          <button id="topAdCta" onclick="handleTopAdCta()" class="px-4 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-bold shadow transition">
+            استعراض الباقات
+          </button>
+          <div class="flex items-center gap-1 mr-1">
+            <button onclick="prevTopAd()" title="الإعلان السابق" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition">
+              ❯
+            </button>
+            <button onclick="nextTopAd()" title="الإعلان التالي" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold transition">
+              ❮
+            </button>
+          </div>
+          <button onclick="closeTopAdBanner()" title="إخفاء البنر مؤقتاً" class="w-8 h-8 rounded-lg bg-black/20 hover:bg-black/35 flex items-center justify-center text-xs font-bold transition">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Indicators / Dots -->
+      <div id="topAdDots" class="flex items-center justify-center gap-1.5 pb-2.5"></div>
+    </div>
+
+    <!-- Button to restore banner if hidden -->
+    <div id="restoreAdBtnWrap" class="hidden mb-4 flex justify-end">
+      <button onclick="restoreTopAdBanner()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800 hover:bg-sky-200/70 transition">
+        إظهار البنر الإعلاني 📢
+      </button>
+    </div>
+
+    <!-- Topbar -->
+    <header class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 mb-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 id="screenTitle" class="text-xl font-bold text-slate-900 dark:text-white">1. الصفحة الرئيسية والهبوط (Landing Page)</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">بوابة إدارة الشبكات المنزلية NetPro — نموذج تصميم تفاعلي كامل للمعاينة والاعتماد</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+          مزودو الخدمة: STC • Zain • Mobily • Salam • Jood
+        </span>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: LANDING PAGE -->
+    <section id="s1" class="screen active space-y-6">
+      <!-- Hero Banner -->
+      <div class="bg-gradient-to-l from-brand-700 to-sky-500 text-white rounded-2xl p-6 sm:p-10 shadow-md">
+        <span class="inline-block px-3 py-1 rounded-full bg-white/20 text-xs font-bold mb-3">منصة عربية متكاملة</span>
+        <h3 class="text-2xl sm:text-3xl font-bold mb-3">تحكم كامل في شبكتك المنزلية وراوترك من مكان واحد</h3>
+        <p class="text-sky-100 text-base max-w-2xl leading-relaxed mb-6">
+          أدر أجهزة الواي فاي، فعّل الرقابة الأبوية المجدولة، افحص السرعة والـ DNS، واحصل على أدلة مخصصة لراوترات الألياف البصرية والـ 5G في السعودية.
+        </p>
+        <div class="flex flex-wrap gap-3">
+          <button onclick="showScreenByIndex('s2', 1)" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow transition">
+            ابدأ تجربة مجانية (14 يوماً)
+          </button>
+          <button onclick="showScreenByIndex('s6', 5)" class="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/40 text-white font-bold text-sm transition">
+            استعراض الباقات
+          </button>
+        </div>
+      </div>
+
+      <!-- Rotating Ads Area -->
+      <div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-bold">إعلان دوار</span>
+          <p id="adBannerText" class="text-sm font-bold text-amber-900 dark:text-amber-200">
+            عرض موسمي: خصم 20% على الباقة الفضية عند استخدام كود المؤثرين في صفحة الاشتراكات!
+          </p>
+        </div>
+        <button onclick="nextAd()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-200/70 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 hover:bg-amber-300/70">
+          الإعلان التالي ◀
+        </button>
+      </div>
+
+      <!-- Free Tools Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold mb-4">⚡</div>
+            <h4 class="text-lg font-bold mb-2">فحص Ping و DNS مجاناً</h4>
+            <p class="text-sm text-slate-600 dark:text-slate-400">أداة سريعة للزوار لقياس سرعة الاستجابة واكتشاف أفضل خادم DNS للألعاب والتصفح قبل التسجيل.</p>
+          </div>
+          <button onclick="showToast('جاري محاكاة فحص Ping: متوسط الاستجابة 18ms (ممتاز)')" class="mt-5 w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
+            تجربة فحص Ping الآن
+          </button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold mb-4">📡</div>
+            <h4 class="text-lg font-bold mb-2">حاسبة تغطية الواي فاي</h4>
+            <p class="text-sm text-slate-600 dark:text-slate-400">أدخل مساحة المنزل وعدد الجدران لتحديد أفضل توزيع لأجهزة المقويات (Mesh / Extender).</p>
+          </div>
+          <button onclick="showToast('التوصية: جهاز Mesh واحد لكل 120 متر مربع لتغطية مثالية')" class="mt-5 w-full py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm transition">
+            فتح حاسبة التغطية
+          </button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold mb-4">🖧</div>
+            <h4 class="text-lg font-bold mb-2">أدلة المودمات السعودية</h4>
+            <p class="text-sm text-slate-600 dark:text-slate-400">تعرف ذكي على راوترات STC و Zain و Mobily و Salam و Jood مثل Huawei OptiXstar LG8245X6-10.</p>
+          </div>
+          <button onclick="showScreenByIndex('s5', 4)" class="mt-5 w-full py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm transition">
+            عرض المودمات المدعومة
+          </button>
+        </div>
+      </div>
+
+      <!-- Supported ISPs -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+        <div class="text-sm font-bold text-slate-500 dark:text-slate-400 mb-3 text-center">متوافق مع أبرز مزودي خدمة الإنترنت في المملكة</div>
+        <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-6 font-bold text-base">
+          <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-purple-700 dark:text-purple-400">STC</span>
+          <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-sky-700 dark:text-sky-400">Zain</span>
+          <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400">Mobily</span>
+          <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400">Salam</span>
+          <span class="px-5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-amber-700 dark:text-amber-400">Jood</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: AUTH & FREE TRIAL -->
+    <section id="s2" class="screen">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Login Card -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 shadow-sm">
+          <h3 class="text-xl font-bold mb-1">تسجيل الدخول</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">لأغراض الأمان، لا يتم تعبئة أي بيانات دخول افتراضية مسبقاً.</p>
+
+          <form onsubmit="event.preventDefault(); showScreenByIndex('s3', 2); showToast('تم تسجيل الدخول بنجاح (معاينة)');" class="space-y-4">
+            <div>
+              <label class="block text-sm font-bold mb-1.5">اسم المستخدم</label>
+              <input type="text" placeholder="أدخل اسم المستخدم" autocomplete="off" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold mb-1.5">كلمة المرور</label>
+              <div class="relative flex items-center">
+                <input type="password" id="loginPwd" placeholder="أدخل كلمة المرور" autocomplete="off" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 pl-16" />
+                <button type="button" onclick="togglePwd('loginPwd', this)" class="absolute left-3 text-xs font-bold text-brand-700 dark:text-sky-400 hover:underline">
+                  إظهار
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-2">
+              <button type="submit" class="px-6 py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
+                دخول إلى اللوحة
+              </button>
+              <button type="button" onclick="showToast('تم إرسال رابط استعادة كلمة المرور إلى جوالك')" class="text-sm font-bold text-brand-700 dark:text-sky-400 hover:underline">
+                نسيت كلمة المرور؟
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Free Trial Signup Card -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="text-xl font-bold">تجربة مجانية لمدة 14 يوماً</h3>
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">بدون بطاقة</span>
+          </div>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">يتطلب رقم جوال سعودي لتفعيل الحساب وربط إشعارات الدعم الفني.</p>
+
+          <form onsubmit="event.preventDefault(); showToast('تم إرسال رمز التحقق (OTP) لتفعيل التجربة المجانية 14 يوماً');" class="space-y-4">
+            <div>
+              <label class="block text-sm font-bold mb-1.5">الاسم الكامل</label>
+              <input type="text" placeholder="أدخل اسم المشترك" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold mb-1.5">رقم الجوال السعودي</label>
+              <input type="tel" dir="ltr" placeholder="05XXXXXXXX" class="w-full text-right px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold mb-1.5">مزود الخدمة</label>
+              <select class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option>زين (Zain)</option>
+                <option>STC</option>
+                <option>موبايلي (Mobily)</option>
+                <option>سلام (Salam)</option>
+                <option>جود (Jood)</option>
+              </select>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition mt-2">
+              تفعيل التجربة المجانية (14 يوماً)
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: SUBSCRIBER DASHBOARD -->
+    <section id="s3" class="screen space-y-6">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">حالة الشبكة والمودم</div>
+          <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">متصل</div>
+          <div class="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">Huawei OptiXstar LG8245X6-10</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">الأجهزة المتصلة حالياً</div>
+          <div class="text-2xl font-bold text-brand-700 dark:text-sky-400 mt-2">11 / 20</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">ضمن حد الباقة الفضية</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">متوسط سرعة الاستجابة</div>
+          <div class="text-2xl font-bold text-brand-700 dark:text-sky-400 mt-2">18 ms</div>
+          <div class="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-1">DNS موصى به: نشط</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">الأيام المتبقية للباقة</div>
+          <div class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-2">24 يوم</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">تجديد تلقائي: معطل</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Quick Actions -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
+          <h3 class="text-lg font-bold mb-2">اختصارات سريعة</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-5">انتقل مباشرة لإدارة أجهزتك أو ضبط إعدادات الواي فاي والنسخ الاحتياطي.</p>
+          <div class="flex flex-wrap gap-3">
+            <button onclick="showScreenByIndex('s4', 3)" class="px-4 py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">إدارة الأجهزة والرقابة</button>
+            <button onclick="showScreenByIndex('s5', 4)" class="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">إعدادات الواي فاي</button>
+            <button onclick="showToast('تم تصدير النسخة الاحتياطية لإعدادات الشبكة بنجاح')" class="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">تصدير نسخة احتياطية</button>
+          </div>
+        </div>
+
+        <!-- Local Agent Status -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-lg font-bold">حالة الوكيل المحلي (<code class="text-sm text-sky-600 dark:text-sky-400">netpro_agent.py</code>)</h3>
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">متصل محلياً</span>
+          </div>
+          <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">يتيح ربط المتصفح بالمودم مباشرة لاكتشاف الأجهزة وتنفيذ أوامر الشبكة دون الحاجة إلى PowerShell.</p>
+          <div class="bg-amber-50 dark:bg-amber-950/40 border-r-4 border-amber-500 p-4 rounded-lg text-sm text-amber-900 dark:text-amber-200">
+            <strong>تنبيه صلاحيات (خطأ 403):</strong> بعض المودمات تقيد حظر الأجهزة لحساب <code class="font-bold">user</code> العادي (خطأ 403 Forbidden) وتتطلب صلاحية المدير أو التحويل إلى ميزة DNS / Parental Control داخل المودم.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: DEVICES & PARENTAL CONTROLS -->
+    <section id="s4" class="screen space-y-6">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+          <div>
+            <h3 class="text-lg font-bold">إدارة الأجهزة المتصلة والرقابة الأبوية</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">تصنيف الأجهزة (أب، أم، ابن، ابنة، ضيف، أجهزة ذكية) مع أزرار الحظر المؤقت وجدولة الوقت.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="showToast('تم فحص الشبكة: 11 جهازاً متصلاً حالياً')" class="px-4 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">+ فحص الأجهزة الآن</button>
+            <button onclick="showToast('تم تصدير قائمة الأجهزة بصيغة CSV')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">تصدير القائمة</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right border-collapse">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <th class="p-3.5 rounded-r-lg">اسم الجهاز</th>
+                <th class="p-3.5">التصنيف / المالك</th>
+                <th class="p-3.5">عنوان IP</th>
+                <th class="p-3.5">الحالة</th>
+                <th class="p-3.5">جدول الرقابة</th>
+                <th class="p-3.5 rounded-l-lg">إجراء</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+              <tr>
+                <td class="p-3.5 font-bold">iPhone 14 Pro Max</td>
+                <td class="p-3.5">الأب (مسؤول)</td>
+                <td class="p-3.5 font-mono text-xs">192.168.1.12</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">مسموح</span></td>
+                <td class="p-3.5">مفتوح 24 ساعة</td>
+                <td class="p-3.5"><button onclick="showToast('عرض تفاصيل الجهاز iPhone 14 Pro Max')" class="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold">تفاصيل</button></td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold">iPad Study</td>
+                <td class="p-3.5">الابن (دراسة)</td>
+                <td class="p-3.5 font-mono text-xs">192.168.1.24</td>
+                <td class="p-3.5"><span id="ipadStatus" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">مجدول</span></td>
+                <td class="p-3.5">الأحد-الخميس: 15:00 إلى 21:00</td>
+                <td class="p-3.5"><button onclick="toggleBlock('ipadStatus', this)" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">حظر مؤقت</button></td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold">Smart TV Living</td>
+                <td class="p-3.5">العائلة</td>
+                <td class="p-3.5 font-mono text-xs">192.168.1.30</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">مسموح</span></td>
+                <td class="p-3.5">إيقاف الساعة 23:30</td>
+                <td class="p-3.5"><button onclick="showToast('فتح تعديل جدول Smart TV Living')" class="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold">تعديل</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Add Schedule Card -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
+        <h3 class="text-lg font-bold mb-4">إضافة قاعدة جدولة يومية حسب الوقت</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          <div>
+            <label class="block text-sm font-bold mb-1.5">المالك / الجهاز</label>
+            <select class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option>الابن</option>
+              <option>الابنة</option>
+              <option>الضيوف</option>
+              <option>العائلة</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">من الساعة</label>
+            <input type="time" value="15:00" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">إلى الساعة</label>
+            <input type="time" value="21:00" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <button onclick="showToast('تم حفظ قاعدة الجدولة اليومية بنجاح')" class="w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
+            حفظ الجدول
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 5: WIFI & MODEM -->
+    <section id="s5" class="screen space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+          <h3 class="text-lg font-bold">إعدادات شبكات الواي فاي</h3>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">اسم شبكة 2.4GHz (تغطية أوسع)</label>
+            <input type="text" placeholder="مثال: Home_WiFi_2.4G" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">اسم شبكة 5GHz (سرعة أعلى)</label>
+            <input type="text" placeholder="مثال: Home_WiFi_5G" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">كلمة مرور شبكة الضيوف</label>
+            <div class="relative flex items-center">
+              <input type="password" id="guestPwd" placeholder="أدخل كلمة مرور الضيوف" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm pl-16" />
+              <button type="button" onclick="togglePwd('guestPwd', this)" class="absolute left-3 text-xs font-bold text-brand-700 dark:text-sky-400">إظهار</button>
+            </div>
+          </div>
+          <button onclick="generateQR()" class="w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
+            حفظ وتوليد باركود الضيوف (QR)
+          </button>
+
+          <!-- Mock QR Preview -->
+          <div id="qrBox" class="hidden pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center gap-4">
+            <div class="w-24 h-24 bg-white p-2 rounded-lg border border-slate-300 flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 100 100" class="w-full h-full fill-slate-900">
+                <rect x="0" y="0" width="30" height="30"/><rect x="5" y="5" width="20" height="20" fill="white"/><rect x="10" y="10" width="10" height="10"/>
+                <rect x="70" y="0" width="30" height="30"/><rect x="75" y="5" width="20" height="20" fill="white"/><rect x="80" y="10" width="10" height="10"/>
+                <rect x="0" y="70" width="30" height="30"/><rect x="5" y="75" width="20" height="20" fill="white"/><rect x="10" y="80" width="10" height="10"/>
+                <rect x="40" y="10" width="10" height="10"/><rect x="50" y="20" width="10" height="20"/><rect x="40" y="40" width="20" height="20"/>
+                <rect x="70" y="50" width="15" height="15"/><rect x="50" y="75" width="20" height="15"/><rect x="80" y="80" width="15" height="15"/>
+              </svg>
+            </div>
+            <div class="text-sm">
+              <div class="font-bold text-emerald-600 dark:text-emerald-400">باركود الضيوف جاهز!</div>
+              <p class="text-slate-500 dark:text-slate-400 text-xs mt-1">يمكن للضيوف مسح الرمز بكاميرا الجوال للاتصال المباشر دون معرفة كلمة المرور.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <h3 class="text-lg font-bold mb-2">مساعد المودم (دليل سريع)</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">بيانات الربط المحلية لمودمك الحالي (تُعرض للمشترك فقط دون حفظ سحابي):</p>
+            <div class="bg-slate-50 dark:bg-slate-800/80 border-r-4 border-brand-700 dark:border-sky-500 p-4 rounded-lg text-sm space-y-2">
+              <div><strong>عنوان البوابة:</strong> <span class="font-mono">192.168.1.1</span></div>
+              <div><strong>الموديل:</strong> Huawei OptiXstar LG8245X6-10 (Zain FTTH)</div>
+              <div><strong>أداة DNS / Ping:</strong> متاحة للفحص الفوري</div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-3 mt-6">
+            <button onclick="showToast('فتح صفحة المودم المحلية 192.168.1.1')" class="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">فتح صفحة المودم</button>
+            <button onclick="showToast('تم رفع بلاغ مودم غير مدعوم لفريق الإدارة')" class="px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-sm">الإبلاغ عن مودم غير مدعوم</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modem Connection Service -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+          <div>
+            <h3 class="text-lg font-bold">خدمة ربط الشبكة مع المودم (Local Pairing)</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">اربط البوابة براوترك المنزلي عبر الوكيل المحلي لمزامنة الأجهزة وتنفيذ أوامر الرقابة والواي فاي مباشرة.</p>
+          </div>
+          <span id="modemLinkBadge" class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+            الحالة: غير مربوط بعد
+          </span>
+        </div>
+
+        <form onsubmit="event.preventDefault(); connectModem();" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          <div>
+            <label class="block text-sm font-bold mb-1.5">عنوان البوابة (Gateway IP)</label>
+            <input type="text" id="modemIp" value="192.168.8.1" dir="ltr" class="w-full text-right font-mono px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">مزود الخدمة</label>
+            <select id="modemIsp" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option>زين (Zain)</option>
+              <option>STC</option>
+              <option>موبايلي (Mobily)</option>
+              <option>سلام (Salam)</option>
+              <option>جود (Jood)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">موديل المودم</label>
+            <select id="modemModel" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option selected>Huawei 5G CPE 5 (H155-381)</option><option>Huawei OptiXstar LG8245X6-10</option>
+              <option>Huawei HG8245W5</option>
+              <option>ZTE H1600 / 5G CPE</option>
+              <option>Nokia G-2425G-A</option>
+              <option>موديل آخر (تعرف تلقائي)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">كلمة مرور المودم (حسب نوعه المكتشف)</label>
+            <input type="password" id="modemPassword" autocomplete="current-password" placeholder="كلمة المرور فقط لمودم H155" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="flex gap-2">
+            <button type="submit" id="connectModemBtn" class="flex-1 py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
+              ربط الآن
+            </button>
+            <button type="button" onclick="testModemPing()" class="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">
+              فحص
+            </button>
+          </div>
+        </form>
+
+        <div id="modemLinkResult" class="hidden bg-emerald-50 dark:bg-emerald-950/30 border-r-4 border-emerald-500 p-4 rounded-lg text-sm text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <strong>تم الربط بنجاح!</strong> الشبكة متصلة الآن مع المودم عبر الوكيل المحلي <code class="font-bold">netpro_agent.py</code>.
+          </div>
+          <button onclick="disconnectModem()" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">
+            فصل الربط
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 6: PACKAGES & BILLING -->
+    <section id="s6" class="screen space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <!-- Free -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <h3 class="text-lg font-bold">الباقة المجانية</h3>
+            <div class="text-3xl font-bold text-slate-900 dark:text-white my-3">0 ر.س</div>
+            <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
+              <li>✓ أدوات فحص Ping و DNS</li>
+              <li>✓ أدلة المودمات السعودية</li>
+              <li>✓ حتى 3 أجهزة للمراقبة</li>
+            </ul>
+          </div>
+          <button onclick="showToast('الباقة المجانية مفعلة للزوار')" class="mt-6 w-full py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">الباقة الحالية للزائر</button>
+        </div>
+
+        <!-- Basic -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <h3 class="text-lg font-bold">الباقة الأساسية</h3>
+            <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">29 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
+            <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
+              <li>✓ إدارة حتى 10 أجهزة</li>
+              <li>✓ تصنيف أفراد الأسرة</li>
+              <li>✓ باركود شبكة الضيوف QR</li>
+            </ul>
+          </div>
+          <button onclick="showToast('تم اختيار الباقة الأساسية (29 ر.س)')" class="mt-6 w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">اختيار الأساسية</button>
+        </div>
+
+        <!-- Silver (Featured) -->
+        <div class="bg-white dark:bg-slate-900 border-2 border-brand-700 dark:border-sky-500 rounded-xl p-6 shadow-md flex flex-col justify-between relative">
+          <span class="absolute -top-3 left-5 px-3 py-0.5 rounded-full bg-brand-700 dark:bg-sky-500 text-white text-xs font-bold">الأكثر طلباً</span>
+          <div>
+            <h3 class="text-lg font-bold">الباقة الفضية</h3>
+            <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">59 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
+            <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
+              <li>✓ إدارة حتى 20 جهازاً</li>
+              <li>✓ جدولة الرقابة الأبوية يومياً</li>
+              <li>✓ تقارير استخدام الشبكة</li>
+            </ul>
+          </div>
+          <button onclick="showToast('تم اختيار الباقة الفضية (59 ر.س)')" class="mt-6 w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">اختيار الفضية</button>
+        </div>
+
+        <!-- Gold VIP -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <h3 class="text-lg font-bold">الذهبية VIP</h3>
+            <div class="text-3xl font-bold text-amber-600 dark:text-amber-400 my-3">99 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
+            <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
+              <li>✓ أجهزة غير محدودة</li>
+              <li>✓ دعم فني عن بُعد أولوية</li>
+              <li>✓ أداة تحسين سرعة ويندوز</li>
+            </ul>
+          </div>
+          <button onclick="showToast('تم اختيار الباقة الذهبية VIP (99 ر.س)')" class="mt-6 w-full py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm">اختيار الذهبية</button>
+        </div>
+      </div>
+
+      <!-- Discount Code & ZATCA Status -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="text-sm font-bold">كود خصم المؤثرين:</label>
+          <input type="text" placeholder="أدخل كود الخصم" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm w-48" />
+          <button onclick="showToast('تم تطبيق كود الخصم بنجاح!')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">تطبيق</button>
+        </div>
+        <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+          الضريبة والفوترة المبسطة (ZATCA): معطلة افتراضياً وقابلة للتفعيل من الإدارة
+        </span>
+      </div>
+    </section>
+
+    <!-- SCREEN 7: EXTRA SERVICES & IDEAS -->
+    <section id="s7" class="screen">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
+        <h3 class="text-lg font-bold mb-1">مصفوفة الخدمات الإضافية والأفكار المقترحة للمستفيدين</h3>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-5">مقارنة بين الخدمات المجانية لجذب الزوار والخدمات المدفوعة لزيادة العائد.</p>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right border-collapse">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <th class="p-3.5 rounded-r-lg">الخدمة / الفكرة</th>
+                <th class="p-3.5">الفئة</th>
+                <th class="p-3.5">وصف القيمة للمستفيد</th>
+                <th class="p-3.5 rounded-l-lg">الربط بالباقات</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+              <tr>
+                <td class="p-3.5 font-bold">حاسبة توزيع إشارة الواي فاي</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">مجانية</span></td>
+                <td class="p-3.5">تحديد أفضل موقع للمقويات (Mesh/Extender) حسب مساحة المنزل وعدد الجدران.</td>
+                <td class="p-3.5">جذب زوار للصفحة الرئيسية</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold">مكتبة حلول أخطاء الإنترنت</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">مجانية</span></td>
+                <td class="p-3.5">تشخيص سريع لأسباب انقطاع الألياف أو ضعف 5G مع خطوات فورية.</td>
+                <td class="p-3.5">الجميع</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold">تقرير أسبوعي لوقت الشاشة</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">مدفوعة</span></td>
+                <td class="p-3.5">ملخص لولي الأمر بأوقات نشاط أجهزة الأبناء وأوقات التوقف الدراسي.</td>
+                <td class="p-3.5">الفضية / الذهبية</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold">حظر المواقع والتطبيقات عبر DNS</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">مدفوعة</span></td>
+                <td class="p-3.5">حماية العائلة من المحتوى غير المناسب والإعلانات المزعجة تلقائياً.</td>
+                <td class="p-3.5">الفضية / الذهبية</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 font-bold">خدمة فني شبكات عن بُعد</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">مدفوعة</span></td>
+                <td class="p-3.5">جلسة دعم مخصصة لضبط المودم، تحسين الألعاب (Ping)، وتأمين الشبكة.</td>
+                <td class="p-3.5">شراء لمرة واحدة أو VIP</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 8: ADMIN PANEL -->
+    <section id="s8" class="screen space-y-6">
+      <!-- Admin KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي المشتركين</div>
+          <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 mt-2">148</div>
+          <div class="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-1">86 مشترك مدفوع نشط</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">إيرادات الشهر</div>
+          <div class="text-3xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">6,420 ر.س</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">صافي الربح: 5,180 ر.س</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">بلاغات مودمات غير مدعومة</div>
+          <div class="text-3xl font-bold text-amber-600 dark:text-amber-400 mt-2">4</div>
+          <div class="text-xs text-amber-600 dark:text-amber-400 mt-1">2 غير مقروءة بالبريد الداخلي</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">المشتركون المؤرشفون</div>
+          <div class="text-3xl font-bold text-slate-700 dark:text-slate-300 mt-2">22</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">قابلة للاستعادة</div>
+        </div>
+      </div>
+
+      <!-- Admin Internal Tabs -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 shadow-sm flex flex-wrap gap-2">
+        <button onclick="showAdminTab('tab-overview', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-brand-700 text-white transition">نظرة عامة والمظهر</button>
+        <button onclick="showAdminTab('tab-finance', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">الإدارة المالية</button>
+        <button onclick="showAdminTab('tab-packages', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">الباقات والاشتراكات</button>
+        <button onclick="showAdminTab('tab-mail', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">البريد الداخلي <span class="mr-1 px-1.5 py-0.5 text-[10px] rounded-full bg-red-500 text-white">2</span></button>
+        <button onclick="showAdminTab('tab-coupons', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">أكواد الخصم</button>
+      </div>
+
+      <!-- Tab 1: Overview & Theme -->
+      <div id="tab-overview" class="admin-tab grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+          <h3 class="text-lg font-bold">إعدادات النظام والسمات الموسمية</h3>
+          <div>
+            <label class="block text-sm font-bold mb-1.5">السمة البصرية الحالية</label>
+            <select id="seasonalTheme" class="w-full px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option>الافتراضي (النهاري عالي التباين)</option>
+              <option>الوضع الليلي</option>
+              <option>سمة رمضان المبارك</option>
+              <option>سمة العيد السعيد</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap gap-3 pt-2">
+            <button onclick="showToast('تم حفظ إعدادات المظهر والسمة الموسمية')" class="px-4 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">حفظ إعدادات المظهر</button>
+            <button onclick="showToast('تم إنشاء نسخة احتياطية إلزامية قبل التصفير')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">نسخ احتياطي إلزامي قبل التصفير</button>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <h3 class="text-lg font-bold mb-2">حالة النظام والتنبيهات</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400">يمكنك إدارة المشتركين المدفوعين مباشرة أو مراجعة الفواتير والبريد الداخلي من التبويبات أعلاه.</p>
+          </div>
+          <div class="flex flex-wrap gap-3 mt-6">
+            <button onclick="showToast('فتح إدارة أكواد خصم المؤثرين')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">إدارة أكواد الخصم</button>
+            <button onclick="showToast('عرض التقارير المالية الشهرية')" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">التقارير المالية</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Tab 6: Ads & Banners Management -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+          <div>
+            <h3 class="text-lg font-bold">إدارة الإعلانات والبنرات (التبويب السادس)</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">أضف أو عدّل الإعلانات التي تتنقل تلقائياً في البنر العلوي أعلى الصفحة.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 bg-slate-50 dark:bg-slate-800/70 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <label class="flex items-center gap-2 text-sm font-bold cursor-pointer">
+              <input type="checkbox" id="autoPlayToggle" checked onchange="toggleAutoPlay()" class="w-4 h-4 accent-sky-600 rounded" />
+              <span>تنقل تلقائي</span>
+            </label>
+            <div class="h-5 w-px bg-slate-300 dark:bg-slate-600"></div>
+            <label class="flex items-center gap-2 text-sm font-bold">
+              <span>السرعة (ثانية):</span>
+              <input type="number" id="adSpeedInput" min="2" max="20" value="5" onchange="updateAdSpeed()" class="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-center text-sm" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Add New Ad Form -->
+        <form onsubmit="event.preventDefault(); addNewAd();" class="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="font-bold text-sm text-brand-700 dark:text-sky-400">+ إضافة إعلان جديد للبنر العلوي</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold mb-1">عنوان الإعلان</label>
+              <input type="text" id="newAdTitle" required placeholder="مثال: عرض العيد على الباقة الذهبية" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">نص قصير / وصف</label>
+              <input type="text" id="newAdDesc" required placeholder="مثال: احصل على دعم فني مجاني عن بُعد" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">الشارة (Badge)</label>
+              <input type="text" id="newAdBadge" required placeholder="مثال: كود خصم" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">نص الزر (CTA)</label>
+              <input type="text" id="newAdCtaText" required placeholder="مثال: اشترك الآن" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">توجيه الزر إلى شاشة</label>
+              <select id="newAdTarget" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+                <option value="s6|5">6. الباقات والاشتراكات</option>
+                <option value="s2|1">2. التجربة المجانية (14 يوماً)</option>
+                <option value="s5|4">5. الواي فاي والمودمات</option>
+                <option value="s7|6">7. الخدمات والأفكار</option>
+                <option value="s4|3">4. الأجهزة والرقابة الأبوية</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">لون خلفية / تدرج البنر</label>
+              <select id="newAdBg" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+                <option value="bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500">أزرق سماوي (افتراضي)</option>
+                <option value="bg-gradient-to-l from-emerald-700 via-teal-600 to-emerald-500">أخضر زمردي</option>
+                <option value="bg-gradient-to-l from-amber-600 via-orange-500 to-amber-500">برتقالي ذهبي</option>
+                <option value="bg-gradient-to-l from-purple-800 via-indigo-700 to-purple-600">بنفسجي فاخر</option>
+                <option value="bg-gradient-to-l from-rose-700 via-red-600 to-orange-500">أحمر / عرض عاجل</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="px-5 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
+              إضافة وتفعيل في البنر العلوي
+            </button>
+          </div>
+        </form>
+
+        <!-- Ads Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right border-collapse">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <th class="p-3 rounded-r-lg">العنوان</th>
+                <th class="p-3">النص</th>
+                <th class="p-3">الشارة</th>
+                <th class="p-3">الحالة</th>
+                <th class="p-3 rounded-l-lg">إجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="adminAdsTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 9: PAID SUBSCRIBERS -->
+    <section id="s9" class="screen space-y-6">
+      <!-- KPI Summary -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي المشتركين المدفوعين</div>
+          <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 mt-2">86</div>
+          <div class="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-1">+12 هذا الشهر</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">باقة الذهبية VIP</div>
+          <div class="text-3xl font-bold text-amber-600 dark:text-amber-400 mt-2">24</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">أولوية الدعم الفني</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">اشتراكات قاربت على الانتهاء</div>
+          <div class="text-3xl font-bold text-red-600 dark:text-red-400 mt-2">5</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">خلال أقل من 7 أيام</div>
+        </div>
+      </div>
+
+      <!-- Subscribers Table & Filters -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 class="text-lg font-bold">قائمة المشتركين المدفوعين</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">البحث والتصفية حسب الباقة، مع إمكانية متابعة حالة الاشتراك والتجديد.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input type="text" id="subSearch" oninput="filterSubscribers()" placeholder="بحث بالاسم أو الجوال..." class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm w-48" />
+            <select id="subFilter" onchange="filterSubscribers()" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="all">جميع الباقات</option>
+              <option value="vip">الذهبية VIP</option>
+              <option value="silver">الفضية</option>
+              <option value="basic">الأساسية</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-right border-collapse">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <th class="p-3.5 rounded-r-lg">المشترك</th>
+                <th class="p-3.5">رقم الجوال</th>
+                <th class="p-3.5">الباقة</th>
+                <th class="p-3.5">تاريخ الانتهاء</th>
+                <th class="p-3.5">الحالة</th>
+                <th class="p-3.5 rounded-l-lg">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="paidSubsBody" class="divide-y divide-slate-200 dark:divide-slate-800">
+              <tr data-pkg="vip">
+                <td class="p-3.5 font-bold">خالد العتيبي</td>
+                <td class="p-3.5 font-mono text-xs" dir="ltr">0551234567</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">الذهبية VIP</span></td>
+                <td class="p-3.5">2027-01-20</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">نشط</span></td>
+                <td class="p-3.5"><button onclick="showToast('عرض ملف المشترك خالد العتيبي')" class="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold">تفاصيل</button></td>
+              </tr>
+              <tr data-pkg="silver">
+                <td class="p-3.5 font-bold">سارة الشمري</td>
+                <td class="p-3.5 font-mono text-xs" dir="ltr">0509876543</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">الفضية</span></td>
+                <td class="p-3.5">2026-12-25</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">ينتهي قريباً</span></td>
+                <td class="p-3.5"><button onclick="showToast('تم إرسال تذكير تجديد إلى سارة الشمري')" class="px-3 py-1 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">تذكير تجديد</button></td>
+              </tr>
+              <tr data-pkg="basic">
+                <td class="p-3.5 font-bold">فهد الدوسري</td>
+                <td class="p-3.5 font-mono text-xs" dir="ltr">0543219876</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200">الأساسية</span></td>
+                <td class="p-3.5">2027-02-10</td>
+                <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">نشط</span></td>
+                <td class="p-3.5"><button onclick="showToast('عرض ملف المشترك فهد الدوسري')" class="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold">تفاصيل</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Portal Footer: Terms, Policies, Contact & Support -->
+    <footer class="mt-auto pt-8">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 border-b border-slate-200 dark:border-slate-800">
+          <!-- Brand Info -->
+          <div>
+            <div class="flex items-center gap-2.5 mb-2">
+              <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-800 flex items-center justify-center font-bold text-xs text-white">NP</div>
+              <span class="font-bold text-base">بوابة NetPro</span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+              منصة عربية متكاملة لإدارة الشبكات المنزلية، الرقابة الأبوية، وفحص جودة الاتصال لمشتركي الألياف البصرية والـ 5G في المملكة العربية السعودية.
+            </p>
+          </div>
+
+          <!-- Terms & Policies -->
+          <div>
+            <h4 class="font-bold text-sm mb-3 text-slate-900 dark:text-white">الشروط والسياسات</h4>
+            <ul class="space-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <li><button onclick="showToast('عرض وثيقة الشروط والأحكام')" class="hover:text-brand-700 dark:hover:text-sky-400 transition">الشروط والأحكام العامة</button></li>
+              <li><button onclick="showToast('عرض سياسة الخصوصية وحماية البيانات')" class="hover:text-brand-700 dark:hover:text-sky-400 transition">سياسة الخصوصية وأمن المعلومات</button></li>
+              <li><button onclick="showToast('عرض سياسة الاسترجاع وإلغاء الاشتراكات')" class="hover:text-brand-700 dark:hover:text-sky-400 transition">سياسة الاسترجاع والاشتراكات</button></li>
+              <li><button onclick="showToast('عرض اتفاقية مستوى الخدمة (SLA)')" class="hover:text-brand-700 dark:hover:text-sky-400 transition">اتفاقية مستوى الخدمة (SLA)</button></li>
+            </ul>
+          </div>
+
+          <!-- Contact & Support -->
+          <div>
+            <h4 class="font-bold text-sm mb-3 text-slate-900 dark:text-white">التواصل والدعم الفني</h4>
+            <ul class="space-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <li class="flex items-center gap-2"><span>📧</span> <span dir="ltr">support@netpro.sa</span></li>
+              <li class="flex items-center gap-2"><span>📞</span> <span dir="ltr">9200 00000</span> (الدعم الموحد)</li>
+              <li class="flex items-center gap-2"><span>💬</span> <button onclick="showToast('جاري فتح محادثة واتساب للدعم الفني')" class="hover:text-emerald-600 dark:hover:text-emerald-400 font-bold transition">دعم واتساب المباشر</button></li>
+              <li class="flex items-center gap-2"><span>🎫</span> <button onclick="showToast('تم فتح نموذج تذكرة دعم فني جديدة')" class="hover:text-brand-700 dark:hover:text-sky-400 font-bold transition">فتح تذكرة دعم فني</button></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
+          <span>الإصدار v3.21.0 — المملكة العربية السعودية</span>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    const titles = {
+      s1: '1. الصفحة الرئيسية والهبوط (Landing Page)',
+      s2: '2. شاشة تسجيل الدخول والتجربة المجانية (Auth)',
+      s3: '3. لوحة تحكم المشترك (Dashboard)',
+      s4: '4. إدارة الأجهزة المتصلة والرقابة الأبوية',
+      s5: '5. إدارة الواي فاي والمودمات المدعومة',
+      s6: '6. الباقات والاشتراكات والفوترة',
+      s7: '7. الخدمات الإضافية والأفكار المقترحة (مجاني / مدفوع)',
+      s8: '8. لوحة تحكم مدير النظام (Admin Panel)',
+      s9: '9. صفحة المشتركين الخاصة المدفوعة'
+    };
+
+    const ads = [
+      'عرض موسمي: خصم 20% على الباقة الفضية عند استخدام كود المؤثرين في صفحة الاشتراكات!',
+      'جديد NetPro: دعم كامل لمودم Huawei OptiXstar LG8245X6-10 لألياف زين و STC.',
+      'جرّب الباقة الذهبية VIP مع خدمة فني الشبكات عن بُعد لتحسين الألعاب وتقليل الـ Ping.'
+    ];
+    let adIdx = 0;
+
+    function nextAd() {
+      adIdx = (adIdx + 1) % ads.length;
+      document.getElementById('adBannerText').textContent = ads[adIdx];
+    }
+
+    function showScreen(id, btn) {
+      const targetScreen = document.getElementById(id);
+      if (!targetScreen) {
+        showToast('عذراً، هذه الشاشة غير متوفرة حالياً');
+        return;
+      }
+
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      targetScreen.classList.add('active');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.remove('bg-brand-700', 'text-white');
+        b.classList.add('text-slate-200', 'hover:bg-slate-800');
+      });
+      if (btn) {
+        btn.classList.remove('text-slate-200', 'hover:bg-slate-800');
+        btn.classList.add('bg-brand-700', 'text-white');
+      }
+
+      document.getElementById('screenTitle').textContent = titles[id] || '';
+      // Close mobile sidebar if open
+      document.getElementById('sidebar').classList.add('translate-x-full');
+      document.getElementById('sidebarOverlay').classList.add('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showScreenByIndex(id, idx) {
+      const btn = document.querySelectorAll('.nav-btn')[idx];
+      showScreen(id, btn);
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById('sidebar');
+      const ov = document.getElementById('sidebarOverlay');
+      sb.classList.toggle('translate-x-full');
+      ov.classList.toggle('hidden');
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
+      document.getElementById('themeText').textContent = isDark ? 'الوضع النهاري' : 'الوضع الليلي';
+    }
+
+    function togglePwd(inputId, btn) {
+      const el = document.getElementById(inputId);
+      if (el.type === 'password') {
+        el.type = 'text';
+        btn.textContent = 'إخفاء';
+      } else {
+        el.type = 'password';
+        btn.textContent = 'إظهار';
+      }
+    }
+
+    function toggleBlock(badgeId, btn) {
+      const badge = document.getElementById(badgeId);
+      if (btn.textContent === 'حظر مؤقت') {
+        badge.textContent = 'محظور مؤقتاً';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300';
+        btn.textContent = 'فك الحظر';
+        btn.className = 'px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold';
+        showToast('تم حظر الجهاز مؤقتاً');
+      } else {
+        badge.textContent = 'مجدول';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+        btn.textContent = 'حظر مؤقت';
+        btn.className = 'px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold';
+        showToast('تم فك الحظر عن الجهاز');
+      }
+    }
+
+    function generateQR() {
+      document.getElementById('qrBox').classList.remove('hidden');
+      showToast('تم حفظ الإعدادات وتوليد باركود الضيوف (QR)');
+    }
+
+    function showAdminTab(tabId, btn) {
+      document.querySelectorAll('.admin-tab').forEach(t => t.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+      document.querySelectorAll('.admin-tab-btn').forEach(b => {
+        b.classList.remove('bg-brand-700', 'text-white');
+        b.classList.add('text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-100', 'dark:hover:bg-slate-800');
+      });
+      if (btn) {
+        btn.classList.remove('text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-100', 'dark:hover:bg-slate-800');
+        btn.classList.add('bg-brand-700', 'text-white');
+      }
+    }
+
+    let vatEnabled = false;
+    function toggleVat() {
+      vatEnabled = !vatEnabled;
+      const btn = document.getElementById('vatToggleBtn');
+      if (vatEnabled) {
+        btn.textContent = 'الحالة: مفعل (VAT 15% + ZATCA)';
+        btn.className = 'px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm transition';
+        showToast('تم تفعيل الضريبة والفوترة المبسطة (ZATCA)');
+      } else {
+        btn.textContent = 'الحالة: معطل (اضغط للتفعيل)';
+        btn.className = 'px-4 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-sm border border-slate-300 dark:border-slate-700 transition';
+        showToast('تم تعطيل الضريبة والفوترة المبسطة');
+      }
+    }
+
+    function addCoupon() {
+      const code = document.getElementById('newCouponCode').value.trim().toUpperCase();
+      const pct = document.getElementById('newCouponPct').value || '10';
+      const pkg = document.getElementById('newCouponPkg').value;
+      if (!code) {
+        showToast('يرجى إدخال رمز كود الخصم أولاً');
+        return;
+      }
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="p-3 font-mono font-bold">${code}</td><td class="p-3">${pct}%</td><td class="p-3">${pkg}</td><td class="p-3">0</td><td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">نشط</span></td>`;
+      document.getElementById('couponsTableBody').prepend(tr);
+      document.getElementById('newCouponCode').value = '';
+      showToast(`تم إضافة كود الخصم ${code} بنجاح`);
+    }
+
+    function filterSubscribers() {
+      const q = document.getElementById('subSearch').value.toLowerCase();
+      const pkg = document.getElementById('subFilter').value;
+      document.querySelectorAll('#paidSubsBody tr').forEach(row => {
+        const text = row.textContent.toLowerCase();
+        const matchPkg = (pkg === 'all' || row.dataset.pkg === pkg);
+        const matchQ = text.includes(q);
+        row.style.display = (matchPkg && matchQ) ? '' : 'none';
+      });
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3000);
+    }
+
+    // --- Auto-Rotating Top Ad Banner Carousel Logic ---
+    let adItems = [
+      {
+        id: 1,
+        title: 'خصم 20% على الباقة الفضية لفترة محدودة!',
+        desc: 'استخدم كود المؤثرين واحصل على رقابة أبوية مجدولة وإدارة حتى 20 جهازاً بسهولة.',
+        badge: 'عرض موسمي',
+        ctaText: 'استعراض الباقات',
+        targetScreen: 's6',
+        targetIdx: 5,
+        bgClass: 'bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500',
+        active: true
+      },
+      {
+        id: 2,
+        title: 'جديد NetPro: دعم مودم Huawei LG8245X6-10',
+        desc: 'تعرف ذكي وإدارة كاملة لألياف زين و STC مع أدوات فحص Ping و DNS المدمجة.',
+        badge: 'تحديث تقني',
+        ctaText: 'دليل المودمات',
+        targetScreen: 's5',
+        targetIdx: 4,
+        bgClass: 'bg-gradient-to-l from-purple-800 via-indigo-700 to-purple-600',
+        active: true
+      },
+      {
+        id: 3,
+        title: 'جرّب المنصة مجاناً لمدة 14 يوماً بدون بطاقة',
+        desc: 'فعّل حسابك الآن برقم الجوال السعودي وتحكم في شبكتك المنزلية بكل أمان.',
+        badge: 'تجربة مجانية',
+        ctaText: 'ابدأ الآن',
+        targetScreen: 's2',
+        targetIdx: 1,
+        bgClass: 'bg-gradient-to-l from-emerald-700 via-teal-600 to-emerald-500',
+        active: true
+      }
+    ];
+
+    let currentTopAdIdx = 0;
+    let adIntervalSec = 5;
+    let adAutoPlay = true;
+    let adTimer = null;
+    let adPaused = false;
+
+    function getActiveAds() {
+      return adItems.filter(a => a.active);
+    }
+
+    function renderTopAdBanner() {
+      const banner = document.getElementById('topAdBanner');
+      const activeAds = getActiveAds();
+      if (!activeAds.length) {
+        banner.classList.add('hidden');
+        return;
+      }
+      if (document.getElementById('restoreAdBtnWrap').classList.contains('hidden')) {
+        banner.classList.remove('hidden');
+      }
+      if (currentTopAdIdx >= activeAds.length) currentTopAdIdx = 0;
+      const ad = activeAds[currentTopAdIdx];
+
+      banner.className = `mb-5 relative rounded-2xl overflow-hidden shadow-md text-white transition-all duration-500 ${ad.bgClass}`;
+      document.getElementById('topAdBadge').textContent = ad.badge;
+      document.getElementById('topAdTitle').textContent = ad.title;
+      document.getElementById('topAdDesc').textContent = ad.desc;
+      document.getElementById('topAdCta').textContent = ad.ctaText;
+
+      // Render dots
+      const dotsWrap = document.getElementById('topAdDots');
+      dotsWrap.innerHTML = '';
+      activeAds.forEach((_, idx) => {
+        const dot = document.createElement('button');
+        dot.className = idx === currentTopAdIdx
+          ? 'w-6 h-2 rounded-full bg-white transition-all'
+          : 'w-2 h-2 rounded-full bg-white/45 hover:bg-white/75 transition-all';
+        dot.onclick = () => {
+          currentTopAdIdx = idx;
+          renderTopAdBanner();
+          restartAdTimer();
+        };
+        dotsWrap.appendChild(dot);
+      });
+
+      restartProgressBar();
+    }
+
+    function restartProgressBar() {
+      const bar = document.getElementById('adProgressBar');
+      if (!bar) return;
+      bar.style.animation = 'none';
+      void bar.offsetWidth; // trigger reflow
+      if (adAutoPlay && !adPaused && getActiveAds().length > 1) {
+        bar.style.animation = `adProgress ${adIntervalSec}s linear forwards`;
+      } else {
+        bar.style.width = '0%';
+      }
+    }
+
+    function restartAdTimer() {
+      clearInterval(adTimer);
+      if (adAutoPlay && !adPaused && getActiveAds().length > 1) {
+        adTimer = setInterval(() => {
+          nextTopAd();
+        }, adIntervalSec * 1000);
+      }
+      restartProgressBar();
+    }
+
+    function nextTopAd() {
+      const activeAds = getActiveAds();
+      if (!activeAds.length) return;
+      currentTopAdIdx = (currentTopAdIdx + 1) % activeAds.length;
+      renderTopAdBanner();
+    }
+
+    function prevTopAd() {
+      const activeAds = getActiveAds();
+      if (!activeAds.length) return;
+      currentTopAdIdx = (currentTopAdIdx - 1 + activeAds.length) % activeAds.length;
+      renderTopAdBanner();
+      restartAdTimer();
+    }
+
+    function pauseAdCarousel() {
+      adPaused = true;
+      clearInterval(adTimer);
+      const bar = document.getElementById('adProgressBar');
+      if (bar) bar.style.animationPlayState = 'paused';
+    }
+
+    function resumeAdCarousel() {
+      adPaused = false;
+      restartAdTimer();
+    }
+
+    function handleTopAdCta() {
+      const activeAds = getActiveAds();
+      const ad = activeAds[currentTopAdIdx];
+      if (ad) showScreenByIndex(ad.targetScreen, ad.targetIdx);
+    }
+
+    function closeTopAdBanner() {
+      document.getElementById('topAdBanner').classList.add('hidden');
+      document.getElementById('restoreAdBtnWrap').classList.remove('hidden');
+      clearInterval(adTimer);
+    }
+
+    function restoreTopAdBanner() {
+      document.getElementById('restoreAdBtnWrap').classList.add('hidden');
+      document.getElementById('topAdBanner').classList.remove('hidden');
+      renderTopAdBanner();
+      restartAdTimer();
+    }
+
+    function toggleAutoPlay() {
+      adAutoPlay = document.getElementById('autoPlayToggle').checked;
+      restartAdTimer();
+      showToast(adAutoPlay ? 'تم تفعيل التنقل التلقائي للبنر' : 'تم إيقاف التنقل التلقائي');
+    }
+
+    function updateAdSpeed() {
+      const val = parseInt(document.getElementById('adSpeedInput').value, 10);
+      adIntervalSec = isNaN(val) ? 5 : Math.max(2, Math.min(20, val));
+      document.getElementById('adSpeedInput').value = adIntervalSec;
+      restartAdTimer();
+      showToast(`تم ضبط سرعة التنقل إلى ${adIntervalSec} ثوانٍ`);
+    }
+
+    function renderAdminAdsTable() {
+      const tbody = document.getElementById('adminAdsTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      adItems.forEach((ad) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-3 font-bold">${ad.title}</td>
+          <td class="p-3 text-slate-600 dark:text-slate-400 max-w-xs truncate">${ad.desc}</td>
+          <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">${ad.badge}</span></td>
+          <td class="p-3">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${ad.active ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'}">
+              ${ad.active ? 'نشط' : 'مخفي'}
+            </span>
+          </td>
+          <td class="p-3 flex flex-wrap gap-2">
+            <button onclick="toggleAdStatus(${ad.id})" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800">
+              ${ad.active ? 'إخفاء' : 'تفعيل'}
+            </button>
+            <button onclick="deleteAd(${ad.id})" class="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">
+              حذف
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addNewAd() {
+      const title = document.getElementById('newAdTitle').value.trim();
+      const desc = document.getElementById('newAdDesc').value.trim();
+      const badge = document.getElementById('newAdBadge').value.trim();
+      const ctaText = document.getElementById('newAdCtaText').value.trim();
+      const targetVal = document.getElementById('newAdTarget').value.split('|');
+      const bgClass = document.getElementById('newAdBg').value;
+
+      if (!title || !desc) return;
+      adItems.unshift({
+        id: Date.now(),
+        title,
+        desc,
+        badge: badge || 'إعلان',
+        ctaText: ctaText || 'عرض التفاصيل',
+        targetScreen: targetVal[0],
+        targetIdx: parseInt(targetVal[1], 10),
+        bgClass,
+        active: true
+      });
+
+      document.getElementById('newAdTitle').value = '';
+      document.getElementById('newAdDesc').value = '';
+      document.getElementById('newAdBadge').value = '';
+      document.getElementById('newAdCtaText').value = '';
+
+      currentTopAdIdx = 0;
+      restoreTopAdBanner();
+      renderAdminAdsTable();
+      showToast('تمت إضافة الإعلان وتفعيله في البنر العلوي فوراً!');
+    }
+
+    function toggleAdStatus(id) {
+      const ad = adItems.find(a => a.id === id);
+      if (!ad) return;
+      ad.active = !ad.active;
+      renderAdminAdsTable();
+      renderTopAdBanner();
+      restartAdTimer();
+      showToast(ad.active ? 'تم تفعيل الإعلان' : 'تم إخفاء الإعلان');
+    }
+
+    function deleteAd(id) {
+      adItems = adItems.filter(a => a.id !== id);
+      currentTopAdIdx = 0;
+      renderAdminAdsTable();
+      renderTopAdBanner();
+      restartAdTimer();
+      showToast('تم حذف الإعلان بنجاح');
+    }
+
+    // --- Live Clock, Date & Podcast Logic ---
+    function updateLiveDateTime() {
+      const now = new Date();
+      const timeEl = document.getElementById('liveClock');
+      const dateEl = document.getElementById('liveDate');
+      if (timeEl) {
+        timeEl.textContent = now.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+      if (dateEl) {
+        dateEl.textContent = now.toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      }
+    }
+
+    let podcastPlaying = false;
+    function togglePodcast() {
+      podcastPlaying = !podcastPlaying;
+      const btn = document.getElementById('podcastBtn');
+      const icon = document.getElementById('podcastIcon');
+      const label = document.getElementById('podcastLabel');
+      if (podcastPlaying) {
+        btn.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition';
+        icon.textContent = '⏸️';
+        label.textContent = 'إيقاف البودكاست (جاري التشغيل)';
+        showToast('جاري تشغيل بودكاست NetPro — حلقة: كيف تحسن تغطية الواي فاي في منزلك؟');
+      } else {
+        btn.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition';
+        icon.textContent = '🎙️';
+        label.textContent = 'تشغيل بودكاست NetPro';
+        showToast('تم إيقاف البودكاست مؤقتاً');
+      }
+    }
+
+    // --- Modem Connection Service Logic ---
+    function connectModem() {
+      const ip = document.getElementById('modemIp').value.trim() || '192.168.1.1';
+      const model = document.getElementById('modemModel').value;
+      const badge = document.getElementById('modemLinkBadge');
+      const result = document.getElementById('modemLinkResult');
+      const btn = document.getElementById('connectModemBtn');
+
+      badge.textContent = `الحالة: متصل (${ip})`;
+      badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+      result.classList.remove('hidden');
+      btn.textContent = 'مربوط';
+      showToast(`تم ربط الشبكة مع المودم ${model} بنجاح`);
+    }
+
+    function disconnectModem() {
+      const badge = document.getElementById('modemLinkBadge');
+      const result = document.getElementById('modemLinkResult');
+      const btn = document.getElementById('connectModemBtn');
+
+      badge.textContent = 'الحالة: غير مربوط بعد';
+      badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+      result.classList.add('hidden');
+      btn.textContent = 'ربط الآن';
+      showToast('تم فصل الربط مع المودم');
+    }
+
+    function testModemPing() {
+      const ip = document.getElementById('modemIp').value.trim() || '192.168.1.1';
+      showToast(`فحص الاتصال بـ ${ip}: الاستجابة 2ms (ممتاز)`);
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      updateLiveDateTime();
+      setInterval(updateLiveDateTime, 1000);
+      renderTopAdBanner();
+      renderAdminAdsTable();
+      restartAdTimer();
+    });
+  </script>
+<script src="assets/hussein-design.js?v=3210"></script>
 </body>
 </html>
