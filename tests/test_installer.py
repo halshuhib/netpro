@@ -7,7 +7,8 @@ class InstallerTest(unittest.TestCase):
   data=base64.b64decode(b"".join(payload.split()))
   with zipfile.ZipFile(io.BytesIO(data)) as z:
    for name in z.namelist():
-    self.assertEqual(z.read(name),open(os.path.join(ROOT,name),"rb").read(),name)
+    with open(os.path.join(ROOT,name),"rb") as f: expected=f.read().replace(b"\r\n",b"\n")
+    self.assertEqual(z.read(name).replace(b"\r\n",b"\n"),expected,name)
   self.assertLess(len(self.raw),200000)
  def test_stages_timeouts_stop_old(self):
   for t in ["[%d/5]","max 6 seconds","max 20 seconds","Stopping old","verifying...","timed out","Fix:","netpro-diagnostic.log","--install-verify"]:

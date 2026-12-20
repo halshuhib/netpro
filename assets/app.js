@@ -171,7 +171,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3151#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3160#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -359,6 +359,32 @@
     };
   }
   bindFreeTools();
+  function bindServiceCenter() {
+    var I=window.NetProInsights, fields=$("#capacityFields"), result=$("#capacityResult");
+    if(!I||!fields||!result)return;
+    fields.innerHTML=I.activities.map(function(a){
+      return '<div><label for="capacity-'+a.id+'">'+esc(a.label)+'</label>'+
+        '<input id="capacity-'+a.id+'" data-capacity="'+a.id+'" type="number" min="0" max="100" step="1" value="0"></div>';
+    }).join("");
+    function update(){
+      var counts={}; fields.querySelectorAll("[data-capacity]").forEach(function(el){counts[el.dataset.capacity]=el.value;});
+      var r=I.capacity(counts);
+      result.textContent=r.sessions ? "التقدير المقترح للتنزيل "+r.recommendedDown+" Mbps والرفع "+r.recommendedUp+" Mbps لعدد "+r.sessions+" جلسات متزامنة." :
+        "أدخل عدد الجلسات المتزامنة لعرض التقدير.";
+    }
+    fields.addEventListener("input",update); update();
+    var check=$("#connectionCheck"), out=$("#connectionResult");
+    if(check)check.onclick=function(){
+      check.disabled=true; out.textContent="جارٍ فحص الوسيط المحلي…";
+      refreshAgentHealth({pair:false,manual:true}).then(function(found){
+        out.textContent="حالة المتصفح: "+(navigator.onLine?"متصل بواجهة شبكة":"غير متصل بواجهة شبكة")+
+          " | الوسيط: "+(found?"يستجيب":"لم يستجب")+
+          ". اتصال المتصفح لا يؤكد وصول الإنترنت. استخدم فحص السرعة لقياسه.";
+      }).catch(function(){out.textContent="تعذر فحص الوسيط المحلي. تحقق من تثبيته وإذن الشبكة المحلية.";})
+        .then(function(){check.disabled=false;});
+    };
+  }
+  bindServiceCenter();
 
   // ---- remember-me + forgot-password (shared by owner & subscriber) ----
   // Only the remember *choice* (a boolean) and the last reset timestamp
@@ -3612,6 +3638,63 @@
         .catch(function(e){toast("حُفظت الإعدادات. تعذر إرسال التنفيذ: "+e.message);});
     });
   }
+  var insightDays=7;
+  function reportEntitlement(){
+    return C.canUseService({isOwner:!!ownerSession,subscription:state.account,
+      plan:currentPlanObj(),trialServices:trialConfig().services,serviceId:"reports",
+      maintenance:(platformSettings().maintenanceServices||[]).indexOf("reports")!==-1});
+  }
+  function renderPremiumInsights(body,v){
+    var I=window.NetProInsights;
+    if(!I)return;
+    var allowed=reportEntitlement().allowed;
+    body.insertAdjacentHTML("afterbegin",'<div class="card" id="premiumInsights"><h3>📊 تحليل الشبكة المتقدم</h3>'+
+      '<span class="badge">تقارير الباقات</span>'+
+      (allowed ? '<p>تحليل القياسات المسجلة والتنبيهات خلال الفترة المختارة.</p>'+
+        '<label for="insightPeriod">الفترة</label><select id="insightPeriod"><option value="7">7 أيام</option><option value="30">30 يومًا</option></select>'+
+        '<div id="insightResult" aria-live="polite"></div><div class="row">'+
+        '<button class="btn" id="insightRefresh" type="button">تحديث من الوسيط</button>'+
+        '<button class="btn ghost" id="insightCsv" type="button">تصدير القياسات CSV</button></div>'+
+        '<p id="insightStatus" aria-live="polite"></p>' :
+        '<p>تتوفر التحليلات ضمن الباقات التي تشمل التقارير.</p>')+'</div>');
+    if(!allowed)return;
+    var period=$("#insightPeriod"), result=$("#insightResult"), csvBtn=$("#insightCsv"), status=$("#insightStatus"), report;
+    period.value=String(insightDays);
+    function update(){
+      report=I.report(state.demo?[]:v.speedHistory,state.demo?[]:v.alerts,insightDays,Date.now());
+      function val(x,unit){return x==null?"--":x+" "+unit;}
+      result.innerHTML='<div class="grid">'+
+        [["القياسات",report.samples],["وسيط التنزيل",val(report.down.median,"Mbps")],
+         ["وسيط الرفع",val(report.up.median,"Mbps")],["وسيط البنق",val(report.ping.median,"ms")],
+         ["البنق عند المئين 95",val(report.ping.p95,"ms")],["الانقطاعات المسجلة",report.outages],
+         ["الأجهزة الجديدة المسجلة",report.newDevices],
+         ["تغير وسيط التنزيل عن الفترة السابقة",val(report.downChangePercent,"%")]].map(function(row){
+           return '<div class="card live-card"><h4>'+esc(row[0])+'</h4><strong>'+esc(row[1])+'</strong></div>';
+         }).join("")+'</div>'+
+        (report.tips.length?'<ul>'+report.tips.map(function(t){return '<li>'+esc(t)+'</li>';}).join("")+'</ul>':"")+
+        '<small>قياسات الفترة السابقة '+report.previousSamples+'. تعتمد النتائج على القياسات والتنبيهات المتاحة فقط. عدد الانقطاعات يمثل أحداثًا مسجلة.</small>';
+      csvBtn.disabled=!report.samples;
+    }
+    period.onchange=function(){insightDays=Number(period.value);update();};
+    csvBtn.onclick=function(){
+      if(!reportEntitlement().allowed||!report.samples)return;
+      var a=document.createElement("a"), url=URL.createObjectURL(new Blob([I.csv(report)],{type:"text/csv;charset=utf-8"}));
+      a.href=url;a.download="netpro-measurements-"+insightDays+"d.csv";a.click();
+      setTimeout(function(){URL.revokeObjectURL(url);},2000);
+    };
+    $("#insightRefresh").onclick=function(){
+      var btn=this;
+      if(state.demo||!state.agent.paired){status.textContent="اربط الوسيط في الوضع الحقيقي لتحديث القياسات.";return;}
+      if(!reportEntitlement().allowed)return;
+      btn.disabled=true;status.textContent="جارٍ تحديث السجل…";
+      agentGet("/api/dashboard").then(function(r){
+        if(!r.ok)throw new Error(r.error||"تعذر قراءة السجل");
+        v.speedHistory=r.speedHistory||[];v.alerts=r.alerts||[];update();status.textContent="حُدث السجل من الوسيط.";
+      }).catch(function(e){status.textContent="تعذر التحديث: "+e.message;})
+        .then(function(){btn.disabled=false;});
+    };
+    update();
+  }
   function renderServices(body){
     var v=svc(), n=state.net, ro=canWrite()?"":" disabled";
     var report=C.weeklyReport(v,n.devices,Date.now());
@@ -3658,6 +3741,7 @@
       '<label>رسالتك لدى Administrator</label><textarea id="ticketMsg" rows="4" placeholder="اشرح المشكلة أو طراز مودمك دون كلمات مرور"></textarea>'+
       '<p><button class="btn" id="ticketBtn">إرسال طلب الدعم</button> <button class="btn ghost" data-go-support="1">طلب إدراج طراز غير مدرج</button></p>'+
       (v.tickets.length?'<h4>طلباتي</h4>'+v.tickets.slice().reverse().map(function(t){return '<p>'+esc(t.at)+' — '+esc(t.category)+' — '+esc(t.status)+'<br>'+esc(t.message)+'</p>';}).join(""):'<p>لا طلبات دعم بعد.</p>')+'</div>';
+    renderPremiumInsights(body,v);
     // bindings
     var ca=$("#checkAlerts"); if(ca)ca.onclick=function(){
       if(state.demo){toast("تنبيهات تجريبية موسومة؛ الفحص الحقيقي من الوسيط في الوضع الحقيقي.");return;}

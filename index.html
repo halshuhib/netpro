@@ -11,12 +11,12 @@
 <meta name="apple-mobile-web-app-title" content="NetPro">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
 <meta name="description" content="بيتي والتحكم وحسابي: حالة شبكتك وسرعتها وربط مودمك ببساطة، دون حظر أجهزة.">
-<link rel="stylesheet" href="assets/app.css?v=3151">
+<link rel="stylesheet" href="assets/app.css?v=3160">
 </head>
 <body data-theme="mint">
 <header class="top">
 <div class="wrap topbar">
-  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">نت برو NetPro<small>واي فاي بيتك… تحت يدك — الإصدار 3.15.1</small></div></div>
+  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">نت برو NetPro<small>واي فاي بيتك… تحت يدك — الإصدار 3.16.0</small></div></div>
   <span class="portal-system-status" id="portalSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">🏠 بيتي</button>
@@ -45,6 +45,23 @@
     <div class="card live-card"><h3>البنق</h3><div class="live-value" id="homeNetPing">--</div><p>ms</p></div>
   </div>
   <p class="network-verdict" id="homeNetVerdict">ما لم يُقَس يظهر «--» — لا قيم وهمية.</p>
+  <div class="card" id="serviceCenter">
+    <h3>🧰 مركز الخدمات المجانية</h3>
+    <details>
+      <summary>مخطط احتياجات سرعة المنزل</summary>
+      <p>أدخل عدد الجلسات المتزامنة لكل نشاط للحصول على تقدير تقريبي للسرعة المطلوبة.</p>
+      <div id="capacityFields" class="grid"></div>
+      <div id="capacityResult" class="notice" aria-live="polite"></div>
+      <small>تقديرات إرشادية مع هامش 30%، وقد تختلف حسب جودة الفيديو والتطبيقات.</small>
+    </details>
+    <details>
+      <summary>فحص اتصال المتصفح والوسيط</summary>
+      <p>يعرض حالة اتصال المتصفح بالشبكة واستجابة الوسيط المحلي.</p>
+      <button class="btn ghost" id="connectionCheck" type="button">افحص الاتصال</button>
+      <div id="connectionResult" aria-live="polite"></div>
+    </details>
+    <p><span class="badge">خدمات مدفوعة</span> تحليل سجل السرعة والانقطاعات وتصدير CSV متاح ضمن باقات التقارير في لوحة التحكم.</p>
+  </div>
   <div class="card" id="homeSpeedCard">
     <div class="row" style="align-items:center">
       <div style="flex:2"><h3>🚀 فحص سرعة الإنترنت الحقيقي</h3>
@@ -136,7 +153,7 @@
 <!-- SUBSCRIBER LOGIN -->
 <div id="view-login" class="hidden">
   <h2>دخول المشترك</h2>
-  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3151#login'">تحديث نموذج الدخول</button></p></div></div>
+  <div id="loginBox"><div class="card"><h3>دخول المشترك</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الدخول… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3160#login'">تحديث نموذج الدخول</button></p></div></div>
 </div>
 
 <!-- PLATFORM OWNER LOGIN -->
@@ -152,13 +169,13 @@
   <p><button class="btn" id="ownerSetPass" type="submit">أول مرة: ضبط كلمة المرور وتوثيق البريد</button> <button class="btn ghost" id="ownerLogin" type="submit">دخول لوحة Administrator</button> <button class="btn ghost" id="ownerReset" type="button">نسيت كلمة المرور؟</button></p>
   <div id="ownerResetStatus" aria-live="polite"></div></form>
   <p class="owner-loading-note">إن لم يستجب الزر فالمتصفح يستخدم نسخة قديمة من الصفحة؛ حدّثها من هنا دون فقدان حسابك.</p>
-  <p><button class="btn ghost" type="button" onclick="location.href='?v=3151#owner'">تحديث صفحة Administrator</button></p></div></div>
+  <p><button class="btn ghost" type="button" onclick="location.href='?v=3160#owner'">تحديث صفحة Administrator</button></p></div></div>
 </div>
 
 <!-- SYSTEM LOGIN -->
 <div id="view-system" class="hidden">
   <h2>دخول نظام الشبكة</h2>
-  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3151#system'">تحديث دخول النظام</button></p></div></div>
+  <div id="systemBox"><div class="card"><h3>من يدخل الآن؟</h3><p><span class="spinner"></span> جارٍ تجهيز دخول النظام… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3160#system'">تحديث دخول النظام</button></p></div></div>
 </div>
 
 <!-- DASHBOARD -->
@@ -204,7 +221,7 @@
 </main>
 
 <footer class="portal-footer"><div class="wrap portal-footer-inner">
-  <span>الإصدار v3.15.1</span>
+  <span>الإصدار v3.16.0</span>
   <span>جميع الحقوق محفوظة - بوابة إدارة الشبكة المنزلية الذكية ©2026 — لا حظر أجهزة، وكلمة مرور مودمك تبقى على جهازك فقط</span>
   <span>آخر تحديث: <span id="footerUpdated">--</span></span><button class="btn ghost" type="button" data-go="terms">الشروط والسياسات</button>
 </div></footer>
@@ -245,7 +262,7 @@
     <section data-auth-panel="signup" class="hidden"><div id="accountModalSlot"></div></section>
   </div>
 </div>
-<div id="accountHolder" class="hidden"><div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3151#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
+<div id="accountHolder" class="hidden"><div id="accountBox"><div class="card"><h3>طلب اشتراك ذاتي</h3><p><span class="spinner"></span> جارٍ تجهيز نموذج الاشتراك… إن بقيت هذه الرسالة فحدّث الصفحة.</p><p><button class="btn ghost" type="button" onclick="location.href='?v=3160#subscribe'">تحديث نموذج الاشتراك</button></p></div></div>
 </div>
 <nav class="mobile-bottom-nav" aria-label="تنقل الجوال">
   <button type="button" data-go="home"><span>🏠</span>بيتي</button>
@@ -255,8 +272,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=3151"></script>
-<script src="assets/cloud.js?v=3151"></script>
-<script src="assets/app.js?v=3151"></script>
+<script src="assets/core.js?v=3160"></script>
+<script src="assets/insights.js?v=3160"></script>
+<script src="assets/cloud.js?v=3160"></script>
+<script src="assets/app.js?v=3160"></script>
 </body>
 </html>
