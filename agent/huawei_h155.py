@@ -304,8 +304,17 @@ class HuaweiH155:
         return self.update_network(indexes,None,None,bool(enabled))
     def devices(self):
         if not self.authenticated: self.login()
-        data=self.request("GET","wlan/host-list")
-        hosts=((data.get("Hosts") or {}).get("Host") or data.get("Host") or [])
+        hosts=[]
+        # Wi-Fi hosts + wired LAN hosts (cable devices are not in wlan list)
+        for path in ("wlan/host-list","lan/host-info","dhcp/host-list","lan/HostInfo"):
+            try:
+                data=self.request("GET",path)
+            except Exception:
+                continue
+            rows=((data.get("Hosts") or {}).get("Host") if isinstance(data.get("Hosts"),dict)
+                  else data.get("Host") or data.get("hosts") or [])
+            if isinstance(rows,dict): rows=[rows]
+            if isinstance(rows,list): hosts.extend(rows)
         if isinstance(hosts,dict): hosts=[hosts]
         out=[]
         for h in hosts:
@@ -315,6 +324,7 @@ class HuaweiH155:
             out.append({"name":str(h.get("HostName") or h.get("Hostname") or h.get("DeviceName") or "--"),
                         "ip":str(h.get("IpAddress") or h.get("IPAddress") or h.get("IP") or "--"),
                         "mac":mac,"ssid":str(h.get("AssociatedSsid") or h.get("Ssid") or ""),
+                        "wired":str(h.get("InterfaceType") or h.get("interface") or "").lower() in ("lan","ethernet","wired"),
                         "active":str(h.get("Active") or h.get("Associated") or "1") not in ("0","false","False")})
         return out
     def _credential_payload(self,rows):
