@@ -486,6 +486,64 @@ def measure_speed(down_bytes=100000000, up_bytes=25000000, opener=None):
     append_jsonl(SPEED_QUEUE, sample)
     return sample
 
+
+# --- Saved modem login (Windows DPAPI, this user only) for auto-reconnect ---
+SAVED_MODEM_PATH = os.path.join(ROOT, "netpro-modem-login.json")
+def _dpapi(data, protect=True):
+    try:
+        import ctypes, ctypes.wintypes as wt
+        class Blob(ctypes.Structure):
+            _fields_=[("cbData",wt.DWORD),("pbData",ctypes.POINTER(ctypes.c_char))]
+        buf=ctypes.create_string_buffer(data,len(data))
+        inp=Blob(len(data),ctypes.cast(buf,ctypes.POINTER(ctypes.c_char)))
+        out=Blob()
+        fn=ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
+        if not fn(ctypes.byref(inp),None,None,None,None,0,ctypes.byref(out)): return None
+        try: return ctypes.string_at(out.pbData,out.cbData)
+        finally: ctypes.windll.kernel32.LocalFree(out.pbData)
+    except Exception:
+        return None
+def save_modem_login(address,entry_id,model_name,family_id,auth_type,username,password):
+    enc=_dpapi(password.encode())
+    if not enc: return False
+    import base64 as _b64
+    try:
+        with open(SAVED_MODEM_PATH,"w",encoding="utf-8") as f:
+            json.dump({"address":address,"entryId":entry_id,"modelName":model_name,
+                       "familyId":family_id,"authType":auth_type,"username":username,
+                       "passwordDpapi":_b64.b64encode(enc).decode()},f)
+        return True
+    except OSError:
+        return False
+def load_modem_login():
+    try:
+        with open(SAVED_MODEM_PATH,encoding="utf-8") as f: d=json.load(f)
+        import base64 as _b64
+        raw=_dpapi(_b64.b64decode(d["passwordDpapi"]),protect=False)
+        if not raw: return None
+        d["password"]=raw.decode(); return d
+    except Exception:
+        return None
+def forget_modem_login():
+    try: os.remove(SAVED_MODEM_PATH)
+    except OSError: pass
+def auto_reconnect_modem():
+    """Reconnect with the saved (DPAPI) login; no password prompt needed."""
+    if STATE.modem: return True
+    d=load_modem_login()
+    if not d or HuaweiH155 is None: return False
+    try:
+        adapter=HuaweiH155(d["address"],"admin",d["password"]); adapter.model=d.get("modelName") or ""
+        adapter.login(); adapter.read()
+    except Exception:
+        return False
+    with STATE.lock:
+        STATE.modem={"sinceEpoch":int(time.time()),"address":d["address"],"entryId":d.get("entryId"),
+                     "modelName":d.get("modelName"),"familyId":d.get("familyId"),
+                     "authType":d.get("authType"),"adapter":adapter,"authenticated":True}
+    log("modem auto-reconnected from saved login")
+    return True
+
 def dashboard_data():
     modem = STATE.modem or {}
     address = modem.get("address") or "192.168.1.1"
@@ -625,6 +683,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_auth(): return
             modem=None; err=None; adapter=(STATE.modem or {}).get("adapter")
             if adapter:
+                try: modem=adapter.read()
+                except Exception as e:
+                    err=str(e)
+                    with STATE.lock: STATE.modem=None
+                    if auto_reconnect_modem():
+                        adapter=(STATE.modem or {}).get("adapter")
+                        try: modem=adapter.read(); err=None
+                        except Exception as e2: err=str(e2)
+            elif auto_reconnect_modem():
+                adapter=(STATE.modem or {}).get("adapter")
                 try: modem=adapter.read()
                 except Exception as e: err=str(e)
             devices,blocked,dev_err=merged_devices()
@@ -854,7 +922,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(409, {"ok": False, "code": "adapter_not_built",
                         "error": "محوّل دخول هذه العائلة لم يُبنَ بعد؛ لن ندّعي التحكم."})
                 login = adapter.login(); read = adapter.read()
-                adapter.password = ""  # session only; password not retained
+                save_modem_login(address, entry["id"], model_name, entry["familyId"], entry["authType"], username, password)
             except ModemError as e:
                 return self.send_json(getattr(e, "status", 502),
                     {"ok": False, "code": getattr(e, "code", "modem_error"), "entry": entry,
@@ -870,7 +938,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "probe": probe, "login": login, "modem": read,
                 "entry": entry, "modelName": model_name, "detection": detection,
                 "message": "دخل NetPro إلى " + entry["manufacturer"] + " " + model_name +
-                           " مباشرة حسب نوعه في قاعدة المودمات وتُحقق من الجلسة. كلمة المرور لا تُحفظ."})
+                           " مباشرة حسب نوعه في قاعدة المودمات وتُحقق من الجلسة. كلمة المرور محفوظة مشفرة على كمبيوترك فقط لإعادة الاتصال تلقائيًا، وتُحذف عند الفصل."})
         if path == "/api/modem/read":
             adapter = (STATE.modem or {}).get("adapter")
             if not adapter:
@@ -879,7 +947,7 @@ class Handler(BaseHTTPRequestHandler):
             except ModemError as e:
                 return self.send_json(getattr(e, "status", 502), {"ok": False, "error": str(e)})
         if path == "/api/modem/disconnect":
-            STATE.wipe_modem()
+            forget_modem_login(); STATE.wipe_modem()
             return self.send_json(200, {"ok": True, "message": "مُسحت جلسة المودم وكلمة مروره من الذاكرة."})
 
         if path == "/api/device/name":
