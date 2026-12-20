@@ -17,9 +17,26 @@ function req(path,data,timeout){
  .finally(function(){if(t)clearTimeout(t)});
 }
 var agentVersion="";
+function scanPorts(){
+ var ports=[];for(var i=8765;i<=8784;i++)ports.push(i);
+ return Promise.all(ports.map(function(port){
+  var ctl=window.AbortController?new AbortController():null;
+  var t=ctl?setTimeout(function(){ctl.abort()},1200):null;
+  var o={headers:{"X-NetPro-Page":"1"},mode:"cors",credentials:"omit",cache:"no-store",signal:ctl?ctl.signal:undefined};
+  try{o.targetAddressSpace="loopback"}catch(e){}
+  return fetch("http://127.0.0.1:"+port+"/api/health",o).then(function(r){return r.json()})
+   .then(function(h){return (h&&h.ok&&h.service==="netpro-agent")?{port:port,version:h.version||""}:null})
+   .catch(function(){return null}).finally(function(){if(t)clearTimeout(t)});
+ })).then(function(found){
+  found=found.filter(Boolean);
+  if(!found.length)throw new Error("لم يُعثر على وسيط NetPro على كمبيوترك؛ شغّل المثبّت أو حدّثه ثم أعد المحاولة");
+  found.sort(function(a,b){return String(b.version).localeCompare(String(a.version),undefined,{numeric:true})});
+  base="http://127.0.0.1:"+found[0].port;return found[0];
+ });
+}
 function pair(){
  if(token)return Promise.resolve({version:agentVersion});
- return req("/api/health",null,3000).then(function(h){
+ return scanPorts().then(function(){return req("/api/health",null,3000)}).then(function(h){
    if(!h.ok||h.service!=="netpro-agent")throw new Error("الوسيط غير جاهز على كمبيوترك");
    agentVersion=h.version||"";
    return req("/api/pair-auto",{},3000);
@@ -246,15 +263,43 @@ window.disconnectModem=function(){
   toast("تم فصل جلسة المودم ومسح كلمة مروره");return refreshServices(false);})
  .catch(function(e){toast("تعذر الفصل: "+e.message)});};
 window.testModemPing=function(){startModemWizard();};
-window.runPingDns=function(btn){var done=busy(btn,"جارٍ قياس السرعة والبنق…");
- pair().then(function(){return req("/api/speedtest",{},45000)}).then(function(j){
-  var s=j.sample;toast("سرعة حقيقية: تنزيل "+s.down+" ورفع "+s.up+" Mbps وبنق "+(s.ping==null?"--":s.ping+"ms"));
-  return refreshServices(false);}).catch(function(e){toast("تعذر قياس السرعة: "+e.message)}).finally(done);};
-window.coverageCalc=function(btn){
- var area=prompt("مساحة المنزل بالمتر المربع؟","150"),walls=prompt("عدد الجدران الخرسانية؟","4");
- area=+area;walls=+walls;if(!area||area<10){toast("أدخل مساحة صحيحة");return}
- var nodes=Math.max(1,Math.ceil(area/120)+Math.floor(walls/4));
- toast("تحتاج تقريبًا "+nodes+" نقطة Mesh لمنزل "+area+"م² و"+walls+" جدران");};
+function freePanel(html){var el=$("freeToolResult");if(!el)return;el.classList.remove("hidden");el.innerHTML=html;el.scrollIntoView({behavior:"smooth",block:"center"});}
+window.runPingDns=function(btn){var done=busy(btn,"جارٍ فحص DNS…");
+ freePanel("<h4 class='text-lg font-bold mb-2'>فحص Ping وDNS</h4><p class='text-sm'>جارٍ قياس زمن استجابة خوادم DNS من متصفحك…</p>");
+ var targets=[["Google DNS","https://dns.google/resolve?name=example.com&type=A"],["Cloudflare DNS","https://cloudflare-dns.com/dns-query?name=example.com&type=A"]];
+ Promise.all(targets.map(function(t){var times=[];
+  function once(n){if(n>=3)return Promise.resolve();var a=performance.now();
+   return fetch(t[1],{headers:{accept:"application/dns-json"},cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})
+   .then(function(){times.push(Math.round(performance.now()-a));return once(n+1)});}
+  return once(0).then(function(){times.sort(function(a,b){return a-b});return{name:t[0],ms:times[1]}})
+  .catch(function(e){return{name:t[0],error:e.message}});}))
+ .then(function(rows){var ok=rows.filter(function(r){return r.ms!=null}).sort(function(a,b){return a.ms-b.ms});
+  freePanel("<h4 class='text-lg font-bold mb-3'>نتيجة فحص DNS</h4>"+rows.map(function(r){
+   return "<div class='flex justify-between border-b py-2'><span class='font-bold'>"+esc(r.name)+"</span><span>"+(r.ms!=null?r.ms+" ms":"تعذر: "+esc(r.error))+"</span></div>"}).join("")+
+   (ok.length?"<p class='mt-3 font-bold text-emerald-700'>الأسرع الآن من متصفحك: "+esc(ok[0].name)+" ("+ok[0].ms+" ms)</p>":"<p class='mt-3 font-bold text-red-700'>تعذر الفحص؛ تأكد من الإنترنت ثم أعد المحاولة.</p>")+
+   "<p class='text-xs mt-2 text-slate-500'>هذا زمن استجابة DNS من متصفحك، وليس Ping ICMP.</p>");
+  toast(ok.length?"اكتمل فحص DNS":"تعذر فحص DNS");}).finally(done);};
+window.coverageCalc=function(){
+ freePanel("<h4 class='text-lg font-bold mb-3'>حاسبة تغطية الواي فاي</h4>"+
+ "<div class='grid grid-cols-1 md:grid-cols-3 gap-3'>"+
+ "<label class='text-sm font-bold'>مساحة المنزل (م²)<input id='covArea' type='number' min='10' value='150' class='mt-1 w-full border rounded-lg p-2'></label>"+
+ "<label class='text-sm font-bold'>عدد الجدران الخرسانية<input id='covWalls' type='number' min='0' value='4' class='mt-1 w-full border rounded-lg p-2'></label>"+
+ "<label class='text-sm font-bold'>عدد الأدوار<input id='covFloors' type='number' min='1' value='1' class='mt-1 w-full border rounded-lg p-2'></label></div>"+
+ "<button onclick='calcCoverageNow()' class='mt-4 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold'>احسب التغطية</button>"+
+ "<div id='covResult' class='mt-3 font-bold'></div>");};
+window.calcCoverageNow=function(){var area=+$("covArea").value,walls=+$("covWalls").value,floors=+$("covFloors").value;
+ if(!area||area<10){$("covResult").textContent="أدخل مساحة صحيحة لا تقل عن 10م²";return}
+ var nodes=Math.max(floors,Math.ceil(area/120)+Math.floor(walls/4)+(floors-1));
+ $("covResult").textContent="تحتاج تقريبًا "+nodes+" نقطة Mesh/مقوٍّ لمنزل "+area+"م² و"+walls+" جدران خرسانية و"+floors+" دور. ضع النقطة الأولى وسط المنزل والبقية في منتصف الطريق لمناطق الضعف.";
+ toast("اكتمل حساب التغطية");};
+window.showSupportedModems=function(){
+ var db=(window.NetProCore&&NetProCore.MODEM_DATABASE)||[];
+ var total=db.reduce(function(n,e){return n+(e.models?e.models.length:0)},0);
+ freePanel("<h4 class='text-lg font-bold mb-2'>المودمات السعودية المدعومة ("+total+" طرازًا)</h4>"+
+ "<p class='text-sm mb-3'>الكشف تلقائي من النظام، وحقول الدخول تظهر حسب نوع المودم.</p>"+
+ "<div class='grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-auto'>"+
+ db.map(function(e){return "<div class='border rounded-lg p-3'><div class='font-bold'>"+esc(e.manufacturer||"")+" — "+esc((e.isp||[]).join("، "))+"</div><div class='text-sm'>"+esc((e.models||[]).join("، "))+"</div><div class='text-xs text-slate-500'>الدخول: "+esc(e.authType==="password-only"?"كلمة مرور فقط":"اسم مستخدم وكلمة مرور")+" — "+esc((e.gateways||[]).join("، "))+"</div></div>"}).join("")+
+ "</div><button onclick=\"showScreenByIndex('s5',4)\" class='mt-4 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold'>اربط مودمك الآن</button>");};
 window.saveDeviceName=function(mac){
  var name=document.querySelector("[data-name-mac='"+mac+"']").value.trim();
  var cat=document.querySelector("[data-cat-mac='"+mac+"']").value;

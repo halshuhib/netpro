@@ -133,10 +133,15 @@ def set_flag(path, on):
     except OSError:
         pass
 
-def enable_autostart(spawn_supervisor=True):
-    """Register logon autostart (HKCU Run, no admin) and start supervisor."""
+def enable_autostart(spawn_supervisor=True, keep_paused=False):
+    """Register logon autostart (HKCU Run, no admin) and start supervisor.
+
+    keep_paused holds any already-running (old) supervisor in its wait
+    state during an update, so it cannot restart the old agent or race
+    the installer for the port before the new agent is verified.
+    """
     set_flag(DISABLED_FLAG, False)
-    set_flag(PAUSE_FLAG, False)
+    set_flag(PAUSE_FLAG, True if keep_paused else False)
     ok = reg_set(RUN_KEY, RUN_NAME, autostart_command())
     diag("autostart enable ok=%s command=%s" % (ok, autostart_command()))
     if ok and spawn_supervisor:
@@ -226,6 +231,12 @@ def background_supervisor(max_rounds=None):
     try:
         while max_rounds is None or rounds < max_rounds:
             rounds += 1
+            if not os.path.exists(PAUSE_FLAG) and not os.path.exists(DISABLED_FLAG):
+                for _port, _st in find_running_agents():
+                    if _st.get("version") != expected_version():
+                        diag("supervisor stopping mismatched agent port=%d version=%s expected=%s"
+                             % (_port, _st.get("version"), expected_version()))
+                        stop_agent_port(_port)
             decision = supervisor_decision(
                 bool(find_running_agent()),
                 os.path.exists(PAUSE_FLAG),
@@ -312,6 +323,48 @@ def find_running_agent():
             return port
     return None
 
+def find_running_agents():
+    found = []
+    for port in PORTS:
+        st = agent_status(port)
+        if st:
+            found.append((port, st))
+    return found
+
+def expected_version():
+    """Version of the agent file on disk (the one setup just installed)."""
+    try:
+        with open(AGENT, encoding="utf-8") as f:
+            m = re.search(r'^VERSION\s*=\s*"([^"]+)"', f.read(), re.M)
+            return m.group(1) if m else None
+    except OSError:
+        return None
+
+def stop_agent_port(port, seconds=6):
+    """Stop one agent via its local endpoint and wait until it is gone."""
+    try:
+        _request(port, "/api/stop", {}, headers={"X-NetPro-Launcher": "1"})
+    except Exception:
+        pass
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if not agent_status(port, timeout=0.3):
+            return True
+        time.sleep(0.3)
+    return not agent_status(port, timeout=0.3)
+
+def wait_expected_agent(seconds=12):
+    """Wait for an agent whose version matches the installed file, on any
+    port (the agent falls back to the next port when its first is busy)."""
+    expected = expected_version()
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        for port, st in find_running_agents():
+            if not expected or st.get("version") == expected:
+                return port, st
+        time.sleep(0.3)
+    return None, None
+
 def pick_free_port():
     for port in PORTS:
         s = socket.socket()
@@ -354,37 +407,67 @@ def wait_agent(port, seconds=10):
         time.sleep(0.3)
     return None
 
-def ensure_agent(nonce):
-    """Return (port, status) with autopair armed, or (None, reason)."""
-    set_flag(PAUSE_FLAG, False)  # explicit manual start clears pause
-    port = find_running_agent()
-    if port:
-        diag("running agent found port=%d; arming autopair" % port)
-        try:
-            if arm_running_agent(port, nonce):
-                return port, agent_status(port)
-        except Exception as e:
-            diag("arm failed port=%d err=%s" % (port, type(e).__name__))
-        return None, "الوسيط يعمل لكنه رفض تسليح الاقتران؛ أوقفه من صفحته ثم أعد المحاولة."
-    port = pick_free_port()
-    if not port:
-        diag("no free port in 8765-8784")
-        return None, "كل المنافذ المحلية 8765-8784 مشغولة؛ أغلق الوسيط القديم أو البرنامج الشاغل ثم أعد المحاولة."
+def ensure_agent(nonce, keep_paused=False):
+    """Return (port, status) with autopair armed, or (None, reason).
+
+    An agent whose version differs from the installed file is stopped and
+    replaced first: pairing with a stale agent is what broke step 2 of
+    the modem wizard after an update. keep_paused holds the old
+    supervisor back until the new agent is verified (installer path).
+    """
+    if not keep_paused:
+        set_flag(PAUSE_FLAG, False)  # explicit manual start clears pause
+    expected = expected_version()
+    running = find_running_agents()
+    for port, st in running:
+        if not expected or st.get("version") == expected:
+            diag("running agent found port=%d version=%s; arming autopair"
+                 % (port, st.get("version")))
+            try:
+                if arm_running_agent(port, nonce):
+                    return port, agent_status(port)
+            except Exception as e:
+                diag("arm failed port=%d err=%s" % (port, type(e).__name__))
+            return None, "الوسيط يعمل لكنه رفض تسليح الاقتران؛ أوقفه من صفحته ثم أعد المحاولة."
+    for port, st in running:
+        diag("stopping stale agent port=%d version=%s expected=%s"
+             % (port, st.get("version"), expected))
+        if not stop_agent_port(port):
+            return None, ("الوسيط القديم (إصدار %s) لم يتوقف؛ أغلق نوافذ NetPro "
+                          "ثم أعد تشغيل المثبّت." % st.get("version"))
     if not os.path.isfile(AGENT):
         diag("agent file missing: %s" % AGENT)
         return None, "ملف الوسيط غير موجود في مجلد التثبيت؛ أعد تشغيل المثبّت للإصلاح."
-    diag("spawning agent port=%d python=%s" % (port, sys.executable))
-    try:
-        proc = spawn_agent(nonce, port)
-    except OSError as e:
-        diag("spawn failed err=%s" % type(e).__name__)
-        return None, "تعذر بدء الوسيط على هذا الجهاز؛ أعد تشغيل المثبّت وراجع تقرير التشخيص."
-    st = wait_agent(port, 10)
-    if not st:
-        diag("agent did not answer port=%d exit=%s" % (port, proc.poll()))
-        return None, "بدأ الوسيط لكنه لم يرد خلال 10 ثوانٍ؛ راجع netpro-agent.log في مجلد NetPro ثم أعد التثبيت."
-    diag("agent answering port=%d version=%s" % (port, st.get("version")))
-    return port, st
+    last_exit = None
+    for attempt in range(1, 4):
+        port = pick_free_port()
+        if not port:
+            diag("no free port in 8765-8784")
+            return None, "كل المنافذ المحلية 8765-8784 مشغولة؛ أغلق الوسيط القديم أو البرنامج الشاغل ثم أعد المحاولة."
+        diag("spawning agent attempt=%d port=%d python=%s" % (attempt, port, sys.executable))
+        try:
+            proc = spawn_agent(nonce, port)
+        except OSError as e:
+            diag("spawn failed err=%s" % type(e).__name__)
+            return None, "تعذر بدء الوسيط على هذا الجهاز؛ أعد تشغيل المثبّت وراجع تقرير التشخيص."
+        found_port, st = wait_expected_agent(12)
+        if found_port:
+            try:
+                arm_running_agent(found_port, nonce)
+            except Exception:
+                pass  # spawn already armed it via --autopair-nonce
+            diag("agent answering port=%d version=%s" % (found_port, st.get("version")))
+            return found_port, st
+        last_exit = proc.poll()
+        diag("agent did not answer attempt=%d port=%d exit=%s" % (attempt, port, last_exit))
+        # A half-started agent may still hold a port; stop whatever answers
+        # with a wrong version before retrying, never leave duplicates.
+        for p2, st2 in find_running_agents():
+            if expected and st2.get("version") != expected:
+                stop_agent_port(p2)
+        time.sleep(1)
+    return None, ("بدأ الوسيط لكنه لم يرد بالإصدار الجديد خلال المهلة؛ "
+                  "راجع netpro-agent.log في مجلد NetPro ثم أعد التثبيت.")
 
 def message_box(text):
     if os.name == "nt":
@@ -400,7 +483,7 @@ def handle_url(url):
         diag("protocol invoked with invalid url/nonce")
         return 2
     diag("protocol invoked; ensuring agent")
-    port, result = ensure_agent(nonce)
+    port, result = ensure_agent(nonce, keep_paused=True)
     if not port:
         message_box("تعذر تشغيل وسيط نت برو.\n%s\nالتقرير: %s" % (result, LOG_PATH))
         return 1
@@ -412,7 +495,7 @@ def protocol_command():
 def read_registered_command():
     return reg_get(REG_KEY, "")
 
-def install():
+def install(spawn_supervisor=True, keep_paused=False):
     """Register protocol + logon autostart (HKCU only, no admin), verify."""
     if os.name != "nt" and not _fake_registry_path():
         print("Protocol/autostart registration is Windows-only.")
@@ -421,7 +504,7 @@ def install():
     reg_set(r"Software\Classes\netpro", "", "URL:NetPro Protocol")
     reg_set(r"Software\Classes\netpro", "URL Protocol", "")
     ok_proto = reg_set(REG_KEY, "", cmd)
-    ok_auto = enable_autostart(spawn_supervisor=True)
+    ok_auto = enable_autostart(spawn_supervisor=spawn_supervisor, keep_paused=keep_paused)
     diag("install protocol_ok=%s autostart_ok=%s" % (ok_proto, ok_auto))
     if not ok_proto or not ok_auto:
         print("[ERROR] Registration did not verify in HKCU.")
@@ -439,18 +522,23 @@ def install_and_open(open_page=False):
     whose live status polling discovers and pairs with the agent in place.
     Opening the local page is explicit opt-in only (--open-local)."""
     print("Step 1/3: registering netpro:// protocol + logon autostart ...")
-    rc = install()
+    # Hold the old supervisor paused and do not spawn a new one yet:
+    # ensure_agent first replaces any stale agent and verifies the new
+    # version answers; only then is the supervisor released.
+    rc = install(spawn_supervisor=False, keep_paused=True)
     if rc:
         return rc
     print("Step 2/3: starting the local agent and waiting for its reply ...")
     nonce = secrets.token_urlsafe(24)
-    port, result = ensure_agent(nonce)
+    port, result = ensure_agent(nonce, keep_paused=True)
     if not port:
         print("[ERROR]", result)
         print("Diagnostic log:", LOG_PATH)
         return 1
     print("[OK] Agent is answering on http://127.0.0.1:%d (version %s)."
           % (port, result.get("version")))
+    set_flag(PAUSE_FLAG, False)
+    spawn_supervisor_process()
     if open_page:
         print("Step 3/3: opening the local NetPro page (explicit opt-in) ...")
         url = "http://127.0.0.1:%d/#autopair=%s" % (port, nonce)
@@ -502,7 +590,7 @@ def selftest():
 def uninstall():
     """Remove protocol + autostart, stop supervisor/agent, wipe modem session."""
     disable_autostart(stop_agent=True)
-    if os.name == "nt" and not _fake_registry_path():
+    if os.name == "nt":
         import winreg
         for sub in (r"Software\Classes\netpro\shell\open\command",
                     r"Software\Classes\netpro\shell\open",
@@ -522,6 +610,11 @@ def uninstall():
     return 0
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
     if arg == "--install":
         sys.exit(install())

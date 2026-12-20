@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('assets/hussein-design.js','utf8');
 assert(html.includes('cdn.tailwindcss.com')&&html.includes('NetPro Portal'));
-assert(html.includes('v3.24.0'));
+assert(html.includes('v3.25.0'));
 assert(js.includes('/api/pair-auto')&&js.includes('/api/modem/detect')&&js.includes('/api/modem/connect'));
 assert(!js.includes('تم ربط الشبكة مع المودم')&&!html.includes('تم ربط الشبكة مع المودم'));
 console.log('HUSSEIN DESIGN + REAL LINK TESTS PASSED');
@@ -20,7 +20,7 @@ for(const bad of ['المشتركين المدفوعين</span>','كود الم�
 assert(html.includes('المشتركون المدفوعون')&&html.includes('تسجيل الدخول والاشتراك'));
 console.log('ROLE VISIBILITY + ARABIC AUDIT TESTS PASSED');
 
-// v3.24.0 signed-in users never see login/subscribe screen
+// v3.25.0 signed-in users never see login/subscribe screen
 assert(js.includes('subscriber:["s1","s3"')&&js.includes('admin:["s1","s3"'));
 assert(js.includes('applyRole(u);goDashboard()')&&js.includes('applyRole(u,firstAuth)'));
 assert(js.includes('أنت مسجّل دخولك بالفعل'));
