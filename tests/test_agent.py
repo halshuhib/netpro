@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.18.0")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.19.0")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -64,9 +64,11 @@ class AgentTest(unittest.TestCase):
         for action in ("device.update", "device.schedule", "device.sites", "device.reset"):
             s, j = self.call("/api/apply", {"action": action, "confirmed": True}, token=self.token)
             self.assertEqual(s, 409, action)
-    def test_09_no_device_blocking_action(self):
-        s, _ = self.call("/api/apply", {"action": "device.block", "confirmed": True}, token=self.token)
-        self.assertEqual(s, 400)
+    def test_09_device_blocking_unproven_409(self):
+        self.fresh_token()
+        for action in ("device.block","device.unblock","network.update","wifi.schedule.multi"):
+            s, j = self.call("/api/apply", {"action": action, "confirmed": True}, token=self.token)
+            self.assertEqual(s, 409, action); self.assertEqual(j.get("code"), "capability_unproven")
     def test_11_autopair_arm_requires_local_launcher(self):
         nonce = "a" * 32
         # A web page (Origin present) can never arm autopairing.
@@ -225,7 +227,7 @@ class ServicesTest(unittest.TestCase):
     def test_dashboard_auth_and_honest_nulls(self):
         s, _ = self.call("/api/dashboard"); self.assertEqual(s, 401)
         s, j = self.call("/api/dashboard", token=self.token)
-        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.18.0")
+        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.19.0")
         self.assertIsNone(j["signalDbm"]); self.assertIsNone(j["temperatureC"])
     def test_alerts_check(self):
         s, j = self.call("/api/alerts/check", {}, token=self.token)

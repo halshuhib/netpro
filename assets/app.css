@@ -542,3 +542,15 @@ html{scrollbar-gutter:stable;scroll-behavior:auto}
 
 #homeSpeedCard,#freeGuestCard,#freeDiagCard{scroll-margin-top:290px}
 .card[hidden] { display: none !important; }
+
+/* v3.19.0 vibrant attractive colors over console design */
+body{background:linear-gradient(180deg,#e0f2fe,#dcfce7 45%,#fef3c7)}
+header.top{background:linear-gradient(90deg,#2563eb,#06b6d4 35%,#10b981 65%,#f59e0b)!important;color:#fff}
+header.top .logo,header.top .logo small,header.top nav.main button,header.top .clockbar{color:#fff!important}
+header.top nav.main button:hover,header.top nav.main button.active{background:rgba(255,255,255,.25)!important;color:#fff!important}
+.podcast-bar{background:linear-gradient(90deg,#7c3aed,#ec4899)!important;color:#fff}
+.nc-hero{background:linear-gradient(135deg,#1d4ed8,#0891b2 40%,#059669 70%,#d97706)!important}
+.nc-service:nth-child(3n+1){border-top:8px solid #8b5cf6}.nc-service:nth-child(3n+2){border-top:8px solid #06b6d4}.nc-service:nth-child(3n){border-top:8px solid #f59e0b}
+.tip-card{background:linear-gradient(135deg,#fff7ed,#fde68a);border-color:#f59e0b}.news-card{background:linear-gradient(135deg,#eff6ff,#bae6fd);border-color:#38bdf8}
+.control-suite{border:3px solid #38bdf8;background:linear-gradient(180deg,#f0f9ff,#fff)}
+.net-card{border-top:6px solid #2563eb}.dev-card{border-top:6px solid #8b5cf6}

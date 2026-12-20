@@ -190,7 +190,7 @@
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
   }
   var DEFAULT_TERMS = {
-    terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية التي تملكها أو تخول إدارتها، دون حظر أجهزة ودون إساءة أو وصول غير مصرح، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا، وقد تتوقف خدمة مدفوعة عند انتهاء الاشتراك مع بقاء بياناتك للاطلاع والتجديد.",
+    terms: "باستخدامك نت برو توافق على شروط الاستخدام: الخدمة لإدارة شبكتك المنزلية التي تملكها أو تخول إدارتها، وحظر الأجهزة على شبكتك فقط ودون إساءة أو وصول غير مصرح، والتحكم بالمودم لا يُوعد به قبل إثبات طرازك حيًا، وقد تتوقف خدمة مدفوعة عند انتهاء الاشتراك مع بقاء بياناتك للاطلاع والتجديد.",
     privacy: "نجمع بيانات الحساب والتواصل والاشتراك والدعم والبيانات التقنية اللازمة للخدمة بموافقتك، وكلمة مرور مودمك تبقى في ذاكرة الوسيط المحلي على جهازك فقط، وبيانات كل مشترك معزولة عن غيره، ولا تُباع بياناتك ولا تُستخدم للترويج إلا بموافقتك، ويمكنك طلب تصحيح بياناتك أو أرشفتها عبر الدعم.",
     subscription: "لا توجد باقة مجانية دائمة. أول تسجيل يمنح تجربة 14 يومًا بالخدمات الأساسية فقط، ثم يلزم الترقية لاستمرار خدمات الاشتراك. الخروج من الحساب أو إلغاء التجديد لا يقطع اشتراكًا مدفوعًا؛ يستمر حتى نهاية مدته المدفوعة. التفعيل بعد تأكيد الدفع فقط، وبياناتك لا تُحذف عند الانتهاء.",
     support: "الدعم داخل البوابة بتذكرة موثقة ورد من Administrator أو موظف مخول، ولا تُطلب كلمة مرور المودم أو رمز تحقق في رسائل الدعم.",
@@ -4145,6 +4145,166 @@
       }).catch(function () {});
     });
   }
+
+  // ---- v3.16.0 vibrant service suite (H155 link proven; writes gated) ----
+  function applyUnproven(action, payload, label, statusEl) {
+    return ensurePaired(statusEl).then(function () {
+      return agentPost("/api/apply", Object.assign({ action: action, confirmed: true }, payload || {}));
+    }).then(function (r) {
+      var msg = r.ok ? (r.message || "نُفذ وتُحقق منه.") :
+        ((r.code === "capability_unproven" ? "قيد الإثبات: " : "") + (r.error || "تعذر التنفيذ."));
+      if (statusEl) statusEl.innerHTML = '<div class="notice ' + (r.ok ? "" : "warn") + '">' + esc(msg) + "</div>";
+      toast(msg); return r;
+    }).catch(function (e) {
+      var msg = "تعذر " + label + ": " + e.message + " الخطوة التالية: تأكد أن الوسيط يعمل والمودم مربوط ثم أعد المحاولة.";
+      if (statusEl) statusEl.innerHTML = '<div class="notice err">' + esc(msg) + "</div>"; toast(msg);
+    });
+  }
+  function deviceTypeGuess(name, mac) {
+    var n = String(name || "").toLowerCase();
+    if (/iphone|ipad|galaxy|pixel|huawei|phone|android/.test(n)) return "📱 جوال/لوحي";
+    if (/tv|chromecast|apple-tv|shield/.test(n)) return "📺 تلفزيون";
+    if (/laptop|pc|desktop|macbook|windows/.test(n)) return "💻 كمبيوتر";
+    if (/printer|hp-|canon|epson/.test(n)) return "🖨️ طابعة";
+    return "📡 جهاز شبكة";
+  }
+  function renderControlData(modem, devices) {
+    var names = store.get("deviceNames", {}), blocked = store.get("blockedDevices", {});
+    var nets = (modem && modem.networks) || [];
+    $("#networksBox").innerHTML = nets.length ? '<div class="grid">' + nets.map(function (n, i) {
+      return '<div class="card net-card"><h3>' + (n.guest ? "👥 شبكة ضيوف" : "📶 شبكة") + " " + esc(n.ssid || "--") + '</h3>' +
+        '<p><span class="badge' + (n.enabled ? "" : " off") + '">' + (n.enabled ? "تعمل الآن" : "متوقفة") + "</span> " +
+        (n.broadcast ? "ظاهرة" : "مخفية") + " — فهرس " + esc(n.index) + "</p>" +
+        '<label>اسم الشبكة الجديد</label><input id="netSsid' + i + '" value="' + esc(n.ssid || "") + '">' +
+        '<label>رقم الاتصال الجديد (كلمة مرور الواي فاي)</label><div class="pw"><input id="netPass' + i + '" type="password" autocomplete="new-password" placeholder="اتركه فارغًا إن لم تغيّره"><button type="button" data-eye="netPass' + i + '" aria-label="إظهار كلمة المرور">👁</button></div>' +
+        '<p><button class="btn" type="button" data-net-save="' + i + '">حفظ الاسم ورقم الاتصال</button> ' +
+        '<button class="btn ghost" type="button" data-net-undo="' + i + '">العودة للاسم السابق</button></p>' +
+        '<div id="netStatus' + i + '" aria-live="polite"></div></div>';
+    }).join("") + "</div>" : '<div class="notice warn">المودم مربوط لكن لم تُقرأ شبكات بعد؛ حدّث من جديد.</div>';
+    document.querySelectorAll("[data-eye]").forEach(function (b) { b.onclick = function () {
+      var inp = document.getElementById(b.dataset.eye); if (inp) inp.type = inp.type === "password" ? "text" : "password"; }; });
+    document.querySelectorAll("[data-net-save]").forEach(function (b) { b.onclick = function () {
+      var i = b.dataset.netSave, ssid = $("#netSsid" + i).value.trim(), pass = $("#netPass" + i).value;
+      if (!ssid) { toast("أدخل اسم الشبكة الجديد أولًا."); return; }
+      if (pass && pass.length < 8) { toast("رقم الاتصال يجب أن يكون 8 أحرف على الأقل."); return; }
+      confirmAction("تحذير: تغيير شبكة الواي فاي", "سيتغير اسم الشبكة إلى «" + ssid + "»" + (pass ? " ورقم اتصالها" : "") + "، وقد تنقطع الأجهزة حتى تعيد الاتصال. الزر المعاكس يعيد الاسم السابق. متابعة؟", function () {
+        applyUnproven(pass ? "network.update" : "wifi.rename", { index: nets[i].index, ssid: ssid, password: pass }, "تغيير الشبكة", $("#netStatus" + i));
+      }); }; });
+    document.querySelectorAll("[data-net-undo]").forEach(function (b) { b.onclick = function () {
+      confirmAction("العودة للاسم السابق", "إعادة اسم الشبكة إلى «" + nets[b.dataset.netUndo].ssid + "»؟", function () {
+        applyUnproven("network.update", { index: nets[b.dataset.netUndo].index, ssid: nets[b.dataset.netUndo].ssid }, "العودة للاسم السابق", $("#netStatus" + b.dataset.netUndo));
+      }); }; });
+    var devs = devices || [];
+    $("#controlDevicesBox").innerHTML = devs.length ? '<div class="grid">' + devs.map(function (d, i) {
+      var mac = String(d.mac || ""), label = names[mac] || d.name || "--", isBlocked = !!blocked[mac];
+      return '<div class="card dev-card"><h3>' + esc(label) + '</h3><p>' + deviceTypeGuess(d.name, mac) +
+        '<br>IP: ' + esc(d.ip || "--") + ' — MAC: <span dir="ltr">' + esc(mac || "--") + "</span>" +
+        (isBlocked ? '<br><span class="badge off">محظور (محليًا بانتظار إثبات المودم)</span>' : "") + "</p>" +
+        '<label>اسم سهل لهذا الجهاز</label><input id="devName' + i + '" value="' + esc(names[mac] || "") + '" placeholder="مثال: جوال حسين">' +
+        '<p><button class="btn" type="button" data-dev-name="' + i + '">حفظ التسمية</button> ' +
+        (isBlocked ? '<button class="btn" type="button" data-dev-unblock="' + i + '">فك الحظر</button>'
+                   : '<button class="btn danger" type="button" data-dev-block="' + i + '">حظر الجهاز</button>') + "</p>" +
+        '<div id="devStatus' + i + '" aria-live="polite"></div></div>';
+    }).join("") + "</div>" : '<div class="notice">لم يجد الوسيط أجهزة في جدول الشبكة بعد؛ تأكد أن أجهزتك على شبكة المنزل ثم حدّث.</div>';
+    document.querySelectorAll("[data-dev-name]").forEach(function (b) { b.onclick = function () {
+      var d = devs[+b.dataset.devName], v = $("#devName" + b.dataset.devName).value.trim();
+      if (!v) { toast("اكتب اسمًا للجهاز أولًا."); return; }
+      names[d.mac] = v; store.set("deviceNames", names);
+      toast("حُفظت تسمية الجهاز «" + v + "» على هذا الجهاز."); renderControlData(modem, devs); }; });
+    document.querySelectorAll("[data-dev-block],[data-dev-unblock]").forEach(function (b) { b.onclick = function () {
+      var i = +(b.dataset.devBlock || b.dataset.devUnblock), d = devs[i], un = b.hasAttribute("data-dev-unblock");
+      var label = names[d.mac] || d.name || d.mac;
+      confirmAction(un ? "تحذير: فك حظر جهاز" : "تحذير: حظر جهاز",
+        (un ? "سيُسمح لجهاز «" : "سيُمنع جهاز «") + label + "» من الشبكة. الزر المعاكس " + (un ? "الحظر" : "فك الحظر") + " جاهز. متابعة؟", function () {
+          applyUnproven(un ? "device.unblock" : "device.block", { mac: d.mac }, un ? "فك الحظر" : "الحظر", $("#devStatus" + i))
+            .then(function (r) { if (r && r.ok) { if (un) delete blocked[d.mac]; else blocked[d.mac] = true;
+              store.set("blockedDevices", blocked); renderControlData(modem, devs); } });
+        }); }; });
+  }
+  function refreshControl() {
+    var st = $("#controlStatus"); st.innerHTML = '<span class="spinner"></span> تحديث الشبكات والأجهزة الحقيقية…';
+    return ensurePaired(st).then(function () {
+      return Promise.all([agentPost("/api/modem/read", {}), agentGet("/api/devices")]);
+    }).then(function (rs) {
+      if (!rs[0].ok) throw new Error(rs[0].error || "اربط المودم أولًا من المعالج.");
+      renderControlData(rs[0].modem, rs[1].devices || []);
+      st.textContent = "✅ حُدّثت البيانات الحقيقية: " + ((rs[0].modem.networks || []).length) + " شبكة، " + ((rs[1].devices || []).length) + " جهازًا.";
+    }).catch(function (e) { st.innerHTML = '<span class="notice err">تعذر التحديث: ' + esc(e.message) + "</span>"; toast("تعذر تحديث الشبكات والأجهزة: " + e.message); });
+  }
+  function renderSchedules() {
+    var list = store.get("wifiSchedules", []);
+    $("#schedList").innerHTML = list.length ? list.map(function (s, i) {
+      return '<div class="notice">⏸️ <strong>' + esc(s.label) + "</strong>: إيقاف الواي فاي من " + esc(s.from) + " إلى " + esc(s.to) +
+        ' <button class="btn ghost" type="button" data-sched-del="' + i + '">حذف الفترة</button></div>'; }).join("")
+      : '<div class="notice">لا فترات جدولة بعد — أضف أول فترة أعلاه.</div>';
+    document.querySelectorAll("[data-sched-del]").forEach(function (b) { b.onclick = function () {
+      confirmAction("حذف فترة جدولة", "حذف هذه الفترة من الجدولة المحلية؟", function () {
+        list.splice(+b.dataset.schedDel, 1); store.set("wifiSchedules", list); renderSchedules(); toast("حُذفت الفترة."); }); }; });
+  }
+  function bindServiceSuite() {
+    var suite = $("#controlSuite");
+    var obs = new MutationObserver(function () {
+      var sup = $("#view-support"); if (suite && sup) suite.classList.toggle("hidden", sup.classList.contains("hidden"));
+    });
+    var sup = $("#view-support"); if (sup) obs.observe(sup, { attributes: true, attributeFilter: ["class"] });
+    if (suite && sup) suite.classList.toggle("hidden", sup.classList.contains("hidden"));
+    var rc = $("#refreshControlBtn"); if (rc) rc.onclick = refreshControl;
+    ["heroSpeedBtn", "hubSpeedBtn"].forEach(function (id) { var b = document.getElementById(id);
+      if (b) b.onclick = function () { show("home"); var s = $("#homeSpeedBtn"); if (s) s.click(); }; });
+    var add = $("#addSchedBtn"); if (add) add.onclick = function () {
+      var label = $("#schedLabel").value.trim() || "فترة إيقاف", from = $("#schedFrom").value, to = $("#schedTo").value;
+      if (!from || !to || from === to) { toast("حدد وقت بداية ونهاية مختلفين للفترة."); return; }
+      var list = store.get("wifiSchedules", []); list.push({ label: label, from: from, to: to });
+      store.set("wifiSchedules", list); renderSchedules();
+      toast("أُضيفت فترة «" + label + "» محليًا؛ التطبيق على المودم بزر التطبيق."); };
+    var ap = $("#applySchedBtn"); if (ap) ap.onclick = function () {
+      var list = store.get("wifiSchedules", []);
+      if (!list.length) { toast("أضف فترة جدولة واحدة على الأقل أولًا."); return; }
+      confirmAction("تحذير: تطبيق جدولة الواي فاي", "ستُطبق " + list.length + " فترة إيقاف يوميًا على الواي فاي. زر «إلغاء الجدولة» هو المعاكس. متابعة؟", function () {
+        applyUnproven("wifi.schedule.multi", { periods: list }, "تطبيق الجدولة", $("#schedStatus")); }); };
+    var cl = $("#clearSchedBtn"); if (cl) cl.onclick = function () {
+      confirmAction("إلغاء الجدولة", "إلغاء كل فترات إيقاف الواي فاي والعودة للتشغيل الدائم؟", function () {
+        applyUnproven("wifi.schedule.multi", { periods: [] }, "إلغاء الجدولة", $("#schedStatus")).then(function (r) {
+          if (r && r.ok) { store.set("wifiSchedules", []); renderSchedules(); } }); }); };
+    renderSchedules();
+    // Daily network tip (deterministic by Riyadh date)
+    var tips = ["ضع المودم في مكان مرتفع ومفتوح بعيدًا عن الجدران السميكة لتحسين التغطية.",
+      "غيّر كلمة مرور الواي فاي دوريًا ولا تشاركها إلا عبر شبكة الضيوف.",
+      "أعد تشغيل المودم مرة أسبوعيًا في وقت لا تحتاج فيه الإنترنت.",
+      "قرّب الأجهزة المهمة من المودم أو صلها بسلك لثبات أعلى.",
+      "سمِّ أجهزتك في NetPro لتعرف أي جهاز يستهلك شبكتك بسرعة.",
+      "فعّل شبكة الضيوف لزوارك وأوقفها بعد مغادرتهم.",
+      "جدول إيقاف الواي فاي وقت المذاكرة والنوم لراحة الأسرة."];
+    var day = Math.floor(Date.now() / 86400000);
+    var tip = $("#dailyTip"); if (tip) tip.textContent = tips[day % tips.length];
+    var td = $("#dailyTipDate"); if (td) td.textContent = new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh", weekday: "long", day: "numeric", month: "long" }).format(new Date());
+    // Tech news (real, sourced; honest empty state)
+    var news = $("#techNews");
+    if (news) fetch("https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=5").then(function (r) { return r.json(); })
+      .then(function (j) { var hits = (j.hits || []).filter(function (h) { return h.title; }).slice(0, 5);
+        news.innerHTML = hits.length ? "<ul>" + hits.map(function (h) {
+          return '<li><a href="' + esc(h.url || ("https://news.ycombinator.com/item?id=" + h.objectID)) + '" target="_blank" rel="noopener">' + esc(h.title) + "</a> <small>— Hacker News</small></li>"; }).join("") + "</ul>"
+          : "<p>لا أخبار متاحة الآن من المصدر.</p>"; })
+      .catch(function () { news.innerHTML = "<p>تعذر جلب الأخبار الآن؛ تحقق من الإنترنت وحدّث الصفحة. لا نعرض أخبارًا وهمية.</p>"; });
+    // Podcast latest episode play button
+    var audio = null, ep = null, pBtn = $("#podcastBtn");
+    fetch("https://halshuhib.github.io/netguard-pro/podcast/latest.json").then(function (r) { return r.json(); })
+      .then(function (j) { ep = j; var t = $("#podcastTitle");
+        if (t) t.textContent = j.title || "أحدث حلقة تك الخليج"; })
+      .catch(function () { var t = $("#podcastTitle"); if (t) t.textContent = "تعذر جلب أحدث حلقة الآن"; });
+    if (pBtn) pBtn.onclick = function () {
+      if (!ep || !(ep.audioUrl || ep.url || ep.spotifyUrl)) { toast("أحدث حلقة لم تُجلب بعد؛ انتظر لحظات أو حدّث الصفحة."); return; }
+      if (audio && !audio.paused) { audio.pause(); pBtn.textContent = "▶"; return; }
+      if (!audio && ep.audioUrl) { audio = new Audio(ep.audioUrl);
+        audio.ontimeupdate = function () { var el = $("#podcastTime");
+          if (el) el.textContent = Math.floor(audio.currentTime / 60) + ":" + String(Math.floor(audio.currentTime % 60)).padStart(2, "0"); };
+        audio.onended = function () { pBtn.textContent = "▶"; }; }
+      if (audio) { audio.play().then(function () { pBtn.textContent = "⏸"; })
+        .catch(function () { window.open(ep.spotifyUrl || ep.url, "_blank"); }); }
+      else window.open(ep.spotifyUrl || ep.url, "_blank");
+    };
+  }
+  bindServiceSuite();
 
   // ---- PWA install + service worker ----
   var deferredInstall = null;

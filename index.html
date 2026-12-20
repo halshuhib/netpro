@@ -10,14 +10,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="NetPro">
 <title>نت برو NetPro — إدارة مودم منزلك ببساطة</title>
-<meta name="description" content="بيتي والتحكم وحسابي: حالة شبكتك وسرعتها وربط مودمك ببساطة، دون حظر أجهزة.">
+<meta name="description" content="بيتي والتحكم وحسابي: حالة شبكتك وسرعتها وربط مودمك ببساطة، مع حظر وفك حظر بطلبك.">
 <link rel="stylesheet" href="assets/app.css?v=3161">
-<link rel="stylesheet" href="assets/console.css?v=3180">
+<link rel="stylesheet" href="assets/console.css?v=3190">
 </head>
 <body data-theme="mint">
 <header class="top">
 <div class="wrap topbar">
-  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">نت برو NetPro<small>مركز إدارة المنزل · واجهة 3.18</small></div></div>
+  <div class="portal-brand"><span class="portal-house" aria-hidden="true">🏠<i>📶</i></span><div class="logo">نت برو NetPro<small>مركز إدارة المنزل · واجهة 3.19</small></div></div>
   <span class="portal-system-status" id="portalSystemStatus"><span class="status-dot"></span> حالة الأنظمة: --</span>
   <nav class="main" id="mainNav">
     <button data-view="home" class="active">🏠 بيتي</button>
@@ -30,6 +30,7 @@
     <option value="mint">ثيم النعناع</option><option value="sky">ثيم السماء</option><option value="sand">ثيم الرمال</option>
   </select>
 </div>
+<div class="podcast-bar"><div class="wrap podcast-inner"><button class="podcast-toggle" id="podcastBtn" type="button" aria-label="تشغيل أحدث حلقة تك الخليج">▶</button><span class="podcast-label">🎙️ تك الخليج</span><span class="podcast-title" id="podcastTitle">جارٍ جلب أحدث حلقة…</span><span class="podcast-time" id="podcastTime">--</span></div></div>
 <div class="wrap clockbar"><span id="liveClock" aria-live="off">🕐 جارٍ ضبط الساعة بتوقيت الرياض…</span></div>
 </header>
 
@@ -47,7 +48,7 @@
 <section class="nc-console" aria-label="لوحة المنزل">
   <div class="nc-hero">
     <div class="nc-hero-copy">
-      <div class="nc-eyebrow"><span class="nc-mark"></span> مركز الشبكة المنزلية <span class="nc-version">NETPRO 3.18</span></div>
+      <div class="nc-eyebrow"><span class="nc-mark"></span> مركز الشبكة المنزلية <span class="nc-version">NETPRO 3.19</span></div>
       <h1>شبكة منزلك،<br>في لوحة واحدة.</h1>
       <p>لوحة واحدة لمتابعة الإنترنت وإدارة الواي فاي وتنظيم استخدام الأسرة.</p>
       <div class="nc-actions"><button type="button" class="nc-primary" id="ncConnect">ربط المودم</button><button type="button" class="nc-secondary" id="ncTest">اختبر السرعة</button></div>
@@ -134,6 +135,9 @@
 </details>
 </div>
 
+<section class="grid vibrant-extra"><div class="card tip-card"><h3>💡 نصيحة شبكات اليوم</h3><p id="dailyTip">--</p><small id="dailyTipDate"></small></div>
+<div class="card news-card"><h3>📰 آخر الأخبار التقنية</h3><div id="techNews"><p>جارٍ جلب آخر الأخبار…</p></div><small>المصدر مع كل خبر؛ عند تعذر الجلب لا أخبار وهمية.</small></div>
+<div class="card free-card"><h3>🎁 خدمات مجانية ودعائية</h3><p>فحص سرعة وQR ضيوف وفحص دعم المودم ونصيحة يومية — دون حد يومي.</p><p><button class="btn" type="button" data-go="support">استكشف الخدمات</button></p></div></section>
 <!-- SUPPORT CHECK -->
 <div id="view-support" class="hidden">
   <div class="card support-card">
@@ -173,6 +177,14 @@
   </div>
 </div>
 
+<section class="card control-suite" id="controlSuite"><h2>🎛️ خدمات التحكم المتقدمة</h2><p>ربط H155 مثبت. تغيير اسم الشبكة فعلي عبر الوسيط؛ رقم الاتصال والجدولة المتعددة والحظر تظهر «قيد الإثبات» حتى تثبت حيًا. تحذير قبل المؤثر وزر معاكس لكل إجراء.</p>
+<p><button class="btn" id="refreshControlBtn" type="button">🔄 تحديث الشبكات والأجهزة</button> <span id="controlStatus" aria-live="polite"></span></p>
+<h3>📶 الشبكات — الاسم ورقم الاتصال</h3><div id="networksBox"><div class="notice">اربط H155 ثم اضغط تحديث؛ لا شبكات وهمية.</div></div>
+<h3>📱 الأجهزة — الاسم والنوع والتسمية والحظر</h3><div id="controlDevicesBox"><div class="notice">لا أجهزة مقروءة بعد.</div></div>
+<h3>⏰ جدولة الواي فاي — فترات إيقاف متعددة يوميًا</h3><p>صلاة، مذاكرة، نوم… الحفظ المحلي فوري والتطبيق على المودم قيد الإثبات.</p>
+<div class="row"><div><label>اسم الفترة</label><input id="schedLabel" placeholder="وقت المذاكرة"></div><div><label>يبدأ الإيقاف</label><input id="schedFrom" type="time" value="19:00"></div><div><label>ينتهي</label><input id="schedTo" type="time" value="21:00"></div></div>
+<p><button class="btn" id="addSchedBtn" type="button">➕ إضافة فترة</button> <button class="btn warn" id="applySchedBtn" type="button">تطبيق الجدولة على المودم</button> <button class="btn ghost" id="clearSchedBtn" type="button">إلغاء الجدولة (المعاكس)</button></p>
+<div id="schedList"></div><div id="schedStatus" aria-live="polite"></div></section>
 <!-- PLANS -->
 <div id="view-plans" class="hidden">
   <h2>الباقات</h2>
@@ -262,8 +274,8 @@
 </main>
 
 <footer class="portal-footer"><div class="wrap portal-footer-inner">
-  <span>الإصدار v3.18.0</span>
-  <span>جميع الحقوق محفوظة - بوابة إدارة الشبكة المنزلية الذكية ©2026 — لا حظر أجهزة، وكلمة مرور مودمك تبقى على جهازك فقط</span>
+  <span>الإصدار v3.19.0</span>
+  <span>جميع الحقوق محفوظة - بوابة إدارة الشبكة المنزلية الذكية ©2026 — كلمة مرور مودمك تبقى على جهازك فقط</span>
   <span>آخر تحديث: <span id="footerUpdated">--</span></span><button class="btn ghost" type="button" data-go="terms">الشروط والسياسات</button>
 </div></footer>
 
@@ -313,11 +325,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=3180"></script>
+<script src="assets/core.js?v=3190"></script>
 <script src="assets/insights.js?v=3161"></script>
 <script src="assets/cloud.js?v=3171"></script>
-<script src="assets/app.js?v=3180"></script>
-<script src="assets/console-data.js?v=3180"></script>
-<script src="assets/console.js?v=3180"></script>
+<script src="assets/app.js?v=3190"></script>
+<script src="assets/console-data.js?v=3190"></script>
+<script src="assets/console.js?v=3190"></script>
 </body>
 </html>

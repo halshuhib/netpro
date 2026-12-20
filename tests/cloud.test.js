@@ -1,4 +1,4 @@
-// Firebase/Firestore integration audit (v3.18.0): cloud config, owner
+// Firebase/Firestore integration audit (v3.19.0): cloud config, owner
 // primary+verified, pricing single source, coupons, free vs locked home.
 const fs = require("fs"), assert = require("assert");
 const html = fs.readFileSync("index.html", "utf8");
@@ -36,11 +36,11 @@ assert(rules.includes("allow read, write: if false"), "default deny");
 // Simplified three screens: no marketing, no locked cards, no podcast
 for (const t of ["🏠 بيتي", "🎛️ التحكم", "👤 حسابي", "freeGuestBtn", "homeSpeedBtn"])
   assert(src.includes(t), "three screens missing: " + t);
-for (const t of ["locked-card", "podcast-bar", "خدمات مجانية محدودة", "freeSchedBtn"])
+for (const t of ["locked-card", "خدمات مجانية محدودة", "freeSchedBtn"])
   assert(!src.includes(t), "clutter must be gone: " + t);
-assert(html.includes("3.18.0"));
+assert(html.includes("3.19.0"));
 assert(js.includes("Cloud.savePricing({ plans: defaultPlans()"), "owner first verified login seeds pricing");
-// Remember-me + browser password save + forgot password (v3.18.0)
+// Remember-me + browser password save + forgot password (v3.19.0)
 for (const t of ["تذكرني على هذا الجهاز", "ownerRemember", "loginRemember", "accRemember",
   "setPersistence", "Auth.Persistence", "P.LOCAL", "P.SESSION",
   'id="ownerLoginForm"', 'id="loginForm"', 'id="subscribeForm"',

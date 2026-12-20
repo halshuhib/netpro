@@ -11,7 +11,7 @@ Security model:
 - CORS restricted to the NetPro Pages origin and localhost pages.
 - Modem password lives only in this process memory; disconnect wipes it.
 - H155 guest toggle is adapter-backed with verify/rollback; other writes return 409 until proven live.
-- No device blocking exists in this product.
+- Device block/unblock user-requested; 409 until proven.
 """
 import argparse, http.client, json, os, re, secrets, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.18.0"
+VERSION = "3.19.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -383,7 +383,8 @@ def dashboard_data():
 
 WRITE_ACTIONS = {"wifi.rename", "wifi.update", "wifi.schedule", "dns.update", "qos.update", "modem.reboot",
                  "device.update", "device.schedule", "device.sites", "device.reset",
-                 "mode.apply", "guest.update", "modem.backup", "modem.restore", "modem.reboot.schedule"}  # never device.block
+                 "mode.apply", "guest.update", "modem.backup", "modem.restore", "modem.reboot.schedule",
+                 "network.update", "wifi.schedule.multi", "device.block", "device.unblock"}
 
 def run_launcher(arg, extra=None):
     launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "netpro_launcher.py")
@@ -781,9 +782,9 @@ class Handler(BaseHTTPRequestHandler):
                     "message": ("شُغّلت شبكة الضيوف على المودم وتُحقق منها." if data["enabled"]
                                 else "أُوقفت شبكة الضيوف على المودم وتُحقق منها.") +
                                " الزر المعاكس يعيدها للحالة السابقة."})
-            # Honest gate: other modem writes are not proven live yet.
-            return self.send_json(409, {"ok": False, "code": "capability_unproven",
-                "error": "هذا الإجراء لم يثبت على طراز مودمك حيًا بعد، فلن ندّعي تنفيذه. جرّبه في الشبكة التجريبية أو اطلب فحص دعم الطراز."})
+            labels={"network.update":"تغيير رقم اتصال الشبكة","wifi.schedule.multi":"جدولة الواي فاي متعددة الفترات","device.block":"حظر الجهاز","device.unblock":"فك حظر الجهاز"}
+            return self.send_json(409, {"ok": False, "code": "capability_unproven", "action": action,
+                "error": (labels.get(action,"هذا الإجراء")+" قيد الإثبات على H155: الربط مثبت، لكن هذه الكتابة لم تُثبت حيًا بعد، فلن ندّعي تنفيذها. الزر المعاكس جاهز عند إثباتها.")})
         return self.send_json(404, {"ok": False, "error": "غير موجود."})
 
 def pick_port(preferred):
