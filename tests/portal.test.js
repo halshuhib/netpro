@@ -8,8 +8,8 @@ const C = require("../assets/core.js");
 const src = html + js + fs.readFileSync("assets/cloud.js", "utf8");
 
 // 1) Marketing home + free services + support check before subscription
-for (const t of ["كيف تبدأ في 3 خطوات", "التحقق والربط — شاشة واحدة", "طلب اشتراك ذاتي",
-  "دخول نظام الشبكة", "لماذا نت برو؟", "خدمات مجانية محدودة", "داش بورد ديناميكي",
+for (const t of ["🏠 بيتي", "التحكم — فحص الدعم والربط", "طلب اشتراك ذاتي",
+  "دخول نظام الشبكة", "👤 حسابي", "QR واي فاي الضيوف",
   "renderSupportForm(v.cap)", "الطرازات المطلوبة"])
   assert(src.includes(t), "home/support missing: " + t);
 
@@ -37,22 +37,20 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(!src.includes("حسابك منفصل تمامًا") && src.includes("سيتعرف النظام على حسابك تلقائيًا"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.14.0"));
+assert(html.includes("3.15.0"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
-assert.deepStrictEqual(nav, ["home:الرئيسية", "support:التحقق والربط", "plans:الباقات"],
+assert.deepStrictEqual(nav, ["home:🏠 بيتي", "support:🎛️ التحكم", "subscribe:👤 حسابي"],
   "clean nav, single login button: " + nav);
 assert(html.includes('id="authBtn"') && html.includes('>دخول</button>'), "single login button");
 assert(!html.includes('data-view="login"') && !html.includes('data-view="owner"'), "no separate login buttons");
 for (const t of ["renderAuth()", "authLoginForm", "authEmail", "authPass", "authRemember",
   "نسيت كلمة المرور؟", "مشترك جديد", "updateAuthButton", "signOutAll",
   "يميّز النظام Administrator عن المشترك تلقائيًا", "Administrator", "خروج",
-  "liveClock", "Asia/Riyadh", "islamic-umalqura", "podcastBtn",
-  "تك الخليج — أحدث حلقة", "netguard-pro/podcast/latest.json", "podcastAudio",
-  "podcast-bar", "podcastProgress", "setInterval(loadPodcastLatest", "homeSpeedBtn", "افحص السرعة الآن",
-  "داش بورد فحص السرعة", "homeSpeedChart", "speed-chart", "/api/speedtest", "سجل آخر القياسات"])
-  assert(src.includes(t), "unified login/clock/podcast missing: " + t);
+  "liveClock", "Asia/Riyadh", "islamic-umalqura", "homeSpeedBtn", "افحص السرعة الآن",
+  "فحص سرعة الإنترنت الحقيقي", "homeSpeedChart", "speed-chart", "/api/speedtest", "سجل آخر القياسات"])
+  assert(src.includes(t), "unified login/clock missing: " + t);
 for (const t of ["platformOwner()", 'role: "platform_owner"', "حساب Administrator منشأ",
   "أول دخول", "ownerSetPass", "ownerLogin", "ownerLogout", "renderOwner()",
   "renderLogin()", "loginBtn", "دخول المشترك", "لا توجد كلمة مرور جاهزة في الكود",
@@ -65,23 +63,22 @@ assert(rules.includes("isPlatformOwner") && rules.includes("halshuhiyb@gmail.com
 
 for (const t of ["مركز التواصل", "تواصل جماعي", "الموافقون على الترويج فقط", "wa.me/",
   "أرشفة المشترك", "استعادة من الأرشفة", "الإحالات", "اعتماد الإحالة (+10 أيام للطرفين)",
-  "إشعاراتي", "تحديد مقروء", "خدمات مجانية محدودة", "FREE_LIMITS", "useFree",
-  "حد الخدمة المجانية اليومي", "مجاني محدود: فحصا سرعة يوميًا",
+  "إشعاراتي", "تحديد مقروء",
   "الإدارة المالية والفوترة", "إثبات سداد التحويل", "قيد مزدوج", "سجل القيود والتدقيق",
   "إشعار دائن", "عكس موثق بدل حذف", "تصدير التقرير المالي CSV",
   "طباعة / PDF الفاتورة", "مشاركة الفاتورة", "ليست فوترة ZATCA معتمدة",
   "الرقم الضريبي", "لا ضريبة عليك حاليًا", "بيانات السجل الضريبي", "ضريبة 15% إجبارية",
   "السعر شامل وتُستخرج منه", "شامل ضريبة القيمة المضافة", "دون أي إضافة فوق السعر المعلن", "invoiceQrData", "لا ضريبة إطلاقًا ولا تفعيل يدوي"])
-  assert(src.includes(t), "hisn-compatible/finance/free-limit missing: " + t);
+  assert(src.includes(t), "hisn-compatible/finance missing: " + t);
 const rules2 = fs.readFileSync("docs/firestore.rules", "utf8");
 for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}", "allow update, delete: if false"])
   assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
 
-// v3.14.0 owner current plan + subscriber extend/upgrade/expired + sidebar
+// v3.15.0 owner current plan + subscriber extend/upgrade/expired + sidebar
 for (const s of ["باقتي الحالية","Administrator","لا باقة اشتراك تشتريها","تمديد باقتي الحالية",
  "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة بوابة إدارة الشبكة المنزلية الذكية","قائمة Administrator Super Admin",
- "إدارة الباقات والاشتراكات","الدعم الفني","الخدمات السريعة","data-owner-jump"])
+ "إدارة الباقات والاشتراكات","الدعم الفني","data-owner-jump"])
   assert(src.includes(s), "v3.4 portal missing: " + s);
 const basic={id:"basic",name:"الأساسية",price:19}, family={id:"family",name:"العائلية",price:39};
 assert.strictEqual(C.planActionState({isOwner:true}).canSubscribe,false);
@@ -101,5 +98,5 @@ assert(!src.includes("فُعّلت باقتك.\" :"),"approval must not activate
 console.log("NETPRO SAAS PORTAL TESTS PASSED");
 for(const s of ["businessRecords","businessSectionHtml","مركز التقارير التنفيذية","businessCsvBtn","السياسات الـ17","data-biz-add","data-biz-archive"]) assert(src.includes(s)||rules.includes(s),"central business missing: "+s);
 console.log("NETPRO CENTRAL BUSINESS PORTAL TESTS PASSED");
-assert(!html.includes('<h3>المجانية</h3>') && html.includes('لا توجد باقة مجانية دائمة') && html.includes('تجربة 14 يومًا بالخدمات الأساسية'));
+assert(!html.includes('<h3>المجانية</h3>') && html.includes('لا توجد باقة مجانية دائمة') && html.includes('تجربة 14 يومًا بكامل الخدمات الأساسية'));
 assert(js.includes('إلغاء التجديد فقط') && js.includes('اشتراكك المدفوع مستمر حتى'));

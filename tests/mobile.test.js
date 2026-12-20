@@ -5,7 +5,7 @@ const js = fs.readFileSync('assets/app.js', 'utf8');
 const core = fs.readFileSync('assets/core.js', 'utf8');
 
 // Version
-assert(html.includes('3.14.0') && core.includes('"3.14.0"'), 'version 3.14.0');
+assert(html.includes('3.15.0') && core.includes('"3.15.0"'), 'version 3.15.0');
 assert(!html.includes('مالك المنصة') && !js.includes('مالك المنصة'), 'Administrator label only');
 
 // PWA: manifest + service worker exist and are linked
@@ -21,21 +21,18 @@ assert(html.includes('theme-color') && html.includes('viewport-fit=cover'), 'the
 assert(js.includes('serviceWorker.register("sw.js")'), 'sw registered');
 assert(js.includes('beforeinstallprompt') && js.includes('mobileInstallBtn'), 'install prompt wired');
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert(sw.includes('netpro-shell-v3.14.0') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
+assert(sw.includes('netpro-shell-v3.15.0') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
 
 // Mobile bottom nav + mobile services present and wired
 assert(html.includes('mobile-bottom-nav'), 'bottom nav present');
-for (const t of ['الرئيسية', 'التحقق', 'الباقات', 'حسابي']) assert(html.includes(t), 'bottom nav ' + t);
+for (const t of ['بيتي', 'التحكم', 'حسابي']) assert(html.includes(t), 'bottom nav ' + t);
 assert(html.indexOf('mobile-bottom-nav') < html.indexOf('assets/app.js'), 'bottom nav parsed before app.js binds its buttons');
-assert(html.includes('id="mobileAccountBtn"') && js.includes('mobileAccountBtn'), 'account button wired');
-assert(html.includes('خدمات الجوال') && html.includes('mobile-services'), 'mobile services section');
-for (const t of ['فحص دعم المودم', 'قياس السرعة', 'مساعد الإصلاح', 'QR ضيوف الواي فاي', 'تذكيرات وتنبيهات الجوال'])
-  assert(html.includes(t), 'mobile service ' + t);
-assert(js.includes('data-mobile-jump') && js.includes('showHomePanel'), 'mobile jump wired to existing panels');
+assert(!html.includes('mobile-services'), 'no mobile services clutter');
+for (const t of ['فحص سرعة الإنترنت الحقيقي', 'QR واي فاي الضيوف'])
+  assert(html.includes(t), 'home service ' + t);
 
-// Notifications: honest opt-in, no server-push promise
-assert(js.includes('Notification.requestPermission') && js.includes('mobileNotify'), 'notification opt-in + stored pref');
-assert(html.includes('لا توجد إشعارات خادم'), 'honest notification wording');
+// No notification clutter in simplified portal
+assert(!js.includes('mobileNotify'), 'notification clutter removed');
 
 // Desktop unaffected: mobile UI hidden by default and above 820px; mobile rules scoped
 assert(css.includes('.mobile-only,.mobile-bottom-nav{display:none}'), 'mobile UI hidden by default');

@@ -90,13 +90,13 @@
     var label = btnLabel(el), seq = ++actionSeq;
     var isDownload = el.tagName === "A" && el.hasAttribute("download");
     var navTarget = el.dataset ? (el.dataset.view || el.dataset.go || null) : null;
-    var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye") || el.id === "podcastBtn" || el.id === "homeSpeedBtn";
+    var isToggle = el.hasAttribute("data-day") || el.hasAttribute("data-dev-day") || el.hasAttribute("data-eye") || el.id === "homeSpeedBtn";
     // Silent navigation (Dana/Khaled): moving between sections/tabs/side
     // menus shows NO status message at all; the new section is the result.
     var isNav = !!navTarget || el.hasAttribute("data-tab") || el.hasAttribute("data-auth-tab") ||
       el.hasAttribute("data-open-auth") || el.id === "authModalClose" ||
       el.hasAttribute("data-owner-jump") ||
-      el.hasAttribute("data-home-jump") || el.hasAttribute("data-mobile-jump") || el.id === "mobileAccountBtn" || el.id === "sideToggle" ||
+      el.id === "sideToggle" ||
       !!(el.closest && (el.closest(".side-nav") || el.closest("#mainNav")));
     if (isNav || isToggle || el.id === "wizNext" || el.id === "wizRestart" || el.id === "autoStartBtn" || el.id === "autoStartBtn2" || el.id === "autoStopBtn") {
       actionSeq++; clearActionBusy(activeActionEl); hideActionStatus(); return;
@@ -171,7 +171,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3140#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3150#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -223,7 +223,7 @@
       if (el) el.classList.toggle("hidden", v !== view);
     });
     ensureViewContent(view);
-    var navView = (view === "system" || view === "dash" || view === "login" || view === "owner" || view === "subscribe") ? "auth" : view;
+    var navView = (view === "system" || view === "dash" || view === "login" || view === "owner" || view === "plans" || view === "terms") ? "subscribe" : view;
     document.querySelectorAll("#mainNav button").forEach(function (b) {
       b.classList.toggle("active", b.dataset.view === navView ||
         (b.id === "authBtn" && navView === "auth"));
@@ -284,22 +284,8 @@
     requestPasswordReset($("#authResetEmail").value, $("#authResetSend"),
       $("#authResetModalStatus"));
   };
-  document.querySelectorAll("#mainNav button").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
+  document.querySelectorAll("#mainNav button[data-view]").forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });
   document.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
-  // v3.9.2 compact home: sidebar switches panels (tabs), no long scroll.
-  function showHomePanel(name) {
-    document.querySelectorAll("[data-home-panel]").forEach(function (p) {
-      p.classList.toggle("hidden", p.dataset.homePanel !== name);
-    });
-    document.querySelectorAll(".home-side [data-home-jump]").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.homeJump === name);
-    });
-  }
-  document.querySelectorAll("[data-home-jump]").forEach(function (b) { b.onclick = function () {
-    showHomePanel(b.dataset.homeJump);
-    var lay = document.querySelector(".home-layout");
-    if (lay) lay.scrollIntoView({ behavior: "auto", block: "start" });
-  }; });
   var sideToggle = $("#sideToggle");
   if (sideToggle) sideToggle.onclick = function () {
     var nav = $("#dashTabs"), open = nav.classList.toggle("open");
@@ -358,31 +344,7 @@
   // ---- free homepage tools (real, no account) ----
   function bindFreeTools() {
     var b;
-    b = document.getElementById("freeSchedBtn"); if (b) b.onclick = function () { if (!useFree("schedule", "حاسبة جدولة الواي فاي")) return;
-      var sched = { enabled: true, days: [0,1,2,3,4,5,6],
-        on: document.getElementById("freeSchedOn").value, off: document.getElementById("freeSchedOff").value, overrideUntil: null };
-      var st = C.wifiStateAt(sched, new Date());
-      document.getElementById("freeSchedOut").innerHTML = '<div class="notice">الشبكة الآن <strong>' +
-        (st.on ? "تعمل" : "متوقفة") + "</strong>" + (st.next ? "، والموعد التالي " + st.next.toLocaleString("ar-SA") : "") +
-        ". تطبيقها فعليًا على مودمك خدمة اشتراك بعد إثبات طرازه.</div>";
-      toast("حُسبت الجدولة مجانًا: الشبكة " + (st.on ? "تعمل الآن" : "متوقفة الآن") + ".");
-    };
-    b = document.getElementById("freeCovBtn"); if (b) b.onclick = function () { if (!useFree("coverage", "فاحص تغطية الغرفة")) return;
-      var sig = +document.getElementById("freeCovSignal").value;
-      if (!(sig >= -100 && sig <= -20)) return toast("أدخل إشارة بين -100 و -20 dBm.");
-      var v = C.coverageVerdict([{ room: "غرفتك", signalDbm: sig }]);
-      document.getElementById("freeCovOut").innerHTML = '<div class="notice ' + (v.weak.length ? "warn" : "") + '">' +
-        esc(v.label) + " عند " + sig + " dBm" + (v.weak.length ? "؛ قرّب الموسّع أو انقل المودم." : "؛ إشارة جيدة.") + "</div>";
-      toast("فحص التغطية المجاني: " + v.label + ".");
-    };
-    b = document.getElementById("freeDnsBtn"); if (b) b.onclick = function () { if (!useFree("dns", "دليل DNS العائلي")) return;
-      document.getElementById("freeDnsOut").innerHTML = '<div class="notice" style="text-align:start"><strong>دليل DNS العائلي المجاني:</strong><ol>' +
-        "<li>ادخل صفحة مودمك من متصفحك بعنوانه المعتاد.</li><li>ابحث عن إعدادات DNS في قسم الإنترنت/WAN.</li>" +
-        "<li>اختر DNS عائليًا آمنًا من مزودك أو خدمة ترشيح موثوقة، واحفظ.</li>" +
-        "<li>أعد تشغيل المودم مرة واحدة وجرّب موقعًا محظورًا.</li></ol>إدارة المواقع لكل جهاز وجدولتها تلقائيًا خدمة اشتراك.</div>";
-      toast("ظهر دليل DNS العائلي المجاني أسفل البطاقة.");
-    };
-    b = document.getElementById("freeGuestBtn"); if (b) b.onclick = function () { if (!useFree("qr", "QR واي فاي الضيوف الأساسي")) return;
+    b = document.getElementById("freeGuestBtn"); if (b) b.onclick = function () {
       var ssid = document.getElementById("freeGuestSsid").value.trim();
       var pass = document.getElementById("freeGuestPass").value;
       if (!ssid) return toast("أدخل اسم شبكة الضيوف.");
@@ -392,10 +354,9 @@
         document.getElementById("freeGuestOut").innerHTML = '<div class="qr-box">' + matrix.map(function (row) {
           return '<div class="qr-row">' + row.map(function (c) { return '<span class="' + (c ? "on" : "") + '"></span>'; }).join("") + "</div>";
         }).join("") + "</div><p>امسح QR للانضمام لشبكة " + esc(ssid) + ". وُلّد محليًا ولم يُرسل لأي خادم.</p>";
-        toast("وُلّد QR ضيوف مجاني لشبكة " + ssid + ".");
+        toast("وُلّد QR ضيوف لشبكة " + ssid + ".");
       } catch (e) { toast(e.message); }
     };
-    b = document.getElementById("freeDiagBtn"); if (b) b.onclick = function () { if (!useFree("diag", "مساعد تشخيص سريع")) return; runSelfTest(); };
   }
   bindFreeTools();
 
@@ -530,7 +491,7 @@
   function bindHomeSpeed() {
     var btn = $("#homeSpeedBtn"); if (!btn) return;
     renderHomeSpeed(null); updateFreeCounters();
-    btn.onclick = function () { if (!useFree("speed", "فحص السرعة")) return;
+    btn.onclick = function () {
       var status = $("#homeSpeedStatus");
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner light"></span> جارٍ فحص السرعة الحقيقي…';
@@ -659,76 +620,6 @@
     }
     tick(); setInterval(tick, 1000);
   }
-  var PODCAST_LATEST_URL = "https://halshuhib.github.io/netguard-pro/podcast/latest.json";
-  var podcastEpisode = null;
-  function fmtClock(sec) {
-    if (!isFinite(sec) || sec < 0) return "--:--";
-    sec = Math.floor(sec);
-    return Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2);
-  }
-  function podcastUi() {
-    var audio = $("#podcastAudio"), btn = $("#podcastBtn");
-    if (!audio || !btn) return;
-    var playing = !audio.paused && !audio.ended;
-    btn.textContent = playing ? "⏸" : "▶";
-    btn.setAttribute("aria-pressed", playing ? "true" : "false");
-    btn.setAttribute("aria-label", (playing ? "إيقاف" : "تشغيل") + " أحدث حلقة تك الخليج");
-    var prog = $("#podcastProgress"), time = $("#podcastTime");
-    if (prog && isFinite(audio.duration) && audio.duration > 0) {
-      prog.disabled = false;
-      if (document.activeElement !== prog) prog.value = Math.round(audio.currentTime / audio.duration * 1000);
-    }
-    if (time) time.textContent = fmtClock(audio.currentTime) + " / " + fmtClock(audio.duration);
-  }
-  function loadPodcastLatest() {
-    var title = $("#podcastTitle"); if (!title) return Promise.resolve(null);
-    return fetch(PODCAST_LATEST_URL + "?t=" + Date.now(), { cache: "no-store" })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (ep) {
-        var changed = !podcastEpisode || podcastEpisode.audioUrl !== ep.audioUrl;
-        podcastEpisode = ep;
-        title.textContent = "أحدث حلقة: " + (ep.title || "حلقة اليوم") + (ep.date ? " (" + ep.date + ")" : "");
-        title.title = title.textContent;
-        var audio = $("#podcastAudio");
-        if (audio && changed && ep.audioUrl && audio.paused) { audio.src = ep.audioUrl; audio.load(); }
-        podcastUi();
-        return ep;
-      }).catch(function () {
-        if (!podcastEpisode) { title.textContent = "أحدث حلقة — تعذر جلبها الآن"; title.title = title.textContent; }
-        return null;
-      });
-  }
-  function bindPodcast() {
-    var btn = $("#podcastBtn"), audio = $("#podcastAudio"), prog = $("#podcastProgress");
-    if (!btn || !audio) return;
-    loadPodcastLatest();
-    setInterval(loadPodcastLatest, 15 * 60 * 1000);
-    ["play", "pause", "ended", "loadedmetadata", "durationchange"].forEach(function (ev) {
-      audio.addEventListener(ev, podcastUi);
-    });
-    audio.addEventListener("timeupdate", podcastUi);
-    if (prog) prog.addEventListener("input", function () {
-      if (isFinite(audio.duration) && audio.duration > 0)
-        audio.currentTime = Number(prog.value) / 1000 * audio.duration;
-      podcastUi();
-    });
-    btn.onclick = function () {
-      if (!audio.paused && !audio.ended) { audio.pause(); podcastUi(); return; }
-      var play = function (ep) {
-        if (!ep || !ep.audioUrl) return toast("تعذر جلب أحدث حلقة تك الخليج الآن؛ تحقق من الإنترنت ثم أعد المحاولة.");
-        if (audio.getAttribute("src") !== ep.audioUrl) { audio.src = ep.audioUrl; }
-        audio.play().then(podcastUi).catch(function () {
-          podcastUi();
-          toast("تعذر تشغيل الحلقة الآن؛ اضغط زر التشغيل مرة أخرى.");
-        });
-      };
-      if (podcastEpisode) play(podcastEpisode);
-      else loadPodcastLatest().then(play);
-    };
-    podcastUi();
-  }
-  startClock(); bindPodcast();
-
   // ---- unified login: one «دخول» button, owner vs subscriber by email ----
   function signedInRole() {
     if (ownerSession && cloudUser && Cloud && Cloud.isOwner(cloudUser))
@@ -4032,19 +3923,7 @@
     });
   }
 
-  // ---- v3.14.0 mobile batch (PWA, bottom nav, mobile services, notifications) ----
-  document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
-    b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
-      var t = document.getElementById(b.dataset.mobileTarget || "") ||
-        document.querySelector('[data-home-panel="' + b.dataset.mobileJump + '"]');
-      if (t) { setTimeout(function () { t.scrollIntoView({ behavior: "auto", block: "start" }); }, 90);
-        t.classList.add("mobile-flash"); setTimeout(function () { t.classList.remove("mobile-flash"); }, 1600); } };
-  });
-  var mobileAccountBtn = $("#mobileAccountBtn");
-  if (mobileAccountBtn) mobileAccountBtn.onclick = function () {
-    if (typeof signedInRole === "function" && signedInRole()) show("subscribe");
-    else openAuthModal("login");
-  };
+  // ---- PWA install + service worker ----
   var deferredInstall = null;
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault(); deferredInstall = e;
@@ -4059,31 +3938,6 @@
       deferredInstall = null; mobileInstallBtn.classList.add("hidden");
     });
   };
-  function notifyStateText() {
-    var el = $("#mobileNotifyState"); if (!el) return;
-    if (!("Notification" in window)) { el.textContent = "متصفح هذا الجوال لا يدعم التنبيهات"; return; }
-    el.textContent = Notification.permission === "granted" ? "مفعّلة على هذا الجوال ✅ — اضغط لإرسال تنبيه تجريبي"
-      : Notification.permission === "denied" ? "محظورة من إعدادات المتصفح؛ فعّلها من إعدادات الموقع"
-      : "اضغط للتفعيل على هذا الجوال";
-  }
-  var mobileNotifyBtn = $("#mobileNotifyBtn");
-  if (mobileNotifyBtn) mobileNotifyBtn.onclick = function () {
-    if (!("Notification" in window)) { toast("متصفح هذا الجوال لا يدعم التنبيهات؛ جرّب تثبيت NetPro كتطبيق أو متصفحًا آخر."); return; }
-    function fire() {
-      try { new Notification("NetPro", { body: "تنبيهات الجوال مفعّلة. تعمل أثناء فتح البوابة أو بعد تثبيتها كتطبيق.", icon: "assets/icons/icon-192.png" }); }
-      catch (e) { toast("تعذر إظهار التنبيه على هذا الجوال؛ تحقق من إعدادات إشعارات المتصفح."); return; }
-      store.set("mobileNotify", true); notifyStateText();
-      toast("فُعّلت تنبيهات الجوال على هذا الجهاز.");
-    }
-    if (Notification.permission === "granted") fire();
-    else if (Notification.permission === "denied") toast("التنبيهات محظورة لهذا الموقع من إعدادات المتصفح؛ فعّلها من إعدادات الموقع ثم عد هنا.");
-    else Notification.requestPermission().then(function (r) {
-      notifyStateText();
-      if (r === "granted") fire();
-      else toast("لم تُفعَّل التنبيهات؛ يمكنك تفعيلها لاحقًا من نفس الزر.");
-    });
-  };
-  notifyStateText();
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
