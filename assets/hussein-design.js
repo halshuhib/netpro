@@ -84,6 +84,9 @@ function renderState(){
   if(main[1]&&$("wifi5"))$("wifi5").value=main[1].ssid;
   else if(main[0]&&$("wifi5"))$("wifi5").value=main[0].ssid;
   if(guest&&$("guestSsid"))$("guestSsid").value=guest.ssid;
+  var five=main[1]||null;
+  if($("wifi5Status"))$("wifi5Status").textContent=five?("حالة 5GHz: "+(five.enabled?"تعمل الآن ✓":"موقوفة في المودم — اضغط تشغيل شبكة 5GHz")):"حالة 5GHz: لم تظهر شبكة ثانية من المودم";
+  if($("wifi5Toggle"))$("wifi5Toggle").textContent=five&&five.enabled?"إيقاف شبكة 5GHz":"تشغيل شبكة 5GHz";
   badge("الحالة: متصل فعليًا ("+(modem.address||"")+")",true);
   var dc=$("disconnectModemBtn");if(dc)dc.classList.remove("hidden");
   var sum=$("modemRealSummary");if(sum)sum.innerHTML="<div><strong>عنوان المودم:</strong> <span dir='ltr'>"+esc(modem.address||"--")+"</span></div>"+
@@ -370,6 +373,15 @@ window.saveWifiNames=function(){
  if(!jobs.length){toast("لا تغيير في أسماء الشبكات");return}
  pair().then(function(){return Promise.all(jobs)}).then(function(){toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
  .catch(function(e){toast("تعذر تغيير الاسم: "+e.message)});};
+window.toggleWifi5=function(btn){
+ var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest}),five=main[1];
+ if(!five){toast("اربط المودم أولًا؛ لم تظهر شبكة 5GHz من المودم");return}
+ var target=!five.enabled;
+ if(!confirm((target?"تشغيل":"إيقاف")+" شبكة 5GHz ("+five.ssid+") على المودم فعليًا؟"))return;
+ var done=busy(btn,"جارٍ التنفيذ على المودم…");
+ pair().then(function(){return req("/api/apply",{action:"network.update",indexes:five.indexes,enabled:target,confirmed:true},25000)})
+ .then(function(){toast(target?"شُغّلت شبكة 5GHz وتُحقق منها":"أُوقفت شبكة 5GHz وتُحقق منها");return refreshServices(false);})
+ .catch(function(e){toast("تعذر تغيير حالة 5GHz: "+e.message)}).finally(done);};
 window.openModemPage=function(){var ip=(state&&state.modem&&state.modem.address)||wiz.address;if(!ip){toast("اربط المودم أولًا بالمعالج حتى نعرف عنوانه الحقيقي");startModemWizard();return}window.open("http://"+ip,"_blank");};
 window.reportUnsupported=function(){
  var ip=(state&&state.modem&&state.modem.address)||wiz.address;
