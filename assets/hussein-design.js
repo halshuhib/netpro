@@ -448,7 +448,9 @@ window.choosePlan=function(plan,price){
 function loadAdmin(){
  return Promise.all([cloud().listSubscribers(),cloud().allRequests(),cloud().allTickets(),cloud().listModelRequests()])
  .then(function(a){
-  var subs=a[0],reqs=a[1],tickets=a[2],models=a[3];
+  var allSubs=a[0],reqs=a[1],tickets=a[2],models=a[3];
+  var subs=allSubs.filter(function(x){var e=String(x.email||"").toLowerCase();
+   return e&&e!=="halshuhiyb@gmail.com"&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone)});
   document.querySelectorAll("#s8 .text-3xl,#s9 .text-3xl").forEach(function(el,i){
    var vals=[subs.length,reqs.filter(function(r){return r.status==="pending_payment"}).length,models.length,
     subs.filter(function(x){return x.archived}).length,subs.filter(function(x){return x.plan&&x.plan!=="trial"}).length,
