@@ -327,7 +327,8 @@ def apply_schedules():
         if not adapter:
             rule["status"]="بانتظار ربط المودم"; continue
         try:
-            if rule.get("target")=="guest": adapter.set_guest(not active)
+            if rule.get("target")=="all-wifi": adapter.set_all_wifi(not active)
+            elif rule.get("target")=="guest": adapter.set_guest(not active)
             elif rule.get("mac"): adapter.set_blocked(rule["mac"],active)
             else: raise ValueError("هدف الجدولة غير محدد")
             rule["lastApplied"]=key; rule["status"]="يعمل الآن" if active else "خارج فترة الإيقاف"; rule["error"]=""

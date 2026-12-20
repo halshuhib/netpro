@@ -291,6 +291,11 @@ class HuaweiH155:
             raise ModemError("تعذر التحقق من التغيير وأُعيدت حالة الضيوف السابقة.","verify_failed") from exc
         return {"guestEnabled":bool(enabled),"changed":True,"verified":True,
                 "rollback":"أعد الضغط على الزر المعاكس للعودة للحالة السابقة."}
+    def set_all_wifi(self,enabled):
+        if not self.authenticated: self.login()
+        indexes=[x["index"] for x in self._ssids()]
+        if not indexes: raise ModemError("لا شبكات واي فاي في المودم.","no_wifi",409)
+        return self.update_network(indexes,None,None,bool(enabled))
     def devices(self):
         if not self.authenticated: self.login()
         data=self.request("GET","wlan/host-list")

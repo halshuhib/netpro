@@ -74,7 +74,7 @@ function renderState(){
  var sel=$("scheduleTarget");
  if(sel){
   var cur=sel.value;
-  sel.innerHTML="<option value='guest'>شبكة الضيوف</option>"+devices.map(function(d){
+  sel.innerHTML="<option value='all-wifi'>كامل الواي فاي (كل الشبكات)</option><option value='guest'>شبكة الضيوف</option>"+devices.map(function(d){
    return "<option value='"+esc(d.mac)+"'>"+esc(d.name)+" ("+esc(d.mac)+")</option>"}).join("");
   if(cur)sel.value=cur;
  }
@@ -321,8 +321,9 @@ window.saveSchedule=function(){
  var target=$("scheduleTarget").value,from=$("scheduleFrom").value,to=$("scheduleTo").value;
  if(!from||!to||from===to){toast("حدد فترة إيقاف صحيحة من ساعة إلى ساعة مختلفة");return}
  var rules=((state&&state.schedules)||[]).slice();
- rules.push({id:Date.now().toString(36),label:"فترة إيقاف",target:target==="guest"?"guest":"device",
-  mac:target==="guest"?"":target,from:from,to:to,enabled:true});
+ if(target==="all-wifi"&&!confirm("جدولة إيقاف كامل الواي فاي؟ ستنقطع كل الأجهزة اللاسلكية في الفترة، ويفضل أن يكون كمبيوتر الوسيط موصولًا بسلك حتى يعيد التشغيل في نهاية الفترة."))return;
+ rules.push({id:Date.now().toString(36),label:target==="all-wifi"?"إيقاف كامل الواي فاي":"فترة إيقاف",target:(target==="guest"||target==="all-wifi")?target:"device",
+  mac:(target==="guest"||target==="all-wifi")?"":target,from:from,to:to,enabled:true});
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
  .then(function(j){toast(j.message);return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ الجدولة: "+e.message)});};
