@@ -54,6 +54,15 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(fp["entryId"], "ksa_huawei_brovi_5g_cpe")
         self.assertIn("H155-381", fp["modelHint"])
 
+    def test_hilink_public_basic_information_identifies_model(self):
+        fp = fingerprint("192.168.8.1", self.fake({
+            "/api/webserver/SesTokInfo": "<response><SesInfo>x</SesInfo><TokInfo>y</TokInfo></response>",
+            "/api/device/basic_information": "<response><devicename>H155-381</devicename></response>",
+            "/": "<title>Home</title>"}))
+        self.assertEqual(fp["entryId"], "ksa_huawei_brovi_5g_cpe")
+        self.assertIn("H155-381", fp["modelHint"])
+        self.assertIn("HiLink basic_information device name", fp["evidence"])
+
     def test_zte_and_huawei_ont_detection(self):
         fp = fingerprint("192.168.0.1", self.fake({
             "/goform/goform_get_cmd_process": '{"LD":"abc"}', "/": "<title>ZTE MC888</title>"}))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.15.1 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.16.1 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.15.1"
+VERSION = "3.18.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -381,7 +381,7 @@ def dashboard_data():
             "signalDbm": None, "temperatureC": None,
             "note": "الإشارة والحرارة -- حتى يثبتها المودم حيًا."}
 
-WRITE_ACTIONS = {"wifi.update", "wifi.schedule", "dns.update", "qos.update", "modem.reboot",
+WRITE_ACTIONS = {"wifi.rename", "wifi.update", "wifi.schedule", "dns.update", "qos.update", "modem.reboot",
                  "device.update", "device.schedule", "device.sites", "device.reset",
                  "mode.apply", "guest.update", "modem.backup", "modem.restore", "modem.reboot.schedule"}  # never device.block
 
@@ -753,6 +753,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "إجراء غير معروف."})
             if not data.get("confirmed"):
                 return self.send_json(428, {"ok": False, "error": "يلزم تأكيد صريح قبل أي إجراء مؤثر."})
+            if action == "wifi.rename":
+                modem_state = STATE.modem or {}
+                adapter = modem_state.get("adapter")
+                if not adapter or modem_state.get("familyId") != "huawei-hilink-5g" or "H155" not in str(modem_state.get("modelName") or ""):
+                    return self.send_json(409, {"ok": False, "code": "capability_unproven", "error": "تغيير الاسم متاح لمودم H155 المرتبط فقط."})
+                try:
+                    result = adapter.rename_wifi(data.get("index"), data.get("ssid"))
+                except ModemError as e:
+                    return self.send_json(getattr(e, "status", 502), {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e)})
+                return self.send_json(200, {"ok": True, "result": result})
             if action == "guest.update":
                 modem_state = STATE.modem or {}
                 adapter = modem_state.get("adapter")

@@ -133,6 +133,28 @@
       .update(Object.assign({}, patch, { updatedAt: ts() })); },
     audit: function (entry) { return api.addCollection("auditLogs", entry).catch(function () { return null; }); },
     loginLog: function (entry) { return api.addCollection("loginLogs", entry).catch(function () { return null; }); },
+    // Family plans are uploaded only on an explicit user action. Never include modem credentials.
+    consoleIdentity: function () {
+      var u=ready?auth().currentUser:null;
+      return u&&!api.isOwner(u)?u.uid:null;
+    },
+    loadConsole: function (uid) {
+      if(!uid||api.consoleIdentity()!==uid)return Promise.reject(new Error("سجّل الدخول بحساب المشترك أولًا."));
+      return db().doc("tenants/"+uid+"/console/family").get({source:"server"})
+        .then(function(d){return d.exists?d.data():null;});
+    },
+    saveConsole: function (uid, profiles, expectedRevision) {
+      if(!uid||api.consoleIdentity()!==uid)return Promise.reject(new Error("سجّل الدخول بحساب المشترك أولًا."));
+      var database=db(), ref=database.doc("tenants/"+uid+"/console/family");
+      return database.runTransaction(function(tx){
+        return tx.get(ref).then(function(d){
+          var revision=d.exists?Number(d.data().revision)||0:0;
+          if(revision!==expectedRevision)throw new Error("تغيرت النسخة السحابية. اقرأها أولًا قبل الحفظ.");
+          tx.set(ref,{schema:1,profiles:profiles,revision:revision+1,updatedAt:ts()});
+          return revision+1;
+        });
+      });
+    },
     saveTenantSettings: function (uid, settings) { return need() || db()
       .doc("tenants/" + uid + "/settings/main").set({ data: settings, updatedAt: ts() }); },
     loadTenantSettings: function (uid) { return need() || db().doc("tenants/" + uid + "/settings/main")

@@ -4,6 +4,8 @@ const fs = require("fs"), assert = require("assert"), vm = require("vm");
 const html = fs.readFileSync("index.html", "utf8");
 const js = fs.readFileSync("assets/app.js", "utf8");
 const css = fs.readFileSync("assets/app.css", "utf8");
+const consoleJs = fs.readFileSync("assets/console.js", "utf8");
+const bindings = js + consoleJs;
 const src = html + js;
 // A single syntax error kills every handler (v3.12.6 regression): parse
 // each shipped script exactly as the browser would before auditing.
@@ -15,7 +17,7 @@ const downloadLinks = [...src.matchAll(/<a[^>]*class="btn[^>]*>/g)].map(m => m[0
 assert(buttons.length >= 85, "button templates inventoried: " + buttons.length);
 assert(downloadLinks.length >= 6, "download .btn links inventoried");
 for (const a of downloadLinks) assert(
-  (a.includes('href="NetPro-Setup.bat"') && a.includes("download")) || a.includes("https://wa.me/"),
+  (a.includes('href="NetPro-Setup.bat"') && a.includes("download")) || a.includes("https://wa.me/") || a.includes("http://127.0.0.1:8765/#support") || a.includes("https://halshuhib.github.io/netpro/#support"),
   "no dead download link: " + a);
 
 let audited = 0;
@@ -26,7 +28,7 @@ for (const b of buttons) {
   assert(id || data.length || inline, "button with no id/data/onclick (unbindable): " + b);
   if (id) assert(
     js.includes('$("#' + id + '")') || js.includes('getElementById("' + id + '")') ||
-    js.includes('querySelector("#' + id + '")') || js.includes('"' + id + '"'),
+    js.includes('querySelector("#' + id + '")') || bindings.includes('"' + id + '"'),
     "button #" + id + " has no handler binding");
   for (const d of data) {
     const bound =
@@ -52,7 +54,7 @@ for (const t of ["renderSupportForm(v.cap)", "نُزّل تقرير التشخي
   "تم تغيير الثيم", "freeGuestBtn", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.15.1") && js.includes("toastOk"));
+assert(html.includes("3.18.0") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +

@@ -212,7 +212,7 @@ def fingerprint(address, transport=None):
     """Detect family/model hints at one private address.  Sends no password."""
     address = private_ip(address, allow_loopback=True)
     transport = transport or http_transport(address, timeout=1.25)
-    evidence = []; family_id = ""; confidence = "none"; title = ""; server = ""
+    evidence = []; family_id = ""; confidence = "none"; title = ""; server = ""; device_name = ""
     home_status, home_headers, home = _get(transport, "/")
     if home_status is None:
         return {"address": address, "reachable": False, "familyId": None,
@@ -221,6 +221,14 @@ def fingerprint(address, transport=None):
     status, hdrs, body = _get(transport, "/api/webserver/SesTokInfo")
     if status and status < 400 and ("SesInfo" in body or "TokInfo" in body):
         family_id, confidence = "huawei-hilink-5g", "high"; evidence.append("HiLink SesTokInfo")
+        # Some HiLink firmware exposes only a generic home page. Its public
+        # basic_information response can identify the exact model without login.
+        bs, _, basic = _get(transport, "/api/device/basic_information")
+        if bs and bs < 400:
+            match = re.search(r"<devicename>\s*([A-Za-z0-9][A-Za-z0-9-]{2,40})\s*</devicename>", basic, re.I)
+            if match:
+                device_name = match.group(1)
+                evidence.append("HiLink basic_information device name")
     if not family_id:
         status, hdrs, body = _get(transport, "/goform/goform_get_cmd_process?isTest=false&cmd=LD")
         if status and status < 400 and '"LD"' in body:
@@ -233,7 +241,7 @@ def fingerprint(address, transport=None):
     server = str(hdrs.get("Server") or hdrs.get("server") or "")[:80]
     m = re.search(r"<title[^>]*>([^<]{1,120})</title>", home, re.I)
     title = m.group(1).strip() if m else ""
-    text = (title + " " + server + " " + home[:4000])
+    text = (device_name + " " + title + " " + server + " " + home[:4000])
     if not family_id:
         status, _, login_page = _get(transport, "/login.cgi")
         if status and status < 400 and re.search(r"nokia|alcatel|AdminGPON|G-2\d\d", login_page + text, re.I):

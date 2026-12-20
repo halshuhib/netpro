@@ -44,11 +44,66 @@ class T(unittest.TestCase):
         self.assertFalse(a.set_guest(True)["changed"])
         self.assertTrue(a.set_guest(False)["verified"]); self.assertEqual(f.guest,"0")
         a.logout(); self.assertEqual(a.password,"")
+    def test_rename_preserves_keys_and_verifies(self):
+        f=Fake(); names={"0":"Home","1":"Guest"}; writes=[]
+        def transport(method,path,body,headers):
+            if path.endswith("multi-basic-settings"):
+                if method=="POST":
+                    root=ET.fromstring(body); writes.append(root)
+                    for row in root.findall("./Ssids/Ssid"):
+                        names[row.findtext("Index")]=row.findtext("WifiSsid")
+                    return 200,{},b"<response>OK</response>"
+                status,h,data=f(method,path,body,headers)
+                root=ET.fromstring(data)
+                for row in root.findall("./Ssids/Ssid"):
+                    row.find("WifiSsid").text=names[row.findtext("Index")]
+                return status,h,ET.tostring(root)
+            return f(method,path,body,headers)
+        a=HuaweiH155("192.168.8.1","admin","new-secret",transport); a.login()
+        self.assertTrue(a.rename_wifi("0","New Home")["verified"])
+        self.assertEqual(names["0"],"New Home")
+        self.assertEqual(writes[0].findtext("./Ssids/Ssid/WifiWpapsk"),"main-secret")
+        self.assertNotIn("main-secret",str(a.read()))
+    def test_rename_refuses_masked_keys_and_invalid_names(self):
+        f=Fake()
+        def masked(method,path,body,headers):
+            status,h,data=f(method,path,body,headers)
+            if method=="GET" and path.endswith("multi-basic-settings"):
+                data=data.replace(b"main-secret",b"********")
+            return status,h,data
+        a=HuaweiH155("192.168.8.1","admin","new-secret",masked); a.login()
+        for name in ("x"*33,"bad\nname"," New "):
+            with self.assertRaises(ModemError): a.rename_wifi("0",name)
+        with self.assertRaises(ModemError) as e: a.rename_wifi("0","New")
+        self.assertEqual(e.exception.code,"credentials_unavailable")
+        self.assertFalse(any(m=="POST" and p.endswith("multi-basic-settings") for m,p,_,_ in f.calls))
     def test_public_address_rejected(self):
         with self.assertRaises(ModemError): HuaweiH155("8.8.8.8","admin","x",Fake())
     def test_write_failure_rolls_back(self):
         f=Fake(); a=HuaweiH155("192.168.8.1","admin","new-secret",f); a.login()
         f.fail_write=True
         with self.assertRaises(ModemError): a.set_guest(True)
+        self.assertEqual(f.guest,"0")
+    def test_guest_write_requires_actual_h155(self):
+        f=Fake()
+        def other(method,path,body,headers):
+            if path.endswith("basic_information"):
+                return 200,{},b"<response><DeviceName>H122-373</DeviceName></response>"
+            return f(method,path,body,headers)
+        a=HuaweiH155("192.168.8.1","admin","new-secret",other); a.login()
+        with self.assertRaises(ModemError) as e: a.set_guest(True)
+        self.assertEqual(e.exception.code,"model_unverified")
+        self.assertFalse(any(m=="POST" and p.endswith("multi-basic-settings") for m,p,_,_ in f.calls))
+    def test_missing_guest_on_readback_is_failure(self):
+        f=Fake(); reads=[0]
+        def missing_once(method,path,body,headers):
+            response=f(method,path,body,headers)
+            if method=="GET" and path.endswith("multi-basic-settings"):
+                reads[0]+=1
+                if reads[0]==2: return 200,{},b"<response><Ssids></Ssids></response>"
+            return response
+        a=HuaweiH155("192.168.8.1","admin","new-secret",missing_once); a.login()
+        with self.assertRaises(ModemError) as e: a.set_guest(True)
+        self.assertEqual(e.exception.code,"verify_failed")
         self.assertEqual(f.guest,"0")
 if __name__=="__main__": unittest.main()

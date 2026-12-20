@@ -1,0 +1,23 @@
+const assert=require("node:assert/strict"),D=require("../assets/console-data.js");
+assert.equal(D.minutes("23:59"),1439);
+assert.equal(D.minutes("24:00"),null);
+assert.equal(D.minutes("8:00"),null);
+const monday=new Date(2026,11,21,22,30),tuesday=new Date(2026,11,22,1,0);
+assert.equal(D.inWindow({start:"22:00",end:"02:00",days:[1]},monday),true);
+assert.equal(D.inWindow({start:"22:00",end:"02:00",days:[1]},tuesday),true);
+assert.equal(D.inWindow({start:"22:00",end:"02:00",days:[2]},tuesday),false);
+assert.equal(D.inWindow({start:"08:00",end:"08:00",days:[1]},monday),false);
+const csv=D.csv([{at:0,down:10,up:2,ping:3},{demo:true,down:99,up:1}]);
+assert(csv.includes("1970-01-01T00:00:00.000Z,10,2,3"));
+assert(!csv.includes("99"));
+console.log("NetPro console data tests passed");
+assert.equal(D.cleanProfiles([{name:" ok ",start:"08:00",end:"21:00",days:[1,1,9],mac:"aa:bb:cc:dd:ee:ff",password:"secret"}])[0].name,"ok");
+assert.equal(D.cleanProfiles([{name:"bad",start:"08:00",end:"08:00"}]).length,0);
+assert.equal(D.cleanProfiles([{name:"bad",start:"08:00",end:"21:00",days:[]}]).length,0);
+
+assert.equal(D.domain("https://Example.COM"),"example.com");
+assert.equal(D.domain("https://example.com/path"),null);
+assert.equal(D.domain("127.0.0.1"),null);
+assert.equal(D.domain("user@example.com"),null);
+assert.deepEqual(D.domains(["example.com","EXAMPLE.COM","bad"]),["example.com"]);
+assert.deepEqual(D.cleanProfiles([{name:"A",start:"08:00",end:"20:00",block:["example.com"]}])[0].block,["example.com"]);

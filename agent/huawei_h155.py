@@ -150,7 +150,7 @@ class HuaweiH155:
         try: status=self.request("GET","monitoring/status")
         except ModemError: pass
         ssids=self._ssids()
-        return {"authenticated":True,"model":str(basic.get("DeviceName") or basic.get("devicename") or self.model),
+        return {"authenticated":True,"address":self.address,"capabilities":{"wifiRename":True},"model":str(basic.get("DeviceName") or basic.get("devicename") or self.model),
                 "firmware":str(basic.get("SoftwareVersion") or basic.get("softwareversion") or "--"),
                 "hardware":str(basic.get("HardwareVersion") or basic.get("hardwareversion") or "--"),
                 "connection":self._pick(status,("ConnectionStatus","CurrentNetworkType","CurrentNetworkTypeEx",
@@ -180,8 +180,58 @@ class HuaweiH155:
                 if k in r and r[k] is not None: item[k]=r[k]
             safe.append(item)
         return {"Ssids":{"Ssid":safe},"WifiRestart":1}
+    def rename_wifi(self,index,name):
+        if not self.authenticated: self.login()
+        if not isinstance(index,str) or not re.fullmatch(r"[0-9]{1,3}",index):
+            raise ModemError("معرف الشبكة غير صالح.","bad_index",400)
+        if not isinstance(name,str) or not name.strip() or name != name.strip() or len(name.encode("utf-8"))>32 or any(ord(c)<32 or ord(c)==127 for c in name):
+            raise ModemError("أدخل اسمًا من 1 إلى 32 بايت دون محارف تحكم.","bad_ssid",400)
+        basic=self.request("GET","device/basic_information")
+        if not re.search(r"\bH155(?:-|\b)",str(basic.get("DeviceName") or basic.get("devicename") or ""),re.I):
+            raise ModemError("لم يتحقق الوسيط من طراز H155 الفعلي.","model_unverified",409)
+        before=self._ssids()
+        matches=[s for s in before if s["index"]==index]
+        if len(matches)!=1 or len({s["index"] for s in before})!=len(before):
+            raise ModemError("تعذر تحديد الشبكة المطلوبة.","bad_index",400)
+        if matches[0]["ssid"]==name: return {"changed":False,"verified":True}
+        # Preserve credentials for every SSID in the multi-network request.
+        # Never send a masked value or expose credentials to the portal.
+        def payload(rows):
+            result=self._write_payload(rows)
+            for row,item in zip(rows,result["Ssids"]["Ssid"]):
+                raw=row["raw"]
+                key=next((k for k in ("WifiWpapsk","WifiWpaPsk","WifiWpaPskKey") if k in raw),None)
+                value=str(raw.get(key,"")) if key else ""
+                mode=str(raw.get("WifiAuthmode","")).upper()
+                if key and value and not re.search(r"[*•]",value) and value.lower() not in ("<hidden>","hidden"):
+                    item[key]=value
+                elif mode not in ("OPEN","NONE","NOENCRYPTION"):
+                    raise ModemError("لا يعرض المودم كلمة مرور الشبكة اللازمة لحفظ الإعدادات بأمان. غيّر الاسم من صفحة المودم.","credentials_unavailable",409)
+            return result
+        original=payload(before)
+        changed=[dict(s,raw=dict(s["raw"])) for s in before]
+        for s in changed:
+            if s["index"]==index: s["raw"]["WifiSsid"]=name
+        updated=payload(changed)
+        def verified(rows,expected):
+            actual={s["index"]:(s["ssid"],s["enabled"]) for s in rows}
+            return all(actual.get(s["index"])==(name if expected and s["index"]==index else s["ssid"],s["enabled"]) for s in before)
+        try:
+            self.request("POST","wlan/multi-basic-settings",updated)
+            if not verified(self._ssids(),True): raise ModemError("لم يتأكد تغيير الاسم.")
+        except Exception as exc:
+            try:
+                self.request("POST","wlan/multi-basic-settings",original)
+                if not verified(self._ssids(),False): raise ModemError("لم تتأكد الاستعادة.")
+            except Exception:
+                raise ModemError("تعذر التحقق من الاستعادة. راجع صفحة المودم فورًا.","rollback_unverified") from exc
+            raise ModemError("تعذر التغيير وأُعيدت الإعدادات السابقة.","verify_failed") from exc
+        return {"changed":True,"verified":True}
     def set_guest(self,enabled):
         if not self.authenticated: self.login()
+        basic=self.request("GET","device/basic_information")
+        if not re.search(r"\bH155(?:-|\b)",str(basic.get("DeviceName") or basic.get("devicename") or ""),re.I):
+            raise ModemError("لم يتحقق الوسيط من أن الجهاز الفعلي H155؛ لم يُرسل أي تغيير.","model_unverified",409)
         before=self._ssids(); guests=[s for s in before if s["guest"]]
         if not guests: raise ModemError("لا شبكة ضيوف معرفة في هذا المودم.","no_guest",409)
         if all(s["enabled"]==bool(enabled) for s in guests):
@@ -194,11 +244,18 @@ class HuaweiH155:
         try:
             self.request("POST","wlan/multi-basic-settings",self._write_payload(changed))
             after=self._ssids()
-            if not all(s["enabled"]==bool(enabled) for s in after if s["guest"]):
+            expected={s["index"] for s in guests}
+            actual={s["index"]:s["enabled"] for s in after if s["guest"]}
+            if not expected.issubset(actual) or not all(actual[i]==bool(enabled) for i in expected):
                 raise ModemError("لم يتحقق تغيير شبكة الضيوف من المودم.","verify_failed")
-        except Exception:
-            try: self.request("POST","wlan/multi-basic-settings",self._write_payload(before))
-            except Exception: pass
-            raise
+        except Exception as exc:
+            try:
+                self.request("POST","wlan/multi-basic-settings",self._write_payload(before))
+                restored={s["index"]:s["enabled"] for s in self._ssids() if s["guest"]}
+                if not all(restored.get(s["index"])==s["enabled"] for s in guests):
+                    raise ModemError("تعذر التحقق من الاستعادة.")
+            except Exception:
+                raise ModemError("تعذر التحقق من التغيير أو استعادة الحالة. راجع صفحة المودم فورًا.","rollback_unverified") from exc
+            raise ModemError("تعذر التحقق من التغيير وأُعيدت حالة الضيوف السابقة.","verify_failed") from exc
         return {"guestEnabled":bool(enabled),"changed":True,"verified":True,
                 "rollback":"أعد الضغط على الزر المعاكس للعودة للحالة السابقة."}

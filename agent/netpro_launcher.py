@@ -502,7 +502,7 @@ def selftest():
 def uninstall():
     """Remove protocol + autostart, stop supervisor/agent, wipe modem session."""
     disable_autostart(stop_agent=True)
-    if os.name == "nt":
+    if os.name == "nt" and not _fake_registry_path():
         import winreg
         for sub in (r"Software\Classes\netpro\shell\open\command",
                     r"Software\Classes\netpro\shell\open",
