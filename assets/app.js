@@ -4283,14 +4283,20 @@
     var day = Math.floor(Date.now() / 86400000);
     var tip = $("#dailyTip"); if (tip) tip.textContent = tips[day % tips.length];
     var td = $("#dailyTipDate"); if (td) td.textContent = new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh", weekday: "long", day: "numeric", month: "long" }).format(new Date());
-    // Tech news (real, sourced; honest empty state)
+    // Arabic tech news (Google News Arabic RSS via rss2json; sourced, honest empty state)
     var news = $("#techNews");
-    if (news) fetch("https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=5").then(function (r) { return r.json(); })
-      .then(function (j) { var hits = (j.hits || []).filter(function (h) { return h.title; }).slice(0, 5);
-        news.innerHTML = hits.length ? "<ul>" + hits.map(function (h) {
-          return '<li><a href="' + esc(h.url || ("https://news.ycombinator.com/item?id=" + h.objectID)) + '" target="_blank" rel="noopener">' + esc(h.title) + "</a> <small>— Hacker News</small></li>"; }).join("") + "</ul>"
-          : "<p>لا أخبار متاحة الآن من المصدر.</p>"; })
-      .catch(function () { news.innerHTML = "<p>تعذر جلب الأخبار الآن؛ تحقق من الإنترنت وحدّث الصفحة. لا نعرض أخبارًا وهمية.</p>"; });
+    if (news) {
+      var rss = "https://news.google.com/rss/search?q=" + encodeURIComponent('"تقنية المعلومات" OR "ذكاء اصطناعي" OR "أمن سيبراني" OR "شبكات اتصالات"') + "&hl=ar&gl=SA&ceid=SA:ar";
+      fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rss))
+        .then(function (r) { if (!r.ok) throw new Error("news"); return r.json(); })
+        .then(function (j) {
+          var items = (j.items || []).filter(function (h) { return h.title && /[\u0600-\u06FF]/.test(h.title); }).slice(0, 5);
+          news.innerHTML = items.length ? "<ul>" + items.map(function (h) {
+            var parts = String(h.title).split(" - "), source = parts.length > 1 ? parts.pop() : "أخبار Google", title = parts.join(" - ");
+            return '<li><a href="' + esc(h.link || "#") + '" target="_blank" rel="noopener">' + esc(title) + "</a> <small>— " + esc(source) + "</small></li>"; }).join("") + "</ul>"
+            : "<p>لا أخبار عربية متاحة الآن من المصدر.</p>"; })
+        .catch(function () { news.innerHTML = "<p>تعذر جلب الأخبار العربية الآن؛ تحقق من الإنترنت وحدّث الصفحة. لا نعرض أخبارًا وهمية.</p>"; });
+    }
     // Podcast latest episode play button
     var audio = null, ep = null, pBtn = $("#podcastBtn");
     fetch("https://halshuhib.github.io/netguard-pro/podcast/latest.json", { cache: "no-cache" }).then(function (r) { return r.json(); })

@@ -54,7 +54,7 @@ for (const t of ["renderSupportForm(v.cap)", "نُزّل تقرير التشخي
   "تم تغيير الثيم", "freeGuestBtn", "تعذر فصل جلسة المودم", "تعذر إيقاف الوسيط",
   "جارٍ إرسال طلب الإدراج", "جارٍ قراءة ملف النسخة الاحتياطية", "aria-pressed"])
   assert(js.includes(t), "silent-button fix missing: " + t);
-assert(html.includes("3.19.2") && js.includes("toastOk"));
+assert(html.includes("3.19.3") && js.includes("toastOk"));
 assert(!html.includes("onclick=\"document.getElementById('toastModal')"), "toast button has real handler");
 
 console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +
@@ -63,10 +63,10 @@ console.log("NETPRO BUTTON AUDIT PASSED: " + audited + " button templates + " +
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"), "no demo entry in UI");
 assert(src.includes("halshuhiyb@gmail.com") && src.includes("ownerLogin") && src.includes("ownerSetPass") && src.includes("plansSave"), "owner panel present");
 console.log("NETPRO NO-DEMO OWNER UI TESTS PASSED");
-// v3.19.2: podcast never enters generic waiting watcher; spinner/status
+// v3.19.3: podcast never enters generic waiting watcher; spinner/status
 // clears immediately on click and on actual playing; clock actually starts.
 assert(js.includes('el.id === "podcastBtn"'), "podcast exempt from waiting watcher");
 assert(js.includes("audio.onplaying") && js.includes('hideActionStatus(); pBtn.disabled = false'), "podcast indicator clears on playing");
 assert(js.includes("startClock();"), "live clock started");
-assert(html.includes('id="versionBadge"') && html.includes("الإصدار v3.19.2"), "visible version badge");
-console.log("NETPRO V3.19.2 PODCAST/CLOCK TESTS PASSED");
+assert(html.includes('id="versionBadge"') && html.includes("الإصدار v3.19.3"), "visible version badge");
+console.log("NETPRO V3.19.3 PODCAST/CLOCK TESTS PASSED");
