@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.25.6"
+VERSION = "3.25.7"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -685,12 +685,15 @@ class Handler(BaseHTTPRequestHandler):
             if adapter:
                 try: modem=adapter.read()
                 except Exception as e:
+                    # Transient modem/session error: keep the session and
+                    # re-login with the retained password; never wipe it.
                     err=str(e)
-                    with STATE.lock: STATE.modem=None
-                    if auto_reconnect_modem():
-                        adapter=(STATE.modem or {}).get("adapter")
-                        try: modem=adapter.read(); err=None
-                        except Exception as e2: err=str(e2)
+                    for _ in range(3):
+                        try:
+                            adapter.authenticated=False; adapter.login()
+                            modem=adapter.read(); err=None; break
+                        except Exception as e2:
+                            err=str(e2); time.sleep(2)
             elif auto_reconnect_modem():
                 adapter=(STATE.modem or {}).get("adapter")
                 try: modem=adapter.read()
