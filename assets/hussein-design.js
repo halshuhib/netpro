@@ -8,7 +8,7 @@ function toast(m){if(window.showToast)showToast(m)}
 function req(path,data,timeout){
  var ctl=window.AbortController?new AbortController():null;
  var t=ctl?setTimeout(function(){ctl.abort()},timeout||20000):null;
- var o={method:data?"POST":"GET",headers:{"Content-Type":"application/json"},mode:"cors",credentials:"omit",cache:"no-store",signal:ctl?ctl.signal:undefined};
+ var o={method:data?"POST":"GET",headers:{"Content-Type":"application/json","X-NetPro-Page":"1"},mode:"cors",credentials:"omit",cache:"no-store",signal:ctl?ctl.signal:undefined};
  if(token)o.headers["X-NetPro-Token"]=token;
  if(data)o.body=JSON.stringify(data);
  try{o.targetAddressSpace="loopback"}catch(e){}
@@ -16,12 +16,16 @@ function req(path,data,timeout){
  .catch(function(e){if(e.name==="AbortError")throw new Error("انتهت مهلة الوسيط؛ تأكد أنه يعمل على كمبيوترك");throw e})
  .finally(function(){if(t)clearTimeout(t)});
 }
+var agentVersion="";
 function pair(){
- if(token)return Promise.resolve();
+ if(token)return Promise.resolve({version:agentVersion});
  return req("/api/health",null,3000).then(function(h){
-   if(!h.ok)throw new Error("الوسيط غير جاهز");
+   if(!h.ok||h.service!=="netpro-agent")throw new Error("الوسيط غير جاهز على كمبيوترك");
+   agentVersion=h.version||"";
    return req("/api/pair-auto",{},3000);
- }).then(function(j){token=j.token;var b=$("agentBadge");if(b)b.textContent="يعمل الآن v"+(j.version||"")});
+ }).then(function(j){if(!j.token)throw new Error("لم يمنح الوسيط جلسة اقتران");token=j.token;
+  var b=$("agentBadge");if(b)b.textContent="يعمل الآن v"+agentVersion;
+  return {version:agentVersion};});
 }
 function badge(text,ok){var b=$("modemLinkBadge");if(!b)return;b.textContent=text;
  b.className="px-3 py-1.5 rounded-full text-xs font-bold "+(ok?"bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300":"bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300");}
@@ -64,7 +68,10 @@ function renderState(){
   else if(main[0]&&$("wifi5"))$("wifi5").value=main[0].ssid;
   if(guest&&$("guestSsid"))$("guestSsid").value=guest.ssid;
   badge("الحالة: متصل فعليًا ("+(modem.address||"")+")",true);
-  var r=$("modemLinkResult");if(r)r.classList.remove("hidden");
+  var dc=$("disconnectModemBtn");if(dc)dc.classList.remove("hidden");
+  var sum=$("modemRealSummary");if(sum)sum.innerHTML="<div><strong>عنوان المودم:</strong> <span dir='ltr'>"+esc(modem.address||"--")+"</span></div>"+
+   "<div><strong>الطراز:</strong> "+esc(modem.model||"--")+"</div>"+
+   "<div><strong>الشبكات المقروءة:</strong> "+nets.length+" شبكة حقيقية</div>";
  }
  renderSchedules();
 }
@@ -91,24 +98,154 @@ window.refreshServices=function(announce){
   if(announce)toast("تعذر التحديث: "+e.message);throw e;
  });
 };
-window.connectModem=function(){
- var ip=($("modemIp").value||"192.168.8.1").trim(),pass=$("modemPassword").value,btn=$("connectModemBtn"),done=busy(btn,"جارٍ الكشف والربط…");
- if(!pass){done();toast("أدخل كلمة مرور المودم الحالية؛ لا توجد كلمة مرور افتراضية");return}
- badge("الحالة: جارٍ الربط الحقيقي…",false);
- pair().then(function(){return req("/api/modem/detect",{consent:true,address:ip},15000)})
- .then(function(d){var best=d.best||{},entry=best.entry||best;
-  return req("/api/modem/connect",{entryId:entry.id||"",modelName:best.modelName||"",address:ip,username:"",password:pass},20000);})
- .then(function(r){$("modemPassword").value="";toast(r.message||"تم الاتصال بالمودم فعليًا");return refreshServices(false);})
- .catch(function(e){$("modemPassword").value="";badge("الحالة: لم ينجح الربط",false);toast("تعذر الربط: "+e.message);})
+// --- Prominent real modem wizard (approved steps, new identity) ---
+var wiz={step:0,detected:null,entry:null,modelName:"",address:"",candidates:[],manual:false};
+function wizTime(){return new Date().toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}
+function wizSet(n,status,note){
+ for(var i=1;i<=5;i++){var el=$("wizStep"+i);if(!el)continue;
+  el.className="rounded-xl border p-3 "+(i<n||status==="done"&&i===n?"border-emerald-400 bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200":
+   i===n&&status==="failed"?"border-red-400 bg-red-50 text-red-800 dark:bg-red-900/30 dark:text-red-200":
+   i===n?"border-brand-700 bg-sky-50 text-brand-700 dark:bg-sky-900/30 dark:text-sky-200":
+   "border-slate-200 dark:border-slate-700");
+  var icon=el.querySelector(".wiz-icon");
+  if(icon)icon.textContent=(i<n||status==="done"&&i===n)?"✓":(i===n&&status==="failed")?"✕":String(i);
+  if(i===n){var t=el.querySelector(".wiz-time");if(t)t.textContent=(note||"")+" "+wizTime();}}
+ wiz.step=n;
+}
+function wizBody(html){var b=$("modemWizardBody");if(b)b.innerHTML=html;}
+function wizError(n,e,next){
+ wizSet(n,"failed","تعذر");
+ wizBody("<div class='rounded-xl border-r-4 border-red-500 bg-red-50 dark:bg-red-950/30 p-4 text-red-900 dark:text-red-200'>"+
+  "<strong>لم تكتمل الخطوة "+n+":</strong> "+esc(e.message||e)+
+  "<p class='mt-2'><strong>الخطوة التالية:</strong> "+esc(next)+"</p>"+
+  "<div class='flex flex-wrap gap-2 mt-4'><button onclick='startModemWizard()' class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-black'>إعادة المحاولة</button>"+
+  "<a href='NetPro-Setup.bat' download class='px-5 py-2.5 rounded-lg border border-brand-700 text-brand-700 dark:text-sky-300 font-black'>تنزيل/تحديث الوسيط مرة واحدة</a></div></div>");
+ badge("الحالة: لم ينجح الربط",false);
+}
+window.startModemWizard=function(){
+ wiz={step:1,detected:null,entry:null,modelName:"",address:"",candidates:[],manual:false};
+ wizSet(1,"active","بانتظار موافقتك");
+ wizBody("<label class='flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4 cursor-pointer'>"+
+  "<input type='checkbox' id='wizConsent' class='mt-1 w-5 h-5'>"+
+  "<span><strong>أوافق على الكشف التلقائي</strong> عن مودمي على شبكتي المحلية عبر وسيط كمبيوتري، دون إرسال أي كلمة مرور في هذه الخطوة، ودون إرسال شيء للسحابة.</span></label>"+
+  "<button id='wizDetectBtn' onclick='wizDetect()' class='mt-4 px-8 py-3.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-black text-lg'>أوافق — ابدأ الكشف التلقائي</button>");
+ var card=$("modemWizard");if(card)card.scrollIntoView({behavior:"smooth",block:"start"});
+};
+window.wizDetect=function(){
+ if(!$("wizConsent")||!$("wizConsent").checked){toast("فعّل الموافقة أولًا حتى نكشف المودم على شبكتك");return}
+ var btn=$("wizDetectBtn"),done=busy(btn,"جارٍ فحص الوسيط…");
+ wizSet(1,"active","جارٍ الفحص");
+ pair().then(function(h){
+  wizSet(1,"done","الوسيط يعمل v"+h.version);
+  wizSet(2,"active","جارٍ الكشف");
+  wizBody("<p class='font-bold'>جارٍ الكشف التلقائي عن المودم على العناوين المحلية المعروفة… دون كلمة مرور.</p>");
+  return req("/api/modem/detect",{consent:true,address:""},20000);
+ }).then(function(d){
+  wiz.detected=d.best||null;wiz.candidates=(d.best&&d.best.candidates)||[];
+  if(d.best&&d.best.entryId){wiz.address=d.best.address||"";wiz.modelName=d.best.modelHint||"";
+   return wizShowFields(d.best.entryId);}
+  if(wiz.candidates.length){wiz.address=d.best.address||"";wizSet(2,"done","كُشفت العائلة");
+   return wizManual(wiz.candidates,"كُشفت عائلة مودمك تلقائيًا لكن الطراز غامض؛ اختره من المرشحين فقط:");}
+  wizSet(2,"failed","تعذر الكشف");
+  return wizManual(null,"تعذر الكشف التلقائي؛ الاختيار اليدوي احتياطي الآن. اختر طرازك الحقيقي وأدخل عنوانه كما في صفحة مودمك:");
+ }).catch(function(e){wizError(wiz.step===2?2:1,e,
+  "تأكد أن كمبيوترك على شبكة المودم نفسها وأن الوسيط يعمل، ثم أعد المحاولة. إن لم يكن الوسيط مثبتًا نزّل ملف التحديث وشغّله مرة واحدة.");})
  .finally(done);
 };
-window.disconnectModem=function(){pair().then(function(){return req("/api/modem/disconnect",{},5000)})
- .then(function(){badge("الحالة: غير مربوط بعد",false);toast("تم فصل جلسة المودم ومسح كلمة مروره");return refreshServices(false);})
+function wizOptions(candidates){
+ var caps=(window.NetProCore&&NetProCore.CAPABILITIES)||[];
+ if(candidates&&candidates.length){
+  var ids=candidates.map(function(c){return c.entryId});
+  caps=caps.filter(function(c){return ids.indexOf(c.entryId)>=0});
+ }
+ return caps.filter(function(c){return c.id!=="other"}).map(function(c){
+  return "<option value='"+esc(c.id)+"'>"+esc(c.brand+" "+c.modelName)+"</option>"}).join("");
+}
+function wizManual(candidates,msg){
+ wiz.manual=true;wizSet(3,"active","اختيار احتياطي");
+ wizBody("<p class='font-bold mb-3'>"+esc(msg)+"</p>"+
+  "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>"+
+  "<div><label class='block font-bold mb-1.5'>طراز المودم الحقيقي</label>"+
+  "<select id='wizModelSel' class='w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'>"+
+  "<option value='' selected disabled>اختر الطراز</option>"+wizOptions(candidates)+"</select></div>"+
+  "<div><label class='block font-bold mb-1.5'>عنوان المودم</label>"+
+  "<input id='wizAddress' dir='ltr' value='"+esc(wiz.address)+"' placeholder='مثال يظهر بعد اختيار الطراز' class='w-full text-right font-mono px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'></div></div>"+
+  "<div id='wizManualFields' class='mt-4'></div>");
+ $("wizModelSel").onchange=function(){
+  var parts=this.value.split("::");wiz.modelName=parts.slice(1).join("::");
+  var f=NetProCore.modemLoginFields(parts[0],wiz.modelName);
+  if(!$("wizAddress").value&&f.gateways&&f.gateways[0])$("wizAddress").placeholder="العنوان المعتاد لهذا الطراز: "+f.gateways[0];
+  wizFieldsHtml(parts[0],$("wizManualFields"));};
+}
+function wizFieldsHtml(entryId,host){
+ var f=NetProCore.modemLoginFields(entryId,wiz.modelName);wiz.entry=f.entry;
+ var user=f.authType==="username-password"?
+  "<div><label class='block font-bold mb-1.5'>اسم مستخدم المودم</label>"+
+  "<input id='wizUsername' autocomplete='username' value='"+esc(f.usernameHint||"")+"' class='w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'>"+
+  "<small class='text-slate-500'>كما يظهر في صفحة دخول مودمك؛ عدّله إن غيّرته.</small></div>":
+  "<div class='rounded-lg bg-emerald-50 dark:bg-emerald-950/30 p-3 font-bold text-emerald-800 dark:text-emerald-200'>هذا المودم يدخل بكلمة المرور فقط؛ لا اسم مستخدم.</div>";
+ host.innerHTML="<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>"+user+
+  "<div><label class='block font-bold mb-1.5'>كلمة مرور المودم الحالية</label>"+
+  "<div class='relative flex items-center'><input type='password' id='wizPassword' autocomplete='current-password' placeholder='أدخلها أنت؛ لا توجد كلمة افتراضية' class='w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-16'>"+
+  "<button type='button' onclick=\"togglePwd('wizPassword',this)\" class='absolute left-3 text-xs font-bold text-brand-700 dark:text-sky-400'>إظهار</button></div>"+
+  "<small class='text-slate-500'>تبقى في ذاكرة الوسيط المحلي فقط وتُمسح عند الفصل؛ لا تُرسل للسحابة.</small></div></div>"+
+  "<button id='wizConnectBtn' onclick='wizConnect()' class='mt-5 px-8 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-lg'>اتصل بالمودم فعليًا الآن</button>";
+}
+function wizShowFields(entryId){
+ wizSet(2,"done","كُشف تلقائيًا");wizSet(3,"active","حقول طرازك");
+ var f=NetProCore.modemLoginFields(entryId,wiz.modelName);
+ wizBody("<div class='rounded-xl border-r-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-4 mb-4'>"+
+  "<strong>كُشف مودمك تلقائيًا:</strong> "+esc(f.entry.manufacturer+" "+f.modelName)+
+  " على <span dir='ltr' class='font-mono'>"+esc(wiz.address)+"</span> — الدخول: "+
+  (f.authType==="password-only"?"كلمة المرور فقط":"اسم مستخدم وكلمة مرور")+".</div><div id='wizFields'></div>");
+ wizFieldsHtml(entryId,$("wizFields"));
+}
+window.wizConnect=function(){
+ var pass=$("wizPassword")?$("wizPassword").value:"";
+ var user=$("wizUsername")?$("wizUsername").value.trim():"";
+ var addrEl=$("wizAddress");if(addrEl)wiz.address=addrEl.value.trim();
+ if(!wiz.entry){toast("اختر طراز مودمك أولًا");return}
+ if(!wiz.address){toast("أدخل عنوان مودمك الحقيقي كما يظهر في صفحته");return}
+ if(wiz.entry.authType==="username-password"&&!user){toast("أدخل اسم مستخدم المودم");return}
+ if(!pass){toast("أدخل كلمة مرور المودم الحالية؛ لا توجد كلمة افتراضية");return}
+ var btn=$("wizConnectBtn"),done=busy(btn,"جارٍ الاتصال بالمودم…");
+ wizSet(3,"done","اكتملت البيانات");wizSet(4,"active","جارٍ الاتصال");
+ badge("الحالة: جارٍ الربط الحقيقي…",false);
+ req("/api/modem/connect",{entryId:wiz.entry.id,modelName:wiz.modelName,address:wiz.address,
+  username:wiz.entry.authType==="password-only"?"":user,password:pass},25000)
+ .then(function(r){
+  if($("wizPassword"))$("wizPassword").value="";
+  wizSet(4,"done","دخل المودم");wizSet(5,"active","جارٍ التحقق");
+  return refreshServices(false).then(function(s){
+   if(!s.modem)throw new Error(s.modemError||"لم يرد المودم ببياناته بعد الدخول");
+   wizSet(5,"done","تُحقق فعليًا");
+   var nets=s.modem.networks||[];
+   wizBody("<div class='rounded-xl border-r-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-5'>"+
+    "<h4 class='text-xl font-black text-emerald-800 dark:text-emerald-200'>✓ تم ربط مودمك فعليًا وتُحقق منه</h4>"+
+    "<ul class='mt-3 space-y-1.5'><li><strong>الطراز:</strong> "+esc(s.modem.model||wiz.modelName||"--")+"</li>"+
+    "<li><strong>العنوان:</strong> <span dir='ltr' class='font-mono'>"+esc(s.modem.address||wiz.address)+"</span></li>"+
+    "<li><strong>الشبكات المقروءة:</strong> "+nets.length+(nets.length?" — "+nets.map(function(n){return esc(n.ssid)}).join("، "):"")+"</li>"+
+    "<li><strong>الأجهزة الظاهرة:</strong> "+(s.devices||[]).length+"</li>"+
+    "<li><strong>وقت التحقق:</strong> "+wizTime()+"</li></ul>"+
+    "<p class='mt-3'>كلمة مرور المودم لم تُحفظ؛ الجلسة في ذاكرة الوسيط المحلي وتُمسح عند الفصل.</p></div>");
+   toast(r.message||"تم ربط المودم فعليًا وتُحقق منه");
+  });
+ }).catch(function(e){
+  if($("wizPassword"))$("wizPassword").value="";
+  wizError(4,e,"تأكد أن الكمبيوتر على شبكة المودم نفسها، وأن العنوان وكلمة المرور الحالية صحيحان، ثم أعد المحاولة من الزر البارز.");
+ }).finally(done);
+};
+window.connectModem=function(){showScreenByIndex("s5",4);startModemWizard();};
+window.disconnectModem=function(){
+ if(!confirm("فصل ربط المودم ومسح جلسته وكلمة مروره من ذاكرة الوسيط؟"))return;
+ pair().then(function(){return req("/api/modem/disconnect",{},5000)})
+ .then(function(){badge("الحالة: غير مربوط بعد",false);
+  var dc=$("disconnectModemBtn");if(dc)dc.classList.add("hidden");
+  var sum=$("modemRealSummary");if(sum)sum.innerHTML="<div><strong>عنوان المودم:</strong> --</div><div><strong>الطراز:</strong> --</div><div><strong>الشبكات المقروءة:</strong> --</div>";
+  wizSet(1,"active","فُصل الربط");wizBody("<p class='font-bold'>فُصل الربط ومُسحت جلسة المودم. اضغط «اربط مودمك الآن» متى أردت إعادة الربط.</p>");
+  toast("تم فصل جلسة المودم ومسح كلمة مروره");return refreshServices(false);})
  .catch(function(e){toast("تعذر الفصل: "+e.message)});};
-window.testModemPing=function(){var ip=($("modemIp").value||"192.168.8.1").trim(),t=Date.now();
- pair().then(function(){return req("/api/ping",{host:ip},15000)}).then(function(j){
-  toast("المودم يرد فعليًا على "+ip+": "+j.avgMs+"ms");})
- .catch(function(e){toast("فحص "+ip+" لم ينجح: "+e.message)});};
+window.testModemPing=function(){startModemWizard();};
 window.runPingDns=function(btn){var done=busy(btn,"جارٍ قياس السرعة والبنق…");
  pair().then(function(){return req("/api/speedtest",{},45000)}).then(function(j){
   var s=j.sample;toast("سرعة حقيقية: تنزيل "+s.down+" ورفع "+s.up+" Mbps وبنق "+(s.ping==null?"--":s.ping+"ms"));
@@ -188,9 +325,10 @@ window.saveWifiNames=function(){
  if(!jobs.length){toast("لا تغيير في أسماء الشبكات");return}
  pair().then(function(){return Promise.all(jobs)}).then(function(){toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
  .catch(function(e){toast("تعذر تغيير الاسم: "+e.message)});};
-window.openModemPage=function(){var ip=($("modemIp")||{}).value||"192.168.8.1";window.open("http://"+ip,"_blank");};
+window.openModemPage=function(){var ip=(state&&state.modem&&state.modem.address)||wiz.address;if(!ip){toast("اربط المودم أولًا بالمعالج حتى نعرف عنوانه الحقيقي");startModemWizard();return}window.open("http://"+ip,"_blank");};
 window.reportUnsupported=function(){
- var model=($("modemModel")||{}).value||"",ip=($("modemIp")||{}).value||"";
+ var ip=(state&&state.modem&&state.modem.address)||wiz.address;
+ if(!ip){toast("ابدأ معالج الربط أولًا حتى يُكشف عنوان مودمك الحقيقي");startModemWizard();return}
  pair().then(function(){return req("/api/modem/fingerprint",{consent:true,address:ip},15000)})
  .then(function(j){return req("/api/support-request",{consent:true,request:j.fingerprint},10000);})
  .then(function(j){toast(j.message);})

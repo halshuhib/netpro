@@ -160,7 +160,7 @@
           <span id="liveDate">--/--/----</span>
         </span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.23.1
+          الإصدار v3.24.0
         </span>
       </div>
 
@@ -532,6 +532,30 @@
 
     <!-- SCREEN 5: WIFI & MODEM -->
     <section id="s5" class="screen space-y-6">
+      <!-- Prominent real modem-link wizard: approved steps, new identity -->
+      <div id="modemWizard" class="overflow-hidden rounded-2xl border-2 border-brand-700 dark:border-sky-500 bg-white dark:bg-slate-900 shadow-lg">
+        <div class="bg-gradient-to-l from-brand-700 via-sky-600 to-emerald-500 p-6 text-white">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 class="text-2xl font-black">🔌 ربط المودم الحقيقي</h3>
+              <p class="mt-1 text-sm text-white/90">خطوة خطوة كما اعتمدنا: وسيط كمبيوترك ← كشف تلقائي دون كلمة مرور ← حقول حسب طرازك ← اتصال فعلي ← تحقق وملخص. لا قيم افتراضية وهمية.</p>
+            </div>
+            <span id="modemLinkBadge" class="px-3 py-1.5 rounded-full text-xs font-bold bg-white/20 text-white">الحالة: غير مربوط بعد</span>
+          </div>
+          <button type="button" id="startModemWizardBtn" onclick="startModemWizard()" class="mt-5 w-full sm:w-auto px-10 py-4 rounded-xl bg-white text-brand-700 hover:bg-sky-50 font-black text-xl shadow transition">🔌 اربط مودمك الآن</button>
+          <button type="button" id="disconnectModemBtn" onclick="disconnectModem()" class="hidden mt-5 px-6 py-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-base shadow transition">فصل الربط ومسح الجلسة</button>
+        </div>
+        <ol id="modemWizardSteps" class="grid grid-cols-2 md:grid-cols-5 gap-2 p-4 bg-slate-50 dark:bg-slate-800/60 text-center text-xs font-bold">
+          <li id="wizStep1" class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><span class="wiz-icon block text-lg">1</span>الوسيط والموافقة<small class="wiz-time block font-normal text-slate-500"></small></li>
+          <li id="wizStep2" class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><span class="wiz-icon block text-lg">2</span>الكشف التلقائي<small class="wiz-time block font-normal text-slate-500"></small></li>
+          <li id="wizStep3" class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><span class="wiz-icon block text-lg">3</span>بيانات حسب الطراز<small class="wiz-time block font-normal text-slate-500"></small></li>
+          <li id="wizStep4" class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><span class="wiz-icon block text-lg">4</span>الاتصال الفعلي<small class="wiz-time block font-normal text-slate-500"></small></li>
+          <li id="wizStep5" class="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><span class="wiz-icon block text-lg">5</span>التحقق والملخص<small class="wiz-time block font-normal text-slate-500"></small></li>
+        </ol>
+        <div id="modemWizardBody" class="p-6 text-sm">
+          <p class="text-slate-600 dark:text-slate-300">اضغط الزر البارز أعلاه. لن نطلب كلمة مرور المودم إلا بعد أن يكشف النظام طرازه تلقائيًا ويعرض حقول دخوله الصحيحة.</p>
+        </div>
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
           <h3 class="text-lg font-bold">إعدادات شبكات الواي فاي</h3>
@@ -574,81 +598,21 @@
 
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
-            <h3 class="text-lg font-bold mb-2">مساعد المودم (دليل سريع)</h3>
-            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">بيانات الربط المحلية لمودمك الحالي (تُعرض للمشترك فقط دون حفظ سحابي):</p>
-            <div class="bg-slate-50 dark:bg-slate-800/80 border-r-4 border-brand-700 dark:border-sky-500 p-4 rounded-lg text-sm space-y-2">
-              <div><strong>عنوان البوابة:</strong> <span class="font-mono">192.168.1.1</span></div>
-              <div><strong>الموديل:</strong> Huawei OptiXstar LG8245X6-10 (Zain FTTH)</div>
-              <div><strong>أداة DNS / Ping:</strong> متاحة للفحص الفوري</div>
+            <h3 class="text-lg font-bold mb-2">حالة الربط الحقيقية</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">تُملأ فقط من رد الوسيط والمودم فعليًا بعد إتمام معالج الربط أعلاه:</p>
+            <div id="modemRealSummary" class="bg-slate-50 dark:bg-slate-800/80 border-r-4 border-brand-700 dark:border-sky-500 p-4 rounded-lg text-sm space-y-2">
+              <div><strong>عنوان المودم:</strong> --</div>
+              <div><strong>الطراز:</strong> --</div>
+              <div><strong>الشبكات المقروءة:</strong> --</div>
             </div>
           </div>
           <div class="flex flex-wrap gap-3 mt-6">
             <button onclick="openModemPage()" class="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">فتح صفحة المودم</button>
-            <button onclick="reportUnsupported()" class="px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-sm">الإبلاغ عن مودم غير مدعوم</button>
+            <button onclick="reportUnsupported()" class="px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-sm">طلب تطوير طراز غير مدعوم</button>
           </div>
         </div>
       </div>
 
-      <!-- Modem Connection Service -->
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
-          <div>
-            <h3 class="text-lg font-bold">خدمة ربط الشبكة مع المودم (Local Pairing)</h3>
-            <p class="text-sm text-slate-500 dark:text-slate-400">اربط البوابة براوترك المنزلي عبر الوكيل المحلي لمزامنة الأجهزة وتنفيذ أوامر الرقابة والواي فاي مباشرة.</p>
-          </div>
-          <span id="modemLinkBadge" class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-            الحالة: غير مربوط بعد
-          </span>
-        </div>
-
-        <form onsubmit="event.preventDefault(); connectModem();" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-          <div>
-            <label class="block text-sm font-bold mb-1.5">عنوان البوابة (Gateway IP)</label>
-            <input type="text" id="modemIp" value="192.168.8.1" dir="ltr" class="w-full text-right font-mono px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
-          </div>
-          <div>
-            <label class="block text-sm font-bold mb-1.5">مزود الخدمة</label>
-            <select id="modemIsp" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
-              <option>زين (Zain)</option>
-              <option>STC</option>
-              <option>موبايلي (Mobily)</option>
-              <option>سلام (Salam)</option>
-              <option>داويات</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-sm font-bold mb-1.5">موديل المودم</label>
-            <select id="modemModel" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
-              <option selected>Huawei 5G CPE 5 (H155-381)</option><option>Huawei OptiXstar LG8245X6-10</option>
-              <option>Huawei HG8245W5</option>
-              <option>ZTE H1600 / 5G CPE</option>
-              <option>Nokia G-2425G-A</option>
-              <option>موديل آخر (تعرف تلقائي)</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-sm font-bold mb-1.5">كلمة مرور المودم (حسب نوعه المكتشف)</label>
-            <input type="password" id="modemPassword" autocomplete="current-password" placeholder="كلمة المرور فقط لمودم H155" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
-          </div>
-          <div class="flex gap-2">
-            <button type="submit" id="connectModemBtn" class="flex-1 py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
-              ربط الآن
-            </button>
-            <button type="button" onclick="testModemPing()" class="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">
-              فحص
-            </button>
-          </div>
-        </form>
-
-        <div id="modemLinkResult" class="hidden bg-emerald-50 dark:bg-emerald-950/30 border-r-4 border-emerald-500 p-4 rounded-lg text-sm text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <strong>تم الربط بنجاح!</strong> الشبكة متصلة الآن مع المودم عبر الوكيل المحلي <code class="font-bold">netpro_agent.py</code>.
-          </div>
-          <button onclick="disconnectModem()" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">
-            فصل الربط
-          </button>
-        </div>
-      </div>
     </section>
 
     <!-- SCREEN 6: PACKAGES & BILLING -->
@@ -1028,7 +992,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.23.1 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.24.0 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1480,37 +1444,7 @@
       }
     }
 
-    // --- Modem Connection Service Logic ---
-    function connectModem() {
-      const ip = document.getElementById('modemIp').value.trim() || '192.168.1.1';
-      const model = document.getElementById('modemModel').value;
-      const badge = document.getElementById('modemLinkBadge');
-      const result = document.getElementById('modemLinkResult');
-      const btn = document.getElementById('connectModemBtn');
-
-      badge.textContent = `الحالة: متصل (${ip})`;
-      badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
-      result.classList.remove('hidden');
-      btn.textContent = 'مربوط';
-      showToast(`تم ربط الشبكة مع المودم ${model} بنجاح`);
-    }
-
-    function disconnectModem() {
-      const badge = document.getElementById('modemLinkBadge');
-      const result = document.getElementById('modemLinkResult');
-      const btn = document.getElementById('connectModemBtn');
-
-      badge.textContent = 'الحالة: غير مربوط بعد';
-      badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
-      result.classList.add('hidden');
-      btn.textContent = 'ربط الآن';
-      showToast('تم فصل الربط مع المودم');
-    }
-
-    function testModemPing() {
-      const ip = document.getElementById('modemIp').value.trim() || '192.168.1.1';
-      showToast(`فحص الاتصال بـ ${ip}: الاستجابة 2ms (ممتاز)`);
-    }
+    // Modem linking lives only in assets/hussein-design.js (real wizard).
 
     // Initialize on load
     window.addEventListener('DOMContentLoaded', () => {
@@ -1524,8 +1458,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=3231"></script>
-<script src="assets/cloud.js?v=3231"></script>
-<script src="assets/hussein-design.js?v=3231"></script>
+<script src="assets/core.js?v=3240"></script>
+<script src="assets/cloud.js?v=3240"></script>
+<script src="assets/hussein-design.js?v=3240"></script>
 </body>
 </html>
