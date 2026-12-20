@@ -6,7 +6,7 @@ the session before claiming success; fingerprint-only families are detected
 and then refused explicitly.  No default/super-admin credential exists here.
 Reads are whitelist-only and never return wifi passwords, IMEI or serials.
 """
-import base64, hashlib, http.client, ipaddress, json, re
+import base64, concurrent.futures, hashlib, http.client, ipaddress, json, os, re, socket, struct, subprocess
 from urllib.parse import quote, urlencode
 try:
     from huawei_h155 import ModemError
@@ -191,23 +191,33 @@ def _get(transport, path):
 
 def _model_hint(text, entries):
     norm = re.sub(r"[^a-z0-9]", "", text.lower())
+    matches = []
     for e in entries:
         for model in e["models"]:
             key = re.sub(r"[^a-z0-9]", "", model.lower())
             # match the distinctive code inside names like "5G CPE 5 (H155-381)"
             codes = re.findall(r"[a-z]{1,4}\d{3,4}[a-z0-9\-]*", model.lower())
             if key and key in norm:
-                return e, model
+                matches.append((len(key), e, model))
             for code in codes:
-                if re.sub(r"[^a-z0-9]", "", code) in norm and len(code) >= 5:
-                    return e, model
+                normalized = re.sub(r"[^a-z0-9]", "", code)
+                if normalized in norm and len(normalized) >= 5:
+                    matches.append((len(normalized), e, model))
+    if matches:
+        matches.sort(key=lambda m: m[0], reverse=True)
+        return matches[0][1], matches[0][2]
     return None, ""
 
 def fingerprint(address, transport=None):
     """Detect family/model hints at one private address.  Sends no password."""
     address = private_ip(address, allow_loopback=True)
-    transport = transport or http_transport(address, timeout=2)
+    transport = transport or http_transport(address, timeout=1.25)
     evidence = []; family_id = ""; confidence = "none"; title = ""; server = ""
+    home_status, home_headers, home = _get(transport, "/")
+    if home_status is None:
+        return {"address": address, "reachable": False, "familyId": None,
+                "confidence": "none", "evidence": [], "modelHint": "--",
+                "entryId": None, "candidates": []}
     status, hdrs, body = _get(transport, "/api/webserver/SesTokInfo")
     if status and status < 400 and ("SesInfo" in body or "TokInfo" in body):
         family_id, confidence = "huawei-hilink-5g", "high"; evidence.append("HiLink SesTokInfo")
@@ -219,7 +229,7 @@ def fingerprint(address, transport=None):
         status, hdrs, body = _get(transport, "/asp/GetRandCount.asp")
         if status and status < 400 and re.fullmatch(r'"?[A-Za-z0-9_\-]{4,128}"?\s*', body or ""):
             family_id, confidence = "huawei-ont-ftth", "high"; evidence.append("Huawei ONT RandCount")
-    status, hdrs, home = _get(transport, "/")
+    status, hdrs = home_status, home_headers
     server = str(hdrs.get("Server") or hdrs.get("server") or "")[:80]
     m = re.search(r"<title[^>]*>([^<]{1,120})</title>", home, re.I)
     title = m.group(1).strip() if m else ""
@@ -237,7 +247,7 @@ def fingerprint(address, transport=None):
     if not family_id and home:
         family_id, confidence = "generic-web-ui", "low"; evidence.append("واجهة ويب تستجيب")
     entries = registry.entries_for_family(family_id, address) if family_id else []
-    entry, model = _model_hint(text, entries or registry.ENTRIES)
+    entry, model = _model_hint(text, entries) if family_id and family_id != "generic-web-ui" else (None, "")
     if entry and entry not in entries:
         entries = [entry] + entries
     reachable = bool(home or evidence)
@@ -251,25 +261,79 @@ def fingerprint(address, transport=None):
                             "usernameHint": e["usernameHint"], "gateways": e["gateways"],
                             "adapter": e["adapter"]} for e in entries]}
 
+def system_gateways():
+    """Read IPv4 default routes from the OS, ordered by route metric."""
+    routes = []
+    try:
+        if os.name == "nt":
+            output = subprocess.run(["route", "print", "-4"], capture_output=True,
+                                    text=True, errors="replace", timeout=4,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            for line in output.splitlines():
+                parts = line.split()
+                if len(parts) == 5 and parts[:2] == ["0.0.0.0", "0.0.0.0"]:
+                    try: routes.append((int(parts[4]), parts[2]))
+                    except ValueError: pass
+        else:
+            with open("/proc/net/route", encoding="ascii") as f:
+                for line in f:
+                    p = line.split()
+                    if len(p) >= 8 and p[1] == "00000000" and int(p[3], 16) & 2:
+                        routes.append((int(p[6]), socket.inet_ntoa(struct.pack("<I", int(p[2], 16)))))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    result = []
+    for _, address in sorted(routes):
+        try: address = private_ip(address)
+        except ModemError: continue
+        if address not in result and ":" not in address:
+            result.append(address)
+    return result
+
 def detect(addresses=None, fingerprint_fn=None):
     """Auto-detect across candidate gateways; first high-confidence wins,
     otherwise every reachable match is returned for manual fallback."""
+    injected = fingerprint_fn is not None
     fingerprint_fn = fingerprint_fn or fingerprint
-    targets = addresses or registry.candidate_gateways()
+    gateways = system_gateways() if addresses is None and not injected else []
+    targets = list(dict.fromkeys(addresses if addresses is not None else gateways + registry.candidate_gateways()))
     matches = []
-    for address in targets:
+    def inspect(address):
         try:
-            fp = fingerprint_fn(address)
+            return fingerprint_fn(address)
         except ModemError:
-            continue
+            return None
+    # Check the actual default route first. If inconclusive, check the small
+    # registry list concurrently so unreachable addresses do not stall the UI.
+    results = []; checked = []
+    for address in gateways:
+        checked.append(address)
+        fp = inspect(address)
+        if fp and fp.get("reachable") and fp.get("confidence") == "high":
+            results.append(fp)
+            break
+        results.append(fp)
+    else:
+        remaining = [a for a in targets if a not in gateways]
+        checked.extend(remaining)
+        if injected:
+            for address in remaining:
+                fp = inspect(address); results.append(fp)
+                if addresses is None and fp and fp.get("confidence") == "high":
+                    checked = [r["address"] for r in results if r and "address" in r]
+                    break
+        elif remaining:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(remaining))) as pool:
+                results.extend(pool.map(inspect, remaining))
+    for fp in results:
+        if not fp: continue
         if fp.get("reachable") and fp.get("familyId"):
             matches.append(fp)
-            if fp.get("confidence") == "high" and not addresses:
-                break
     best = None
     for fp in matches:
         if best is None or (fp["confidence"] == "high" and best["confidence"] != "high"):
             best = fp
-    return {"matches": matches, "best": best,
-            "needsManualSelection": bool(best and len(best.get("candidates") or []) != 1
-                                         and not best.get("entryId"))}
+    candidates = (best or {}).get("candidates") or []
+    single_model = len(candidates) == 1 and len(candidates[0].get("models") or []) == 1
+    return {"matches": matches, "best": best, "gateways": gateways, "checkedAddresses": checked,
+            "needsManualSelection": bool(best and not best.get("entryId") and not single_model)}

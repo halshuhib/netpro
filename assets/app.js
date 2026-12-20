@@ -171,7 +171,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=3150#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3151#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -1042,13 +1042,23 @@
     var entryId = detection.entryId || ((detection.candidates || []).length === 1 ? detection.candidates[0].entryId : "");
     if (entryId) {
       var entry = C.modemEntry(entryId);
-      var model = detection.modelHint && detection.modelHint !== "--" ? detection.modelHint : (entry ? entry.models[0] : "");
-      sel.mode = "auto"; sel.selection = entryId + "::" + model;
-      sel.username = entry && entry.usernameHint ? entry.usernameHint : "";
-      return true;
+      var model = entry && entry.models.indexOf(detection.modelHint) !== -1 ? detection.modelHint :
+        (entry && entry.models.length === 1 ? entry.models[0] : "");
+      if (model) {
+        sel.mode = "auto"; sel.selection = entryId + "::" + model;
+        sel.username = entry.usernameHint || "";
+        return true;
+      }
     }
     sel.candidates = detection.candidates || [];
     return false;
+  }
+  function detectionHint(result) {
+    var gateways = (result && result.gateways) || [];
+    var checked = (result && result.checkedAddresses) || [];
+    return (gateways.length ? "بوابة الجهاز: " + gateways.join("، ") + ". " : "") +
+      (checked.length ? "العناوين المفحوصة: " + checked.join("، ") + ". " : "") +
+      "تأكد أن الجهاز متصل بشبكة المودم، أو أدخل عنوان صفحة المودم يدويًا. لم تُرسل كلمة مرور أثناء الكشف.";
   }
   function collectModemCreds(prefix, sel) {
     var addrEl = $("#" + prefix + "Addr"), userEl = $("#" + prefix + "User"), passEl = $("#" + prefix + "Pass");
@@ -1122,10 +1132,10 @@
         '<small id="wizWatchNote">' + "عند الضغط يبدأ عدّاد إعادة التحقق التلقائية." + "</small></div>",
       "<p>اقتران تلقائي آمن بالوسيط دون أي رمز تنسخه، ونتحقق منه بطلب مصادق فعلي قبل الانتقال.</p>",
       dynamicModemFieldsHtml("wiz", wiz.modem) +
-        ((wiz.modem.candidates || []).length > 1
+        ((wiz.modem.candidates || []).length > 0
           ? '<div class="notice warn"><strong>كُشفت العائلة تلقائيًا والطراز غامض؛ الاختيار اليدوي احتياطي الآن:</strong>' +
             '<label for="wizCandidateSel">اختر طرازك من المرشحين</label><select id="wizCandidateSel">' +
-            modemOptionsHtml("", wiz.modem.candidates.map(function (c) { return c.entryId; })) + "</select></div>" : ""),
+            '<option value="" selected disabled>اختر طراز المودم</option>' + modemOptionsHtml("", wiz.modem.candidates.map(function (c) { return c.entryId; })) + "</select></div>" : ""),
       "<p>نقرأ الأجهزة الحقيقية من الوسيط ونعرض عددها؛ إن لم توجد بعد تظهر «--» دون أي قيمة وهمية.</p>"
     ];
     panel.innerHTML = '<div class="wiz-step-card"><h3>الخطوة ' + (i + 1) + " من 5: " + esc(WIZ_STEPS[i].title) + "</h3>" +
@@ -1232,7 +1242,8 @@
       var modeEl = document.querySelector('input[name="wizModemMode"]:checked');
       wiz.modem.mode = modeEl ? modeEl.value : "auto";
       if (wiz.modem.mode === "auto") {
-        wiz.modem.selection = "auto"; wiz.verdict = C.supportVerdict("auto");
+        wiz.modem.selection = "auto"; wiz.modem.address = ""; wiz.modem.candidates = [];
+        wiz.verdict = C.supportVerdict("auto");
         $("#capResult").innerHTML = '<div class="notice"><strong>' + esc(wiz.verdict.label) + "</strong><br>" +
           "قاعدة المودمات السعودية: " + C.MODEM_DATABASE.length + " مجموعة و" +
           C.MODEM_DATABASE.reduce(function (a, e) { return a + e.models.length; }, 0) +
@@ -1295,7 +1306,7 @@
       if (!wiz.modem.selection || wiz.modem.selection === "auto") {
         var addrEl = $("#wizAddr");
         wiz.modem.address = addrEl ? addrEl.value.trim() : "";
-        agentPost("/api/modem/detect", { consent: true, address: wiz.modem.address }, 20000).then(function (r) {
+        agentPost("/api/modem/detect", { consent: true, address: wiz.modem.address }, 45000).then(function (r) {
           if (!r.ok) throw new Error(r.error || "تعذر الكشف التلقائي.");
           var resolved = applyDetection(wiz.modem, r.best);
           wiz.busy = false; wizRender();
@@ -1305,11 +1316,11 @@
             $("#wizStatus").innerHTML = '<div class="notice">✅ كُشف المودم تلقائيًا: <strong>' +
               esc(f.entry.manufacturer + " " + f.modelName) + "</strong> على " + esc(wiz.modem.address) +
               " — الدخول: " + esc(modemAuthLabel(f.authType)) + ". أدخل بياناتك ثم اضغط الاتصال.</div>";
-          } else if ((wiz.modem.candidates || []).length > 1) {
+          } else if ((wiz.modem.candidates || []).length > 0) {
             $("#wizStatus").innerHTML = '<div class="notice warn">كُشفت عائلة المودم تلقائيًا لكن الطراز غامض؛ اختره يدويًا من المرشحين كاحتياطي.</div>';
           } else {
             wiz.modem.mode = "manual";
-            $("#wizStatus").innerHTML = '<div class="notice err">تعذر الكشف التلقائي على عناوين القاعدة. تأكد أن الكمبيوتر على شبكة المودم، أو ارجع للخطوة الأولى واختر الطراز يدويًا كاحتياطي.</div>';
+            $("#wizStatus").innerHTML = '<div class="notice err">' + esc(detectionHint(r)) + '</div>';
           }
         }).catch(function (e) {
           wizFail("تعذر الكشف التلقائي: " + e.message + " خطوة الحل: تأكد أن الكمبيوتر على شبكة المودم وأن الوسيط محدّث، أو اختر الطراز يدويًا كاحتياطي.");
@@ -2563,9 +2574,9 @@
       '>🔎 كشف تلقائي من قاعدة المودمات السعودية (الأساسي)</option>' +
       modemOptionsHtml(sel.selection) + "</select>" +
       '<div id="modemDynamicFields">' + dynamicModemFieldsHtml("modem", sel) + "</div>" +
-      ((sel.candidates || []).length > 1
+      ((sel.candidates || []).length > 0
         ? '<div class="notice warn"><strong>كُشفت العائلة تلقائيًا والطراز غامض؛ الاختيار اليدوي احتياطي:</strong>' +
-          '<select id="modemCandidateSel">' + modemOptionsHtml("", sel.candidates.map(function (c) { return c.entryId; })) +
+          '<select id="modemCandidateSel"><option value="" selected disabled>اختر طراز المودم</option>' + modemOptionsHtml("", sel.candidates.map(function (c) { return c.entryId; })) +
           "</select></div>" : "");
   }
   function autostartLine() {
@@ -2764,6 +2775,7 @@
     if (msel) msel.onchange = function () {
       var sel = state.agent.modemSelection;
       sel.selection = msel.value; sel.mode = msel.value === "auto" ? "auto" : "manual"; sel.candidates = [];
+      if (msel.value === "auto") { sel.address = ""; sel.detection = null; }
       if (msel.value !== "auto") {
         var f = C.modemLoginFields(msel.value);
         sel.address = f.gateways[0] || ""; sel.username = f.usernameHint || "";
@@ -2864,7 +2876,7 @@
         if (!sel.selection || sel.selection === "auto") {
           flowStatus(statusEl, "الكشف التلقائي عن المودم من قاعدة المودمات السعودية…",
             "دون كلمة مرور؛ بعد الكشف تظهر حقول الدخول حسب نوع مودمك فقط.");
-          return agentPost("/api/modem/detect", { consent: true, address: sel.address || "" }, 20000)
+          return agentPost("/api/modem/detect", { consent: true, address: sel.address || "" }, 45000)
             .then(function (r) {
               if (!r.ok) throw new Error(r.error || "تعذر الكشف التلقائي.");
               var resolved = applyDetection(sel, r.best);
@@ -2872,10 +2884,10 @@
               btn = $("#modemConnectBtn"); statusEl = $("#modemFlowStatus");
               if (!resolved) {
                 btn.disabled = false; btn.textContent = "اتصال بالمودم — إعادة المحاولة";
-                flowStatus(statusEl, (sel.candidates || []).length > 1
+                flowStatus(statusEl, (sel.candidates || []).length > 0
                   ? "كُشفت عائلة المودم تلقائيًا والطراز غامض؛ اختره يدويًا من المرشحين كاحتياطي ثم اضغط الاتصال."
                   : "تعذر الكشف التلقائي؛ تأكد أن الكمبيوتر على شبكة المودم أو اختر الطراز يدويًا كاحتياطي.",
-                  "لم تُرسل أي كلمة مرور في الكشف.", true);
+                  detectionHint(r), true);
                 return null;
               }
               var f = C.modemLoginFields(sel.selection);
@@ -3197,7 +3209,7 @@
       if (!r.ok) throw new Error(r.error || "فشل الاقتران.");
       state.agent.token = r.token; state.agent.paired = true;
       if (!sel.selection || sel.selection === "auto") {
-        return agentPost("/api/modem/detect", { consent: true, address: creds.address || "" }, 20000)
+        return agentPost("/api/modem/detect", { consent: true, address: creds.address || "" }, 45000)
           .then(function (d) {
             var resolved = d.ok && applyDetection(sel, d.best);
             renderAgent();
