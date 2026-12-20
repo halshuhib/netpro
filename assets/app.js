@@ -4224,11 +4224,18 @@
         state.agent.modemSnapshot=r.modem;state.agent.modemSnapshotAt=Date.now();return r.modem;
       });
     },
+    wifiRename: function(index,ssid){
+      var a=state.agent,snap=a.modemSnapshot;
+      if((state.systemUser&&!canWrite())||!a.paired||!a.modemConnected||!snap||!snap.capabilities||!snap.capabilities.wifiRename)
+        return Promise.reject(new Error("اربط مودم H155 بوسيط NetPro 3.18 أو أحدث بصلاحية الإدارة."));
+      return agentPost("/api/apply",{action:"wifi.rename",confirmed:true,index:String(index),ssid:ssid},30000)
+        .then(function(r){if(!r.ok)throw new Error(r.error||"تعذر تغيير الاسم");});
+    },
     guest: function(enabled){
       var allowed=C.canUseService({isOwner:!!ownerSession,subscription:state.account,plan:currentPlanObj(),
         trialServices:trialConfig().services,serviceId:"guests",
         maintenance:(platformSettings().maintenanceServices||[]).indexOf("guests")!==-1}).allowed;
-      if(!canWrite()||!allowed)return Promise.reject(new Error("يتطلب التحكم صلاحية مناسبة واشتراكًا يشمل الضيوف."));
+      if((state.systemUser&&!canWrite())||(!allowed&&subscriberSession))return Promise.reject(new Error("يتطلب التحكم صلاحية مناسبة واشتراكًا يشمل الضيوف."));
       var snap=state.agent.modemSnapshot;
       if(!state.agent.modemConnected||!snap||!/H155/i.test(String(snap.model||"")))
         return Promise.reject(new Error("التحكم مثبت حاليًا لمودم H155 فقط."));

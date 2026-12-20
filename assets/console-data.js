@@ -28,6 +28,21 @@
     });
     return rows.join("\r\n")+"\r\n";
   }
+  function domain(value){
+    var raw=String(value||"").trim().toLowerCase();
+    if(!raw||/[\s*\\]/.test(raw))return null;
+    try{
+      var u=new URL(raw.indexOf("://")>=0?raw:"https://"+raw);
+      if(!/^https?:$/.test(u.protocol)||u.username||u.password||u.port||u.pathname!=="/"||u.search||u.hash)return null;
+      var h=u.hostname.replace(/\.$/,"");
+      if(h.length>253||!h.includes(".")||/^[\d.]+$/.test(h)||!h.split(".").every(function(x){return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x);}))return null;
+      return h;
+    }catch(e){return null;}
+  }
+  function domains(values){
+    if(!Array.isArray(values))return [];
+    return Array.from(new Set(values.map(domain).filter(Boolean))).slice(0,30);
+  }
   function cleanProfiles(input){
     if(!Array.isArray(input))return [];
     return input.slice(0,30).filter(function(p){
@@ -36,9 +51,9 @@
     }).map(function(p){
       var mac=String(p.mac||"").toUpperCase();
       return {name:p.name.trim(),mac:/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)?mac:"",
-        start:p.start,end:p.end,days:Array.isArray(p.days)?
+        start:p.start,end:p.end,allow:domains(p.allow),block:domains(p.block),days:Array.isArray(p.days)?
           Array.from(new Set(p.days.filter(function(d){return Number.isInteger(d)&&d>=0&&d<=6;}))):[0,1,2,3,4,5,6]};
     }).filter(function(p){return p.days.length>0;});
   }
-  return {cleanProfiles:cleanProfiles,minutes:minutes,inWindow:inWindow,recent:recent,csv:csv};
+  return {domain:domain,domains:domains,cleanProfiles:cleanProfiles,minutes:minutes,inWindow:inWindow,recent:recent,csv:csv};
 });
