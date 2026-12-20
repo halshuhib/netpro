@@ -48,6 +48,13 @@ function badge(text,ok){var b=$("modemLinkBadge");if(!b)return;b.textContent=tex
  b.className="px-3 py-1.5 rounded-full text-xs font-bold "+(ok?"bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300":"bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300");}
 function busy(btn,label){if(!btn)return function(){};var old=btn.textContent;btn.disabled=true;btn.textContent=label||"جارٍ التنفيذ…";
  return function(){btn.disabled=false;btn.textContent=old}}
+function pickFive(main){
+ var cand=main.slice(1);
+ cand.sort(function(a,b){
+  function score(n){var v=0;if(/_5g$/i.test(n.ssid))v+=4;if((n.bands||[]).join(" ").indexOf("5")>=0)v+=3;
+   if(n.enabled)v+=2;if(/^H155/i.test(n.ssid))v-=5;return v}
+  return score(b)-score(a);});
+ return cand[0]||null;}
 function renderState(){
  if(!state)return;
  var modem=state.modem,devices=state.devices||[],dash=state.dashboard||{};
@@ -81,10 +88,11 @@ function renderState(){
  if(modem&&modem.networks){
   var nets=modem.networks,main=nets.filter(function(n){return !n.guest}),guest=nets.filter(function(n){return n.guest})[0];
   if(main[0]&&$("wifi24"))$("wifi24").value=main[0].ssid;
-  if(main[1]&&$("wifi5"))$("wifi5").value=main[1].ssid;
+  var fiveNet=pickFive(main);
+  if(fiveNet&&$("wifi5"))$("wifi5").value=fiveNet.ssid;
   else if(main[0]&&$("wifi5"))$("wifi5").value=main[0].ssid;
   if(guest&&$("guestSsid"))$("guestSsid").value=guest.ssid;
-  var five=main[1]||null;
+  var five=pickFive(main);
   if($("wifi5Status"))$("wifi5Status").textContent=five?("حالة 5GHz: "+(five.enabled?"تعمل الآن ✓":"موقوفة في المودم — اضغط تشغيل شبكة 5GHz")):"حالة 5GHz: لم تظهر شبكة ثانية من المودم";
   if($("wifi5Toggle"))$("wifi5Toggle").textContent=five&&five.enabled?"إيقاف شبكة 5GHz":"تشغيل شبكة 5GHz";
   badge("الحالة: متصل فعليًا ("+(modem.address||"")+")",true);
@@ -368,14 +376,14 @@ window.saveWifiNames=function(){
  var jobs=[];
  if(main[0]&&$("wifi24").value.trim()&&$("wifi24").value.trim()!==main[0].ssid)
   jobs.push(req("/api/apply",{action:"network.update",indexes:main[0].indexes,ssid:$("wifi24").value.trim(),confirmed:true},25000));
- var second=main[1]||main[0];
+ var second=pickFive(main)||main[0];
  if(second&&$("wifi5").value.trim()&&$("wifi5").value.trim()!==second.ssid&&second!==main[0])
   jobs.push(req("/api/apply",{action:"network.update",indexes:second.indexes,ssid:$("wifi5").value.trim(),confirmed:true},25000));
  if(!jobs.length){toast("لا تغيير في أسماء الشبكات");return}
  pair().then(function(){return Promise.all(jobs)}).then(function(){toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
  .catch(function(e){toast("تعذر تغيير الاسم: "+e.message)});};
 window.toggleWifi5=function(btn){
- var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest}),five=main[1];
+ var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest}),five=pickFive(main);
  if(!five){toast("اربط المودم أولًا؛ لم تظهر شبكة 5GHz من المودم");return}
  var target=!five.enabled;
  if(!confirm((target?"تشغيل":"إيقاف")+" شبكة 5GHz ("+five.ssid+") على المودم فعليًا؟"))return;
