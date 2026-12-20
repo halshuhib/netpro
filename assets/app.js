@@ -1280,6 +1280,18 @@
     if (wiz.busy) return;
     var i = wiz.step, st = wiz.steps[i];
     if (st.state === "done") { wiz.step++; if (wiz.step < 5) wiz.steps[wiz.step].state = "active"; wizRender(); return; }
+    // Read the form before wizRender replaces its DOM. Keep credentials in
+    // this request's closure only, and clear them after the request settles.
+    var submittedCreds = null;
+    if (i === 3 && wiz.modem.selection && wiz.modem.selection !== "auto") {
+      submittedCreds = collectModemCreds("wiz", wiz.modem);
+      if (!submittedCreds.address || !submittedCreds.password) {
+        $("#wizStatus").textContent = !submittedCreds.address ? "أدخل عنوان المودم." :
+          "أدخل كلمة مرور إدارة المودم الحالية.";
+        submittedCreds.password = "";
+        return;
+      }
+    }
     wiz.busy = true; st.state = "active"; wizRender();
     $("#wizStatus").innerHTML = '<div class="notice"><span class="spinner"></span> جارٍ تنفيذ الخطوة ' +
       (i + 1) + " والتحقق منها فعليًا…</div>";
@@ -1373,7 +1385,7 @@
         });
         return;
       }
-      var creds = collectModemCreds("wiz", wiz.modem);
+      var creds = submittedCreds || collectModemCreds("wiz", wiz.modem);
       wiz.modem.address = creds.address; wiz.modem.username = creds.username;
       if (!creds.address) { wizFail("أدخل عنوان المودم من عناوين طرازه في القاعدة، ثم أعد المحاولة."); return; }
       if (!creds.password) { wizFail("أدخل كلمة مرور المودم الحالية؛ لا توجد كلمة مرور افتراضية في النظام."); return; }
