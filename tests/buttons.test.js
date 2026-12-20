@@ -17,7 +17,7 @@ const downloadLinks = [...src.matchAll(/<a[^>]*class="btn[^>]*>/g)].map(m => m[0
 assert(buttons.length >= 85, "button templates inventoried: " + buttons.length);
 assert(downloadLinks.length >= 6, "download .btn links inventoried");
 for (const a of downloadLinks) assert(
-  (a.includes('href="NetPro-Setup.bat"') && a.includes("download")) || a.includes("https://wa.me/"),
+  (a.includes('href="NetPro-Setup.bat"') && a.includes("download")) || a.includes("https://wa.me/") || a.includes("http://127.0.0.1:8765/#support") || a.includes("https://halshuhib.github.io/netpro/#support"),
   "no dead download link: " + a);
 
 let audited = 0;

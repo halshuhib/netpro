@@ -21,7 +21,7 @@ assert(html.includes('theme-color') && html.includes('viewport-fit=cover'), 'the
 assert(js.includes('serviceWorker.register("sw.js")'), 'sw registered');
 assert(js.includes('beforeinstallprompt') && js.includes('mobileInstallBtn'), 'install prompt wired');
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert(sw.includes('netpro-shell-v3.17.1') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
+assert(sw.includes('netpro-shell-v3.17.2') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
 
 // Mobile bottom nav + mobile services present and wired
 assert(html.includes('mobile-bottom-nav'), 'bottom nav present');

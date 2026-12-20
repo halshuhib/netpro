@@ -34,7 +34,7 @@
     var s=B.status(),last=s.lastSpeed||{},status=el("ncStatus");
     renderPlans();
     status.classList.toggle("connected",s.connected);
-    status.innerHTML='<span class="nc-dot"></span><span>'+esc(s.connected?"المودم متصل"+(s.modem&&s.modem.model?" · "+s.modem.model:""):s.paired?"الوسيط متصل · المودم غير مربوط":"المودم غير مربوط")+'</span>';
+    status.innerHTML='<span class="nc-dot"></span><span>'+esc(s.originAllowed===false?"المعاينة لا تدعم الربط المحلي":s.connected?"المودم متصل"+(s.modem&&s.modem.model?" · "+s.modem.model:""):s.paired?"الوسيط متصل · المودم غير مربوط":"المودم غير مربوط")+'</span>';
     var metrics=[["التنزيل",last.down==null?"—":last.down+" Mbps"],["الرفع",last.up==null?"—":last.up+" Mbps"],["الاستجابة",last.ping==null?"—":last.ping+" ms"],["الواي فاي",s.connected&&s.modem&&Array.isArray(s.modem.networks)?s.modem.networks.length+" شبكة":"—"]];
     el("ncMetrics").innerHTML=metrics.map(function(m){return '<div class="nc-metric"><small>'+esc(m[0])+'</small><strong dir="auto">'+esc(m[1])+'</strong></div>';}).join("");
   }

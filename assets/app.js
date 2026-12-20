@@ -18,6 +18,19 @@
       modemSelection: { mode: "auto", selection: "auto", address: "", username: "", detection: null, candidates: [] },
       health: { kind: "checking", running: false, old: false, version: null, paired: false, label: "جارٍ فحص الوسيط", base: null, checkedAt: null, error: null } }
   };
+  // Keep this in sync with the agent's explicit origin allowlist. Shared
+  // preview hosts cannot safely be granted access to a local modem agent.
+  function agentOriginAllowed() {
+    return location.origin==="https://halshuhib.github.io" ||
+      (location.protocol==="http:" && (location.hostname==="127.0.0.1" || location.hostname==="localhost"));
+  }
+  if(!agentOriginAllowed()){
+    var originNotice=document.getElementById("originNotice");
+    if(originNotice)originNotice.classList.remove("hidden");
+  }
+  function originConnectionError(){
+    return new Error("افتح بوابة GitHub الرسمية أو بوابة الوسيط المحلية للربط.");
+  }
   function agentBase() {
     var q = new URLSearchParams(location.search).get("agentPort");
     if (location.hostname === "127.0.0.1" || location.hostname === "localhost")
@@ -1260,6 +1273,10 @@
     tick(); wizWatchTimer = setInterval(tick, 1000);
   }
   function wizRun() {
+    if(!agentOriginAllowed()){
+      $("#wizStatus").textContent=originConnectionError().message;
+      $("#originNotice").scrollIntoView({block:"start"});return;
+    }
     if (wiz.busy) return;
     var i = wiz.step, st = wiz.steps[i];
     if (st.state === "done") { wiz.step++; if (wiz.step < 5) wiz.steps[wiz.step].state = "active"; wizRender(); return; }
@@ -2729,6 +2746,7 @@
   }
   var healthRefresh = null;
   function refreshAgentHealth(opts) {
+    if(!agentOriginAllowed())return Promise.resolve(null);
     opts = opts || {};
     if (healthRefresh) return healthRefresh;
     healthRefresh = scanAgentOnce().then(function (found) {
@@ -2879,6 +2897,7 @@
   // Single sequence used by every real action: start agent if needed,
   // auto-pair, only then talk to the modem. No separate pairing step.
   function ensurePaired(statusEl) {
+    if(!agentOriginAllowed())return Promise.reject(originConnectionError());
     if (state.agent.paired && state.agent.token) return Promise.resolve();
     flowStatus(statusEl, "المرحلة 1 من 3: تشغيل الوسيط إن لزم…",
       "إن ظهر تأكيد من ويندوز أو المتصفح لفتح «نت برو» فوافق عليه.");
@@ -4148,10 +4167,10 @@
   window.NetProConsoleBridge = {
     status: function () {
       var a=state.agent, snap=a.modemConnected?a.modemSnapshot:null, h=homeSpeedHistory();
-      return {connected:!!a.modemConnected,paired:!!a.paired,health:a.health.kind,
+      return {originAllowed:agentOriginAllowed(),connected:!!a.modemConnected,paired:!!a.paired,health:a.health.kind,
         modem:snap,readAt:a.modemSnapshotAt||null,lastSpeed:h.length?h[h.length-1]:null};
     },
-    connect: function(){show("support");},
+    connect: function(){if(!agentOriginAllowed()){var n=$("#originNotice");if(n)n.scrollIntoView({block:"start"});return;}show("support");},
     history: function(){return homeSpeedHistory().slice();},
     cloudStatus: function(){
       var u=Cloud&&Cloud.ready?Cloud.currentUser():null;

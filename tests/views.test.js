@@ -7,7 +7,7 @@ const js = fs.readFileSync("assets/app.js", "utf8");
 const css = fs.readFileSync("assets/app.css", "utf8");
 
 // 1) Cache-busting: index and assets always move together.
-for (const t of ['assets/app.css?v=3161', 'assets/core.js?v=3161', 'assets/app.js?v=3171'])
+for (const t of ['assets/app.css?v=3161', 'assets/core.js?v=3161', 'assets/app.js?v=3172'])
   assert(html.includes(t), "asset not cache-busted: " + t);
 assert(html.includes("3.16.1"), "version label");
 
