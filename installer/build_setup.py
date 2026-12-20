@@ -3,7 +3,7 @@
 hard timeouts, safe stop of the old agent before replacing files."""
 import base64, io, os, zipfile
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES=["agent/netpro_agent.py","agent/huawei_h155.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/cloud.js"]
+FILES=["agent/netpro_agent.py","agent/huawei_h155.py","agent/modem_registry.py","agent/modem_adapters.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/cloud.js"]
 INSTALLER=r'''
 import base64, concurrent.futures, io, os, subprocess, sys, time, urllib.request, zipfile
 START=time.time()
@@ -83,7 +83,7 @@ if __name__=="__main__": sys.exit(main())
 '''
 def build():
  buf=io.BytesIO()
- with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+ with zipfile.ZipFile(buf,"w",zipfile.ZIP_LZMA,compresslevel=9) as z:
   for rel in FILES: z.write(os.path.join(ROOT,rel),rel)
  payload=base64.b64encode(buf.getvalue()).decode()
  lines=['@py -3 -x "%~f0" %* 2>nul || python -x "%~f0" %* & exit /b %errorlevel%']

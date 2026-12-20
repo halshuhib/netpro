@@ -15,6 +15,7 @@
     systemUser: null,                          // specialist inside the system
     net: null, demo: false,
     agent: { base: agentBase(), token: null, paired: false, modemConnected: false, startedAt: null, startedAtEpoch: null, autostart: null,
+      modemSelection: { mode: "auto", selection: "auto", address: "", username: "", detection: null, candidates: [] },
       health: { kind: "checking", running: false, old: false, version: null, paired: false, label: "جارٍ فحص الوسيط", base: null, checkedAt: null, error: null } }
   };
   function agentBase() {
@@ -170,7 +171,7 @@
     if (box && !box.textContent.replace(/\s+/g, " ").trim()) {
       box.innerHTML = '<div class="card"><h3>جارٍ تجهيز هذا القسم…</h3>' +
         '<p><span class="spinner"></span> لم يظهر المحتوى بعد، فأعدنا تجهيزه بدل ترك الصفحة فارغة.</p>' +
-        '<p><button class="btn" type="button" onclick="location.href=\'?v=31311#' + view +
+        '<p><button class="btn" type="button" onclick="location.href=\'?v=3140#' + view +
         '\'">تحديث هذا القسم الآن</button></p></div>';
     }
     return el.textContent.replace(/\s+/g, " ").trim().length > 0;
@@ -1099,15 +1100,84 @@
     });
   }
   renderPlans();
+
+  // ---- Saudi modem database UI: auto-detection primary, manual fallback ----
+  function modemAuthLabel(authType) {
+    return authType === "password-only" ? "كلمة مرور فقط" : "اسم مستخدم وكلمة مرور";
+  }
+  function modemOptionsHtml(selected, onlyEntryIds) {
+    var groups = {};
+    C.MODEM_DATABASE.forEach(function (e) {
+      if (onlyEntryIds && onlyEntryIds.indexOf(e.id) === -1) return;
+      var g = e.category + " — " + e.manufacturer;
+      groups[g] = groups[g] || [];
+      e.models.forEach(function (model) {
+        var value = e.id + "::" + model;
+        groups[g].push('<option value="' + esc(value) + '"' + (value === selected ? " selected" : "") + ">" +
+          esc(e.manufacturer + " " + model + " — " + e.isp.join("/") + " — " + modemAuthLabel(e.authType)) + "</option>");
+      });
+    });
+    return Object.keys(groups).map(function (g) {
+      return '<optgroup label="' + esc(g) + '">' + groups[g].join("") + "</optgroup>";
+    }).join("");
+  }
+  function dynamicModemFieldsHtml(prefix, sel) {
+    sel = sel || { mode: "auto", selection: "auto", address: "", username: "" };
+    if (!sel.selection || sel.selection === "auto") {
+      return '<div class="row"><div><label>عنوان المودم (اختياري للكشف)</label>' +
+        '<input id="' + prefix + 'Addr" dir="ltr" placeholder="اتركه فارغًا ليكشف النظام عناوين القاعدة" value="' + esc(sel.address || "") + '"></div></div>' +
+        "<p><strong>الكشف التلقائي هو الأساسي:</strong> سيتعرف النظام على عائلة مودمك وطرازه دون كلمة مرور، " +
+        "ثم تظهر حقول الدخول حسب نوعه فقط. الاختيار اليدوي احتياطي عند تعذر الكشف.</p>";
+    }
+    var f = C.modemLoginFields(sel.selection);
+    var addr = sel.address || f.gateways[0] || "";
+    var html = '<div class="row"><div><label>عنوان المودم</label><input id="' + prefix + 'Addr" dir="ltr" value="' + esc(addr) + '">' +
+      "<small>عناوين هذا الطراز في القاعدة: " + esc(f.gateways.join(" أو ")) + "</small></div>";
+    if (f.fields.indexOf("username") !== -1)
+      html += '<div><label>اسم مستخدم المودم</label><input id="' + prefix + 'User" dir="ltr" autocomplete="off" value="' +
+        esc(sel.username || f.usernameHint || "") + '"><small>قيمة مقترحة من القاعدة قابلة للتعديل؛ ليست كلمة مرور.</small></div>';
+    html += '<div><label>كلمة مرور المودم</label><div class="pw"><input id="' + prefix +
+      'Pass" type="password" autocomplete="off"><button type="button" data-eye="' + prefix + 'Pass">👁</button></div>' +
+      "<small>" + esc(f.passwordHint) + "</small></div></div>" +
+      "<p>" + esc(f.entry.manufacturer + " " + f.modelName) + " — " + esc(f.family.label) + " — الدخول: <strong>" +
+      esc(modemAuthLabel(f.authType)) + "</strong>. " + esc(f.family.note) +
+      " كلمة المرور تذهب للوسيط على جهازك فقط ولا تُحفظ في المتصفح أو السحابة أو أي رابط.</p>";
+    return html;
+  }
+  function applyDetection(sel, detection) {
+    sel.detection = detection || null; sel.candidates = [];
+    if (!detection) return false;
+    sel.address = detection.address || sel.address || "";
+    var entryId = detection.entryId || ((detection.candidates || []).length === 1 ? detection.candidates[0].entryId : "");
+    if (entryId) {
+      var entry = C.modemEntry(entryId);
+      var model = detection.modelHint && detection.modelHint !== "--" ? detection.modelHint : (entry ? entry.models[0] : "");
+      sel.mode = "auto"; sel.selection = entryId + "::" + model;
+      sel.username = entry && entry.usernameHint ? entry.usernameHint : "";
+      return true;
+    }
+    sel.candidates = detection.candidates || [];
+    return false;
+  }
+  function collectModemCreds(prefix, sel) {
+    var addrEl = $("#" + prefix + "Addr"), userEl = $("#" + prefix + "User"), passEl = $("#" + prefix + "Pass");
+    var resolved = sel.selection && sel.selection !== "auto" ? C.resolveModem(sel.selection) : null;
+    return { selection: sel.selection || "auto",
+      entryId: resolved ? resolved.entry.id : "", modelName: resolved ? resolved.modelName : "",
+      model: resolved ? resolved.entry.id : "auto",
+      address: addrEl ? addrEl.value.trim() : (sel.address || ""),
+      username: userEl ? userEl.value.trim() : "",
+      password: passEl ? passEl.value : "" };
+  }
   // ---- modem wizard: step by step, verified before advancing (v3.12.5); old agent gets update file in-step ----
   // One next button. A step is marked done only after its real check
   // passes, with completion time; failure stays on the same step with an
   // explicit reason, a fix step and retry. Final summary lists every op.
   var WIZ_STEPS = [
-    { id: "support", title: "افحص الدعم", sub: "نتيجة فورية", next: "افحص الدعم الآن" },
+    { id: "support", title: "الكشف التلقائي", sub: "الأساسي دون كلمة مرور", next: "ابدأ الكشف التلقائي" },
     { id: "agent", title: "شغّل الوسيط", sub: "زر واحد", next: "شغّل الوسيط الآن" },
     { id: "pair", title: "اقتران تلقائي", sub: "دون نسخ رمز", next: "اقترن بالوسيط الآن" },
-    { id: "modem", title: "بيانات المودم", sub: "محليًا فقط", next: "اتصل بالمودم الآن" },
+    { id: "modem", title: "بيانات المودم", sub: "حسب نوعه المكتشف", next: "اتصل بالمودم الآن" },
     { id: "verify", title: "تحقق واعرض", sub: "أجهزة حقيقية أو --", next: "تحقق واعرض الأجهزة" }
   ];
   var wiz = null;
@@ -1116,6 +1186,7 @@
   function wizReset() {
     wizStopWatch();
     wiz = { step: 0, busy: false, verdict: null, devices: null, agentFix: false, watching: false,
+      modem: { mode: "auto", selection: "auto", address: "", username: "", detection: null, candidates: [] },
       steps: WIZ_STEPS.map(function () { return { state: "pending", at: null, detail: "" }; }) };
     wiz.steps[0].state = "active";
     $("#capResult").innerHTML = ""; $("#supportRequestBox").innerHTML = "";
@@ -1149,17 +1220,21 @@
     }
     next.classList.remove("hidden");
     var bodies = [
-      '<div class="support-row"><div><label for="capSel">طراز المودم</label><select id="capSel"></select></div></div>' +
-        "<p>الفحص مجاني ودون حساب ودون كلمة مرور، ونتيجته فورية من مصفوفة الدعم.</p>",
+      '<div class="notice"><strong>الكشف التلقائي هو الأساسي:</strong> بعد تشغيل الوسيط والاقتران سيتعرف النظام على مودمك من قاعدة المودمات السعودية دون كلمة مرور، ثم يعرض حقول الدخول حسب نوعه فقط.</div>' +
+        '<label><input type="radio" name="wizModemMode" value="auto" checked> كشف تلقائي (موصى به)</label> ' +
+        '<label><input type="radio" name="wizModemMode" value="manual"> اختيار يدوي احتياطي عند تعذر الكشف</label>' +
+        '<div id="wizManualBox" class="hidden"><label for="capSel">طراز المودم من قاعدة المودمات السعودية</label><select id="capSel"></select>' +
+        "<p>القاعدة منظمة بالمزود والفئة والشركة والطراز والعائلة والعنوان وطريقة الدخول، دون أي كلمة مرور افتراضية.</p></div>",
       "<p>نشغّل الوسيط المحلي على جهازك أو نكتشفه إن كان يعمل أصلًا في الخلفية، ونتحقق من رده وإصداره قبل الانتقال.</p>" +
         '<div class="notice warn"><strong>ملف التحديث والربط هنا لإتمام هذه الخطوة:</strong> إن لم يكن الوسيط مثبتًا أو كان إصداره قديمًا، اضغط الزر لتنزيل الملف ثم شغّله مرة واحدة من التنزيلات؛ بعدها نعيد التحقق تلقائيًا هنا ونتابع المعالج.' +
         '<p><a class="btn warn" id="wizAgentUpdate" href="NetPro-Setup.bat" download>⬇ نزّل وشغّل ملف التحديث والربط الآن</a></p>' +
         '<small id="wizWatchNote">' + "عند الضغط يبدأ عدّاد إعادة التحقق التلقائية." + "</small></div>",
       "<p>اقتران تلقائي آمن بالوسيط دون أي رمز تنسخه، ونتحقق منه بطلب مصادق فعلي قبل الانتقال.</p>",
-      '<div class="row"><div><label>عنوان المودم</label><input id="wizAddr" value="'+(wiz.verdict&&wiz.verdict.cap&&wiz.verdict.cap.id!=="huawei-h155"?"192.168.1.1":"192.168.8.1")+'"></div>' +
-        '<div><label>كلمة مرور المودم</label><div class="pw"><input id="wizPass" type="password" autocomplete="off">' +
-        '<button type="button" data-eye="wizPass">👁</button></div></div></div>' +
-        "<p>هذا المودم يدخل بكلمة المرور فقط؛ لا اسم مستخدم. كلمة المرور تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة.</p>",
+      dynamicModemFieldsHtml("wiz", wiz.modem) +
+        ((wiz.modem.candidates || []).length > 1
+          ? '<div class="notice warn"><strong>كُشفت العائلة تلقائيًا والطراز غامض؛ الاختيار اليدوي احتياطي الآن:</strong>' +
+            '<label for="wizCandidateSel">اختر طرازك من المرشحين</label><select id="wizCandidateSel">' +
+            modemOptionsHtml("", wiz.modem.candidates.map(function (c) { return c.entryId; })) + "</select></div>" : ""),
       "<p>نقرأ الأجهزة الحقيقية من الوسيط ونعرض عددها؛ إن لم توجد بعد تظهر «--» دون أي قيمة وهمية.</p>"
     ];
     panel.innerHTML = '<div class="wiz-step-card"><h3>الخطوة ' + (i + 1) + " من 5: " + esc(WIZ_STEPS[i].title) + "</h3>" +
@@ -1169,16 +1244,35 @@
 "</div>";
     if (i === 0) {
       var sel = $("#capSel");
-      C.CAPABILITIES.forEach(function (c) {
-        var o = document.createElement("option"); o.value = c.id;
-        o.textContent = c.brand + " — " + c.model; sel.appendChild(o);
+      sel.innerHTML = modemOptionsHtml(wiz.modem.selection) +
+        '<option value="other">أخرى — طراز غير مدرج</option>';
+      if (wiz.modem.selection && wiz.modem.selection !== "auto") sel.value = wiz.modem.selection;
+      panel.querySelectorAll('input[name="wizModemMode"]').forEach(function (r) {
+        r.checked = r.value === wiz.modem.mode;
+        r.onchange = function () {
+          wiz.modem.mode = r.value;
+          $("#wizManualBox").classList.toggle("hidden", r.value !== "manual");
+        };
       });
-      if (wiz.verdict && wiz.verdict.cap) sel.value = wiz.verdict.cap.id;
+      $("#wizManualBox").classList.toggle("hidden", wiz.modem.mode !== "manual");
+    }
+    if (i === 3) {
+      var cand = $("#wizCandidateSel");
+      if (cand) cand.onchange = function () {
+        wiz.modem.mode = "manual"; wiz.modem.selection = cand.value; wiz.modem.candidates = [];
+        var f = C.modemLoginFields(cand.value);
+        wiz.modem.username = f.usernameHint || "";
+        wizRender();
+        $("#wizStatus").innerHTML = '<div class="notice">اخترت الطراز يدويًا كاحتياطي؛ حقول الدخول الآن حسب نوعه. أدخل كلمة مرورك ثم اضغط الاتصال.</div>';
+      };
     }
     bindEyes(panel);
     var upd = $("#wizAgentUpdate");
     if (upd) upd.onclick = function () { wizWatchAgentUpdate(); };
     next.disabled = wiz.busy;
+    if (i === 3 && st.state !== "done" && (!wiz.modem.selection || wiz.modem.selection === "auto"))
+      WIZ_STEPS[3].next = "اكشف المودم تلقائيًا الآن";
+    else WIZ_STEPS[3].next = "اتصل بالمودم الآن";
     next.innerHTML = wiz.busy ? '<span class="spinner light"></span> جارٍ التنفيذ والتحقق…'
       : (st.state === "done" ? "التالي: " + esc(WIZ_STEPS[i + 1] ? WIZ_STEPS[i + 1].title : "الملخص النهائي")
         : (st.state === "failed" ? "إعادة المحاولة: " + esc(WIZ_STEPS[i].title) : esc(WIZ_STEPS[i].next)));
@@ -1244,7 +1338,22 @@
       (i + 1) + " والتحقق منها فعليًا…</div>";
     if (i === 0) {
       if (!useFree("support", "فحص دعم المودم")) { wiz.busy = false; wizRender(); return; }
-      var v = C.supportVerdict($("#capSel").value); wiz.verdict = v;
+      var modeEl = document.querySelector('input[name="wizModemMode"]:checked');
+      wiz.modem.mode = modeEl ? modeEl.value : "auto";
+      if (wiz.modem.mode === "auto") {
+        wiz.modem.selection = "auto"; wiz.verdict = C.supportVerdict("auto");
+        $("#capResult").innerHTML = '<div class="notice"><strong>' + esc(wiz.verdict.label) + "</strong><br>" +
+          "قاعدة المودمات السعودية: " + C.MODEM_DATABASE.length + " مجموعة و" +
+          C.MODEM_DATABASE.reduce(function (a, e) { return a + e.models.length; }, 0) +
+          " طرازًا. لا كلمات مرور افتراضية فيها.</div>";
+        wizDone("الكشف التلقائي هو المسار الأساسي؛ الاختيار اليدوي احتياطي عند تعذر الكشف.");
+        return;
+      }
+      wiz.modem.selection = $("#capSel").value;
+      var f0 = C.modemLoginFields(wiz.modem.selection);
+      wiz.modem.address = f0.gateways ? f0.gateways[0] : "192.168.1.1";
+      wiz.modem.username = f0.usernameHint || "";
+      var v = C.supportVerdict(wiz.modem.selection); wiz.verdict = v;
       var cls = v.level === "proven" ? "" : (v.level === "partial" ? "warn" : "err");
       $("#capResult").innerHTML = '<div class="notice ' + cls + '"><strong>' + esc(v.label) + "</strong><br>" +
         esc(v.cap ? v.cap.note : "") + "</div>";
@@ -1292,16 +1401,40 @@
       return;
     }
     if (i === 3) {
-      var creds = { model: wiz.verdict&&wiz.verdict.cap?wiz.verdict.cap.id:"", address: $("#wizAddr").value.trim(), username: "",
-        password: $("#wizPass").value };
-      if (!creds.address) { wizFail("أدخل عنوان المودم؛ غالبًا 192.168.8.1، ثم أعد المحاولة."); return; }
-      agentPost("/api/modem/connect", creds, 12000).then(function (r) {
+      if (!wiz.modem.selection || wiz.modem.selection === "auto") {
+        var addrEl = $("#wizAddr");
+        wiz.modem.address = addrEl ? addrEl.value.trim() : "";
+        agentPost("/api/modem/detect", { consent: true, address: wiz.modem.address }, 20000).then(function (r) {
+          if (!r.ok) throw new Error(r.error || "تعذر الكشف التلقائي.");
+          var resolved = applyDetection(wiz.modem, r.best);
+          wiz.busy = false; wizRender();
+          if (resolved) {
+            var f = C.modemLoginFields(wiz.modem.selection);
+            wiz.verdict = C.supportVerdict(wiz.modem.selection);
+            $("#wizStatus").innerHTML = '<div class="notice">✅ كُشف المودم تلقائيًا: <strong>' +
+              esc(f.entry.manufacturer + " " + f.modelName) + "</strong> على " + esc(wiz.modem.address) +
+              " — الدخول: " + esc(modemAuthLabel(f.authType)) + ". أدخل بياناتك ثم اضغط الاتصال.</div>";
+          } else if ((wiz.modem.candidates || []).length > 1) {
+            $("#wizStatus").innerHTML = '<div class="notice warn">كُشفت عائلة المودم تلقائيًا لكن الطراز غامض؛ اختره يدويًا من المرشحين كاحتياطي.</div>';
+          } else {
+            wiz.modem.mode = "manual";
+            $("#wizStatus").innerHTML = '<div class="notice err">تعذر الكشف التلقائي على عناوين القاعدة. تأكد أن الكمبيوتر على شبكة المودم، أو ارجع للخطوة الأولى واختر الطراز يدويًا كاحتياطي.</div>';
+          }
+        }).catch(function (e) {
+          wizFail("تعذر الكشف التلقائي: " + e.message + " خطوة الحل: تأكد أن الكمبيوتر على شبكة المودم وأن الوسيط محدّث، أو اختر الطراز يدويًا كاحتياطي.");
+        });
+        return;
+      }
+      var creds = collectModemCreds("wiz", wiz.modem);
+      wiz.modem.address = creds.address; wiz.modem.username = creds.username;
+      if (!creds.address) { wizFail("أدخل عنوان المودم من عناوين طرازه في القاعدة، ثم أعد المحاولة."); return; }
+      if (!creds.password) { wizFail("أدخل كلمة مرور المودم الحالية؛ لا توجد كلمة مرور افتراضية في النظام."); return; }
+      agentPost("/api/modem/connect", creds, 20000).then(function (r) {
         creds.password = ""; if ($("#wizPass")) $("#wizPass").value = "";
         if (!r.ok) throw new Error(r.error || "فشل الاتصال بالمودم.");
-        if (!(r.probe && r.probe.reachable))
-          throw new Error("حُفظت الجلسة لكن المودم لم يرد على " + creds.address + ".");
         state.agent.modemConnected = true;
-        wizDone(r.modem ? "دخل NetPro إلى " + (r.modem.model || "H155") + " مباشرة على " + creds.address + " وقرأ " + ((r.modem.networks || []).length) + " شبكة واي فاي، والجلسة في ذاكرة الوسيط فقط." : "اتصل الوسيط بالمودم على " + creds.address + " وردّ فعليًا، والجلسة في ذاكرة الوسيط فقط.");
+        state.agent.modemSelection = wiz.modem;
+        wizDone(r.message || ("دخل NetPro إلى المودم مباشرة على " + creds.address + " وتُحقق من الجلسة."));
       }).catch(function (e) {
         creds.password = ""; if ($("#wizPass")) $("#wizPass").value = "";
         wizFail("تعذر الاتصال بالمودم: " + e.message + " خطوة الحل: " + modemFailureHint(e));
@@ -1341,7 +1474,7 @@
     box.innerHTML = '<div class="card"><h3>طلب إدراج هذا الطراز</h3>' +
       '<p><span class="badge off">' + esc(C.UNSUPPORTED_LABEL) + '</span> دون وعد بموعد أو اشتراك مدفوع له.</p>' +
       '<p>بموافقتك يتصل النظام بمودمك عبر الوسيط المحلي ويجمع بيانات تقنية لازمة فقط: الطراز والشركة وإصدار البرنامج والمزود ونوع الاتصال والقدرات المكتشفة. لا كلمة مرور مودم ولا كلمة مرور واي فاي ولا أسماء أجهزة الأسرة ولا محتوى تصفح.</p>' +
-      '<div class="row"><div><label>عنوان المودم</label><input id="srAddr" value="192.168.1.1"></div>' +
+      '<div class="row"><div><label>عنوان المودم</label><input id="srAddr" value="' + esc(cap && cap.gateways ? cap.gateways[0] : "192.168.1.1") + '"></div>' +
       '<div><label>المزود</label><input id="srProvider" placeholder="مثال: زين / STC / موبايلي"></div>' +
       '<div><label>نوع الاتصال</label><select id="srConn"><option>ألياف</option><option>5G</option><option>4G</option><option>DSL</option><option>أخرى</option></select></div></div>' +
       '<div class="row"><div><label>الشركة</label><input id="srBrand"></div>' +
@@ -2533,9 +2666,16 @@
   function canWrite() { return state.systemUser && state.systemUser.id !== "viewer"; }
 
   function modemFields() {
-    return '<div class="row"><div><label>عنوان المودم</label><input id="modemAddr" value="192.168.8.1"></div>' +
-      '<div><label>كلمة مرور المودم</label><div class="pw"><input id="modemPass" type="password" autocomplete="off"><button type="button" data-eye="modemPass">👁</button></div></div></div>' +
-      "<p>هذا المودم يدخل بكلمة المرور فقط؛ لا اسم مستخدم. كلمة مرور المودم تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة ولا في أي رابط.</p>";
+    var sel = state.agent.modemSelection;
+    return '<label for="modemSel">المودم</label><select id="modemSel">' +
+      '<option value="auto"' + (sel.selection === "auto" ? " selected" : "") +
+      '>🔎 كشف تلقائي من قاعدة المودمات السعودية (الأساسي)</option>' +
+      modemOptionsHtml(sel.selection) + "</select>" +
+      '<div id="modemDynamicFields">' + dynamicModemFieldsHtml("modem", sel) + "</div>" +
+      ((sel.candidates || []).length > 1
+        ? '<div class="notice warn"><strong>كُشفت العائلة تلقائيًا والطراز غامض؛ الاختيار اليدوي احتياطي:</strong>' +
+          '<select id="modemCandidateSel">' + modemOptionsHtml("", sel.candidates.map(function (c) { return c.entryId; })) +
+          "</select></div>" : "");
   }
   function autostartLine() {
     var a = state.agent;
@@ -2729,6 +2869,24 @@
     if (ab) ab.onclick = function () { autoStartAgent($("#autoStartStatus2")); };
     var mc = $("#modemConnectBtn");
     if (mc) mc.onclick = connectModem;
+    var msel = $("#modemSel");
+    if (msel) msel.onchange = function () {
+      var sel = state.agent.modemSelection;
+      sel.selection = msel.value; sel.mode = msel.value === "auto" ? "auto" : "manual"; sel.candidates = [];
+      if (msel.value !== "auto") {
+        var f = C.modemLoginFields(msel.value);
+        sel.address = f.gateways[0] || ""; sel.username = f.usernameHint || "";
+      }
+      renderAgent();
+    };
+    var mcand = $("#modemCandidateSel");
+    if (mcand) mcand.onchange = function () {
+      var sel = state.agent.modemSelection;
+      sel.mode = "manual"; sel.selection = mcand.value; sel.candidates = [];
+      var f = C.modemLoginFields(mcand.value); sel.username = f.usernameHint || "";
+      renderAgent();
+      toast("اخترت الطراز يدويًا كاحتياطي؛ حقول الدخول الآن حسب نوعه.");
+    };
     var pb = $("#pairBtn");
     if (pb) pb.onclick = pairAgent;
     var dc = $("#agentDisconnect");
@@ -2797,29 +2955,55 @@
     var m = String(e && e.message || e || "");
     if (/401|الاقتران/.test(m)) return "انتهت جلسة الاقتران؛ أعد الضغط وسيعيد النظام الاقتران تلقائيًا قبل الاتصال.";
     if (/abort|timeout|مهلة|Failed to fetch|NetworkError/i.test(m)) return "لم يرد الوسيط أو المودم في المهلة. تأكد أن جهازك على شبكة المنزل، ثم أعد المحاولة؛ وإن لم يكن الوسيط مثبّتًا فثبّته من لوحة التثبيت في الرئيسية.";
-    if (/عنوان|address|غير صالح/.test(m)) return "راجع عنوان المودم؛ غالبًا 192.168.8.1، وتأكد أن جهازك متصل بشبكة المنزل نفسها.";
-    return "راجع عنوان المودم وكلمة المرور فقط، وتأكد أن جهازك على شبكة المنزل، ثم أعد المحاولة.";
+    if (/عنوان|address|غير صالح/.test(m)) return "راجع عنوان المودم من عناوين طرازه في القاعدة، وتأكد أن جهازك متصل بشبكة المودم نفسها.";
+    return "راجع حقول الدخول حسب نوع مودمك المكتشف، وتأكد أن جهازك على شبكة المودم، ثم أعد المحاولة.";
   }
   function connectModem() {
     var btn = $("#modemConnectBtn"), statusEl = $("#modemFlowStatus");
-    var creds = { model: $("#modemAddr").value.trim() === "192.168.8.1" ? "huawei-h155" : "",
-      address: $("#modemAddr").value.trim(), username: "", password: $("#modemPass").value };
-    if (!creds.address) return toast("أدخل عنوان المودم؛ غالبًا 192.168.8.1.");
-    // Leaving demo is explicit: real connection never reuses demo cards.
+    var sel = state.agent.modemSelection;
+    var creds = collectModemCreds("modem", sel);
+    sel.address = creds.address; sel.username = creds.username;
     if (state.demo) { state.demo = false; state.net = C.emptyNetwork(); openDash();
-      btn = $("#modemConnectBtn"); statusEl = $("#modemFlowStatus");
-      $("#modemAddr").value = creds.address; $("#modemPass").value = creds.password; }
+      btn = $("#modemConnectBtn"); statusEl = $("#modemFlowStatus"); }
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner light"></span> جارٍ التسلسل التلقائي…';
     var retriedPairing = false;
     function attempt() {
       return ensurePaired(statusEl).then(function () {
-        flowStatus(statusEl, "المرحلة 3 من 3: الاتصال بالمودم…",
-          "الوسيط مقترن. نتصل الآن بالمودم على " + creds.address + " وكلمة المرور تبقى على جهازك فقط.");
-        return agentPost("/api/modem/connect", creds, 12000);
+        if (!sel.selection || sel.selection === "auto") {
+          flowStatus(statusEl, "الكشف التلقائي عن المودم من قاعدة المودمات السعودية…",
+            "دون كلمة مرور؛ بعد الكشف تظهر حقول الدخول حسب نوع مودمك فقط.");
+          return agentPost("/api/modem/detect", { consent: true, address: sel.address || "" }, 20000)
+            .then(function (r) {
+              if (!r.ok) throw new Error(r.error || "تعذر الكشف التلقائي.");
+              var resolved = applyDetection(sel, r.best);
+              renderAgent();
+              btn = $("#modemConnectBtn"); statusEl = $("#modemFlowStatus");
+              if (!resolved) {
+                btn.disabled = false; btn.textContent = "اتصال بالمودم — إعادة المحاولة";
+                flowStatus(statusEl, (sel.candidates || []).length > 1
+                  ? "كُشفت عائلة المودم تلقائيًا والطراز غامض؛ اختره يدويًا من المرشحين كاحتياطي ثم اضغط الاتصال."
+                  : "تعذر الكشف التلقائي؛ تأكد أن الكمبيوتر على شبكة المودم أو اختر الطراز يدويًا كاحتياطي.",
+                  "لم تُرسل أي كلمة مرور في الكشف.", true);
+                return null;
+              }
+              var f = C.modemLoginFields(sel.selection);
+              btn.disabled = false; btn.textContent = "اتصال بالمودم الآن";
+              flowStatus(statusEl, "كُشف المودم تلقائيًا: " + f.entry.manufacturer + " " + f.modelName +
+                " — الدخول: " + modemAuthLabel(f.authType) + ".",
+                "أدخل بياناتك في الحقول الظاهرة الآن ثم اضغط الاتصال.", false);
+              return null;
+            });
+        }
+        creds = collectModemCreds("modem", sel);
+        if (!creds.address) throw new Error("أدخل عنوان المودم من عناوين طرازه في القاعدة.");
+        if (!creds.password) throw new Error("أدخل كلمة مرور المودم الحالية؛ لا توجد كلمة مرور افتراضية في النظام.");
+        flowStatus(statusEl, "الاتصال بالمودم حسب نوعه في القاعدة…",
+          "الوسيط مقترن. نتصل الآن على " + creds.address + " وكلمة المرور تبقى على جهازك فقط.");
+        return agentPost("/api/modem/connect", creds, 20000);
       }).then(function (r) {
+        if (!r) return null;
         if (r._status === 401 && !retriedPairing) {
-          // Agent restarted / session expired: re-pair automatically, retry once.
           retriedPairing = true;
           state.agent.paired = false; state.agent.token = null; state.agent.modemConnected = false;
           flowStatus(statusEl, "انتهت جلسة الاقتران — إعادة الاقتران تلقائيًا ثم الاتصال…",
@@ -2832,6 +3016,7 @@
     }
     attempt().then(function (r) {
       creds.password = "";
+      if (!r) return;
       state.agent.modemConnected = true;
       if (state.net && state.net.modem) state.net.modem.address = creds.address;
       renderAgent(); renderTab(currentTab);
@@ -2839,7 +3024,8 @@
     }).catch(function (e) {
       creds.password = "";
       if ($("#modemPass")) $("#modemPass").value = "";
-      btn.disabled = false; btn.textContent = "اتصال بالمودم — إعادة المحاولة";
+      btn = $("#modemConnectBtn"); statusEl = $("#modemFlowStatus");
+      if (btn) { btn.disabled = false; btn.textContent = "اتصال بالمودم — إعادة المحاولة"; }
       flowStatus(statusEl, "تعذر إكمال الاتصال بالمودم: " + e.message,
         "الخطوة التالية: " + modemFailureHint(e), true);
     });
@@ -3114,18 +3300,30 @@
   function pairAgent() {
     state.agent.base = $("#agentBase").value.replace(/\/$/, "");
     var btn = $("#pairBtn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> جارٍ الاقتران…';
-    var pass = $("#modemPass").value;
+    var sel = state.agent.modemSelection;
+    var creds = collectModemCreds("modem", sel);
     agentPost("/api/pair", { code: $("#pairCode").value.trim() }).then(function (r) {
       if (!r.ok) throw new Error(r.error || "فشل الاقتران.");
       state.agent.token = r.token; state.agent.paired = true;
-      return agentPost("/api/modem/connect", { model: $("#modemAddr").value.trim() === "192.168.8.1" ? "huawei-h155" : "", address: $("#modemAddr").value, username: "", password: pass });
+      if (!sel.selection || sel.selection === "auto") {
+        return agentPost("/api/modem/detect", { consent: true, address: creds.address || "" }, 20000)
+          .then(function (d) {
+            var resolved = d.ok && applyDetection(sel, d.best);
+            renderAgent();
+            toast(resolved ? "اقترن الوسيط وكُشف المودم تلقائيًا؛ أدخل بيانات الدخول حسب نوعه ثم اضغط الاتصال."
+                           : "اقترن الوسيط وتعذر الكشف التلقائي؛ اختر الطراز يدويًا كاحتياطي.");
+            return null;
+          });
+      }
+      return agentPost("/api/modem/connect", creds, 20000);
     }).then(function (r) {
-      $("#modemPass") && ($("#modemPass").value = "");
+      if (!r) return;
+      if ($("#modemPass")) $("#modemPass").value = "";
       state.agent.modemConnected = !!r.ok;
       renderAgent();
-      toast(r.message || "تم الاتصال.");
+      toast(r.message || r.error || "تم الاتصال.");
     }).catch(function (e) {
-      btn.disabled = false; btn.textContent = "اقتران واتصال بالمودم";
+      btn.disabled = false; btn.textContent = "اقتران يدوي واتصال بالمودم";
       toast("تعذر الاقتران: " + e.message + " تأكد أن نافذة الوسيط مفتوحة والرمز جديد وعنوان الوسيط يطابق منفذه.");
     });
   }
@@ -3834,7 +4032,7 @@
     });
   }
 
-  // ---- v3.13.12 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.14.0 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
       var t = document.getElementById(b.dataset.mobileTarget || "") ||

@@ -28,7 +28,7 @@ class AgentTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
     def test_01_status(self):
-        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.13.12")
+        s, j = self.call("/api/status"); self.assertEqual(s, 200); self.assertEqual(j["version"], "3.14.0")
     def test_02_sensitive_without_pairing_rejected(self):
         s, _ = self.call("/api/ping", {"host": "127.0.0.1"}); self.assertEqual(s, 401)
     def test_03_foreign_origin_rejected(self):
@@ -47,8 +47,16 @@ class AgentTest(unittest.TestCase):
     def test_07_write_without_confirm_428(self):
         s, _ = self.call("/api/apply", {"action": "qos.update"}, token=self.token); self.assertEqual(s, 428)
     def test_08_modem_password_memory_and_wipe(self):
-        s, j = self.call("/api/modem/connect", {"address": "127.0.0.1", "username": "user", "password": "secret-x"}, token=self.token)
-        self.assertEqual(s, 200); self.assertNotIn("secret-x", json.dumps(j))
+        # Auto-detection is primary; an undetectable address must not store
+        # the typed password or pretend a session exists.
+        s, j = self.call("/api/modem/connect", {"address": "127.0.0.1", "password": "secret-x"}, token=self.token)
+        self.assertEqual(s, 409); self.assertNotIn("secret-x", json.dumps(j))
+        self.assertIsNone(agent.STATE.modem)
+        s, j = self.call("/api/modem/registry", token=self.token)
+        self.assertEqual(s, 200); self.assertEqual(j["registry"]["entries"], 12)
+        self.assertNotIn("secret-x", json.dumps(j))
+        s, _ = self.call("/api/modem/detect", {"address": "127.0.0.1"}, token=self.token)
+        self.assertEqual(s, 428)  # detection needs explicit consent
         s, _ = self.call("/api/modem/disconnect", {}, token=self.token)
         self.assertEqual(s, 200); self.assertIsNone(agent.STATE.modem)
     def test_09b_device_actions_unproven_409(self):
@@ -217,7 +225,7 @@ class ServicesTest(unittest.TestCase):
     def test_dashboard_auth_and_honest_nulls(self):
         s, _ = self.call("/api/dashboard"); self.assertEqual(s, 401)
         s, j = self.call("/api/dashboard", token=self.token)
-        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.13.12")
+        self.assertEqual(s, 200); self.assertEqual(j["version"], "3.14.0")
         self.assertIsNone(j["signalDbm"]); self.assertIsNone(j["temperatureC"])
     def test_alerts_check(self):
         s, j = self.call("/api/alerts/check", {}, token=self.token)

@@ -1,34 +1,124 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.13.12";
+  var VERSION = "3.14.0";
 
-  // Capability matrix: honest support states per modem family.
-  // proven = tested live end-to-end; known = interface known, write unproven;
-  // unsupported = known not controllable; unknown = not yet identified.
-  var CAPABILITIES = [
-    { id: "huawei-h155", brand: "Huawei", model: "H155-381/382/383 (5G)", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
-      note: "دخول مباشر وقراءة وتشغيل/إيقاف الضيوف بمحوّل H155؛ بقية الكتابة قيد الإثبات حتى اختبارها على جهازك." },
-    { id: "huawei-lg8245x6", brand: "Huawei", model: "OptiXstar LG8245X6", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
-      note: "قراءة الأجهزة معروفة؛ كتابة الواي فاي والجدولة والسرعة لم تثبت حيًا بعد." },
-    { id: "huawei-hg8245", brand: "Huawei", model: "HG8245 (Q/T/W5)", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
-      note: "واجهة معروفة؛ التنفيذ يحتاج إثباتًا على الجهاز." },
-    { id: "nokia-g240", brand: "Nokia", model: "G-240W-B / I-240W-A", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
-      note: "واجهة معروفة؛ التنفيذ يحتاج إثباتًا على الجهاز." },
-    { id: "other", brand: "أخرى", model: "طراز غير مدرج", read: "unknown", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
-      note: "غير معروف بعد؛ افحص الدعم أولًا وسنطلب تطويره بموافقتك." }
+  // Saudi modem database (owner-supplied list, sanitized 2026-12-20):
+  // login shape + gateways + family + honest adapter state only.  No default
+  // password and no super-admin account is stored anywhere; the client types
+  // their own current modem password.  Auto-detection is the main path and
+  // manual selection is only a fallback when detection is inconclusive.
+  var MODEM_REGISTRY_VERSION = "2026-12-20.1";
+  var MODEM_FAMILIES = {
+    "huawei-hilink-5g": { label: "Huawei/Brovi HiLink 5G", authType: "password-only", adapter: "implemented",
+      implementedServices: ["login", "read"],
+      note: "دخول بكلمة المرور فقط عبر HiLink؛ تشغيل/إيقاف الضيوف مهيأ لطرازات H155 فقط وقيد الإثبات حيًا." },
+    "huawei-ont-ftth": { label: "Huawei ONT ألياف", authType: "username-password", adapter: "implemented",
+      implementedServices: ["login", "read"],
+      note: "دخول باسم مستخدم وكلمة مرور العميل؛ القراءة أساسية والكتابة قيد الإثبات حيًا." },
+    "zte-cpe-ont": { label: "ZTE CPE/ONT", authType: null, adapter: "implemented",
+      implementedServices: ["login", "read"],
+      note: "دخول ZTE عبر goform؛ الحقول حسب نوع الجهاز في القاعدة، والكتابة قيد الإثبات حيًا." },
+    "nokia-ont-ftth": { label: "Nokia/Alcatel ONT ألياف", authType: "username-password", adapter: "fingerprint",
+      implementedServices: ["detect"],
+      note: "مدرج للكشف والتعرف؛ محوّل الدخول لم يُبنَ بعد فلا ندّعي التحكم." },
+    "tplink-archer-5g": { label: "TP-Link Archer/Deco 5G", authType: "password-only", adapter: "fingerprint",
+      implementedServices: ["detect"],
+      note: "مدرج للكشف والتعرف؛ دخوله المشفر لم يُبنَ بعد فلا ندّعي التحكم." },
+    "generic-web-ui": { label: "واجهة ويب عامة", authType: "username-password", adapter: "fingerprint",
+      implementedServices: ["detect"],
+      note: "مدرج للكشف والتعرف؛ محوّل الدخول لم يُبنَ بعد فلا ندّعي التحكم." }
+  };
+  var MODEM_ROWS = [
+    ["stc_huawei_hg8245q", ["STC","Mobily"], "FTTH_ONT", "Huawei", ["HG8245Q","HG8245W5","HG8245H5"], "huawei-ont-ftth", ["192.168.100.1","192.168.1.1"], "username-password", "admin"],
+    ["stc_huawei_hg8145x6", ["STC","Mobily","Zain","Salam"], "FTTH_ONT_WIFI6", "Huawei", ["OptiXstar HG8145X6","OptiXstar EG8145X6","OptiXstar LG8245X6-10"], "huawei-ont-ftth", ["192.168.100.1","192.168.1.1"], "username-password", "user"],
+    ["stc_nokia_ont", ["STC","Salam","Dawiyat"], "FTTH_ONT", "Nokia", ["G-240W-C","G-2425G-A","G-140W-F","G-2426G-A"], "nokia-ont-ftth", ["192.168.1.254","192.168.1.1"], "username-password", "AdminGPON"],
+    ["stc_alcatel_ont", ["STC"], "FTTH_ONT", "Alcatel-Lucent", ["I-240W-A","I-240W-Q"], "nokia-ont-ftth", ["192.168.1.254"], "username-password", "admin"],
+    ["mobily_zte_ont", ["Mobily","Dawiyat"], "FTTH_ONT", "ZTE", ["ZXHN F660","ZXHN F670L","ZXHN F680"], "zte-cpe-ont", ["192.168.1.1"], "username-password", "admin"],
+    ["mobily_calix_ont", ["Mobily"], "FTTH_ONT", "Calix", ["GigaCenter 844G-1","GigaCenter 844E-1"], "generic-web-ui", ["192.168.1.1"], "username-password", "admin"],
+    ["ksa_huawei_brovi_5g_cpe", ["STC","Zain","Mobily","Salam","Unlocked"], "5G_CPE", "Huawei / Brovi", ["5G CPE Pro (H112-370)","5G CPE Pro 2 (H122-373)","5G CPE Pro 3 (H138-380)","5G CPE 5 (H155-381)","5G CPE 5 Ultra (H158-381)"], "huawei-hilink-5g", ["192.168.8.1"], "password-only", null],
+    ["ksa_zte_5g_cpe", ["STC","Mobily","Zain","Salam","Unlocked"], "5G_CPE", "ZTE", ["MC801A","MC801A1","MC8020","MC888","MC888 Pro","MC888 Ultra"], "zte-cpe-ont", ["192.168.0.1","192.168.1.1"], "password-only", null],
+    ["zain_oppo_5g_cpe", ["Zain","Unlocked"], "5G_CPE", "OPPO", ["5G CPE T1a","5G CPE T2"], "generic-web-ui", ["192.168.1.1","192.168.8.1"], "username-password", "admin"],
+    ["mobily_fiberhome_5g_cpe", ["Mobily"], "5G_CPE", "FiberHome", ["5G CPE LG6121F"], "generic-web-ui", ["192.168.8.1","192.168.1.1"], "username-password", "admin"],
+    ["unlocked_tplink_5g_cpe", ["Unlocked"], "5G_CPE", "TP-Link", ["Archer NX200","Archer NX600","Deco X50-5G"], "tplink-archer-5g", ["192.168.1.1","192.168.68.1"], "password-only", null],
+    ["ksa_zte_5g_mifi", ["STC","Zain","Mobily","Unlocked"], "5G_MIFI_PORTABLE", "ZTE", ["MU5001A","U30 Pro","U60 Pro (MU5250)"], "zte-cpe-ont", ["192.168.0.1"], "password-only", null]
   ];
+  var MODEM_DATABASE = MODEM_ROWS.map(function (r) {
+    var fam = MODEM_FAMILIES[r[5]];
+    return { id: r[0], isp: r[1], category: r[2], manufacturer: r[3], models: r[4],
+      familyId: r[5], gateways: r[6], authType: r[7], usernameHint: r[8],
+      passwordHint: "كلمة مرور المودم الحالية التي غيّرتها أو المطبوعة على ملصقه؛ تدخلها أنت ولا تُحفظ في القاعدة.",
+      adapter: fam.adapter, implementedServices: fam.implementedServices.slice(), provenServices: [] };
+  });
+  var MODEM_LEGACY = { "huawei-h155": ["ksa_huawei_brovi_5g_cpe", "5G CPE 5 (H155-381)"],
+    "huawei-lg8245x6": ["stc_huawei_hg8145x6", "OptiXstar LG8245X6-10"],
+    "huawei-hg8245": ["stc_huawei_hg8245q", "HG8245Q"],
+    "nokia-g240": ["stc_nokia_ont", "G-240W-C"] };
+  function modemEntry(id) {
+    for (var i = 0; i < MODEM_DATABASE.length; i++) if (MODEM_DATABASE[i].id === id) return MODEM_DATABASE[i];
+    return null;
+  }
+  function resolveModem(selection, modelName) {
+    var sel = String(selection || "").trim(), entry = null, model = modelName || "";
+    if (sel.indexOf("::") !== -1) { var parts = sel.split("::"); entry = modemEntry(parts[0]); model = model || parts.slice(1).join("::"); }
+    else if (MODEM_LEGACY[sel]) { entry = modemEntry(MODEM_LEGACY[sel][0]); model = model || MODEM_LEGACY[sel][1]; }
+    else entry = modemEntry(sel);
+    if (!entry) return null;
+    return { entry: entry, family: MODEM_FAMILIES[entry.familyId], modelName: model || entry.models[0] };
+  }
+  // Dynamic login fields per detected/selected modem: password-only modems
+  // never show a username field; username modems prefill only the editable
+  // non-secret hint.  The password field is always empty for the client.
+  function modemLoginFields(selection, modelName) {
+    var r = resolveModem(selection, modelName);
+    if (!r) return { known: false, fields: ["address", "password"], authType: "password-only" };
+    var fields = ["address"];
+    if (r.entry.authType === "username-password") fields.push("username");
+    fields.push("password");
+    return { known: true, entry: r.entry, family: r.family, modelName: r.modelName,
+      authType: r.entry.authType, fields: fields, gateways: r.entry.gateways.slice(),
+      usernameHint: r.entry.usernameHint, passwordHint: r.entry.passwordHint,
+      adapter: r.entry.adapter, implementedServices: r.entry.implementedServices.slice(),
+      provenServices: [] };
+  }
+  var CAPABILITIES = [];
+  MODEM_DATABASE.forEach(function (e) {
+    e.models.forEach(function (model) {
+      CAPABILITIES.push({ id: e.id + "::" + model, entryId: e.id, modelName: model,
+        brand: e.manufacturer, model: model, familyId: e.familyId, authType: e.authType,
+        gateways: e.gateways.slice(), adapter: e.adapter,
+        read: e.adapter === "implemented" ? "known" : "detect-only",
+        wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
+        note: MODEM_FAMILIES[e.familyId].note });
+    });
+  });
+  CAPABILITIES.push({ id: "other", entryId: null, modelName: "طراز غير مدرج", brand: "أخرى",
+    model: "طراز غير مدرج", familyId: null, authType: "username-password", gateways: ["192.168.1.1"],
+    adapter: "fingerprint", read: "unknown", wifiWrite: "unknown", schedule: "unknown",
+    qos: "unknown", dns: "unknown",
+    note: "غير مدرج بعد؛ الكشف التلقائي أولًا، ثم اطلب تطويره بموافقتك دون كلمة مرور." });
 
-  function supportVerdict(capId) {
+  function supportVerdict(capId, modelName) {
+    if (capId === "auto") return { level: "auto", canSubscribe: true, cap: null,
+      label: "الكشف التلقائي هو الأساسي: سيتعرف النظام على مودمك وعائلته وحقول دخوله دون كلمة مرور، والاختيار اليدوي احتياطي عند تعذر الكشف." };
+    var r = resolveModem(capId, modelName);
+    if (!r) {
+      if (capId === "other") return { level: "unknown", label: "طراز غير مدرج بعد", canSubscribe: false,
+        cap: CAPABILITIES[CAPABILITIES.length - 1] };
+      return { level: "unknown", label: "تعذر التعرّف على الطراز", canSubscribe: false, cap: null };
+    }
     var cap = null;
-    for (var i = 0; i < CAPABILITIES.length; i++) if (CAPABILITIES[i].id === capId) cap = CAPABILITIES[i];
-    if (!cap) return { level: "unknown", label: "تعذر التعرّف على الطراز", canSubscribe: false, cap: null };
-    var writes = [cap.wifiWrite, cap.schedule, cap.qos, cap.dns];
-    var proven = writes.every(function (w) { return w === "proven"; });
-    if (proven) return { level: "proven", label: "مدعوم ومثبت للتحكم", canSubscribe: true, cap: cap };
-    if (cap.read === "unsupported") return { level: "unsupported", label: "معروف غير مدعوم للتحكم", canSubscribe: false, cap: cap };
-    if (cap.read === "known") return { level: "partial", label: "القراءة والتشخيص معروفان، والتحكم قيد الإثبات", canSubscribe: true, cap: cap };
-    return { level: "unknown", label: "غير معروف بعد", canSubscribe: false, cap: cap };
+    for (var i = 0; i < CAPABILITIES.length; i++)
+      if (CAPABILITIES[i].entryId === r.entry.id && CAPABILITIES[i].modelName === r.modelName) cap = CAPABILITIES[i];
+    cap = cap || { id: r.entry.id + "::" + r.modelName, entryId: r.entry.id, modelName: r.modelName,
+      brand: r.entry.manufacturer, model: r.modelName, familyId: r.entry.familyId,
+      authType: r.entry.authType, gateways: r.entry.gateways.slice(), adapter: r.entry.adapter,
+      note: r.family.note };
+    if (r.entry.adapter === "implemented")
+      return { level: "partial", canSubscribe: true, cap: cap,
+        label: "مدرج في قاعدة المودمات السعودية: الدخول والقراءة مهيآن حسب نوعه، والتحكم بالكتابة قيد الإثبات حيًا" };
+    return { level: "detect-only", canSubscribe: false, cap: cap,
+      label: "مدرج ومعروف للكشف، لكن محوّل دخوله لم يُبنَ بعد؛ الخدمات المجانية تعمل ولا ندّعي التحكم" };
   }
 
   var DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -574,7 +664,7 @@
       .map(function(row){return row.map(csvCell).join(",");}).join("\n");}
 
   var api = { VERSION: VERSION, compareVersion: compareVersion, agentHealth: agentHealth, UNSUPPORTED_LABEL: UNSUPPORTED_LABEL,
-    sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, DAYS: DAYS, supportVerdict: supportVerdict,
+    sanitizeSupportRequest: sanitizeSupportRequest, aggregateSupportRequests: aggregateSupportRequests, CAPABILITIES: CAPABILITIES, MODEM_DATABASE: MODEM_DATABASE, MODEM_FAMILIES: MODEM_FAMILIES, MODEM_REGISTRY_VERSION: MODEM_REGISTRY_VERSION, modemEntry: modemEntry, resolveModem: resolveModem, modemLoginFields: modemLoginFields, DAYS: DAYS, supportVerdict: supportVerdict,
     wifiStateAt: wifiStateAt, toMinutes: toMinutes, normalizeSaudiMobile: normalizeSaudiMobile,
     validDomain: validDomain, trialState: trialState, planActionState: planActionState, planActionFor: planActionFor, demoNetwork: demoNetwork, emptyNetwork: emptyNetwork,
     defaultDeviceSettings: defaultDeviceSettings, deviceStateAt: deviceStateAt,

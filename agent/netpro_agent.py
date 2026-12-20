@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.13.12 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.14.0 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -19,12 +19,14 @@ from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     from huawei_h155 import HuaweiH155, ModemError
+    import modem_registry as registry
+    from modem_adapters import ZteAdapter, HuaweiOntAdapter, fingerprint as modem_fingerprint, detect as modem_detect, private_ip
 except Exception:  # old partial installs fail explicitly, never fake control
-    HuaweiH155 = None
+    HuaweiH155 = None; registry = None
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.13.12"
+VERSION = "3.14.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -148,8 +150,10 @@ def run_ping(host):
     return round(sum(times) / len(times), 1), None
 
 def probe_modem(address):
-    if not IP_RE.match(address or ""):
-        return None, "عنوان مودم غير صالح."
+    try:
+        address = private_ip(address, allow_loopback=True)
+    except Exception:
+        return None, "يسمح فقط بعنوان مودم خاص داخل شبكتك."
     result = {"address": address, "reachable": False, "ports": []}
     for port in (80, 443):
         try:
@@ -176,37 +180,20 @@ def sanitize_support(data):
     return out
 
 def fingerprint_modem(address):
-    """Technical fingerprint only: ports, HTTP server/title hints.
-    Never sends or stores modem/wifi passwords or family device names."""
-    if not IP_RE.match(address or ""):
-        return None, "عنوان مودم غير صالح."
-    caps, title, server = [], "", ""
-    for port in (80, 443, 8080):
-        try:
-            with socket.create_connection((address, port), timeout=1.5):
-                caps.append("منفذ %d مفتوح" % port)
-        except OSError:
-            pass
-    if 80 in [int(c.split()[1]) for c in caps] or caps:
-        try:
-            conn = http.client.HTTPConnection(address, 80, timeout=2)
-            conn.request("GET", "/", headers={"User-Agent": "NetPro-SupportCheck"})
-            r = conn.getresponse(); server = r.getheader("Server") or ""
-            body = r.read(65536).decode("utf-8", "ignore"); conn.close()
-            m = re.search(r"<title[^>]*>([^<]{1,120})</title>", body, re.I)
-            title = m.group(1).strip() if m else ""
-            caps.append("واجهة ويب للمودم تستجيب")
-        except OSError:
-            pass
-    text = (title + " " + server)
-    brand = next((b for b in ("Huawei", "Nokia", "ZTE", "TP-Link", "D-Link", "Netgear",
-                              "Asus", "Linksys", "FiberHome", "Ericsson") if b.lower() in text.lower()), "--")
-    model_m = re.search(r"\b([A-Z]{1,4}[- ]?\d{3,4}[A-Z0-9\-]{0,8})\b", text)
-    fw_m = re.search(r"\b(V\d+R\d+[A-Z0-9]*)\b", text)
-    return {"brand": brand, "model": model_m.group(1) if model_m else "--",
-            "firmware": fw_m.group(1) if fw_m else "--", "provider": "--",
-            "connectionType": "--", "capabilities": caps,
-            "reachable": bool(caps), "status": UNSUPPORTED_LABEL}, None
+    """Auto-detection fingerprint: family/model candidates, no password sent."""
+    if registry is None:
+        return None, "قاعدة المودمات غير موجودة في هذه النسخة؛ حدّث الوسيط بملف التحديث والربط."
+    try:
+        fp = modem_fingerprint(address)
+    except ModemError as e:
+        return None, str(e)
+    entry = registry.entry_by_id(fp.get("entryId") or "")
+    return {**fp,
+            "brand": entry["manufacturer"] if entry else "--",
+            "model": fp.get("modelHint") or "--", "firmware": "--", "provider": "--",
+            "connectionType": "--",
+            "capabilities": fp.get("evidence") or [],
+            "status": UNSUPPORTED_LABEL if not entry else "مدرج في قاعدة المودمات السعودية"}, None
 
 
 # ---- v2.7 services: alerts, real speed test, dashboard, support tickets ----
@@ -387,7 +374,7 @@ def dashboard_data():
             "startedAt": STARTED_AT, "uptimeSeconds": int(time.time()) - STARTED_EPOCH,
             "internet": internet_up(), "modemAddress": address,
             "modemReachable": bool(probe and probe["reachable"]),
-            "modemSession": bool(STATE.modem),
+            "modemSession": bool(STATE.modem), "modemRegistry": registry.public_summary() if registry else None,
             "devicesActive": len(devices), "devices": devices,
             "alerts": read_jsonl(ALERT_QUEUE, 50),
             "speedHistory": read_jsonl(SPEED_QUEUE, 90),
@@ -483,6 +470,12 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/assets/") and ".." not in path:
             ctype = "text/css" if path.endswith(".css") else "application/javascript"
             return self.serve_file(path.lstrip("/"), ctype + "; charset=utf-8")
+        if path == "/api/modem/registry":
+            if not self.require_auth(): return
+            if registry is None:
+                return self.send_json(502, {"ok": False, "error": "قاعدة المودمات غير موجودة في هذه النسخة؛ حدّث الوسيط."})
+            return self.send_json(200, {"ok": True, "registry": registry.public_summary(),
+                "families": registry.FAMILIES, "entries": registry.ENTRIES})
         if path == "/api/autostart":
             if not self.require_auth(): return
             return self.send_json(200, {"ok": True, "autostart": autostart_status(),
@@ -592,6 +585,23 @@ class Handler(BaseHTTPRequestHandler):
                 return
             return self.send_json(403, {"ok": False, "error": "إيقاف غير مصرح."})
         if not self.require_auth(): return
+        if path == "/api/modem/detect":
+            # Auto-detection is the main path; it sends no password and only
+            # probes private candidate gateways from the registry.
+            if not data.get("consent"):
+                return self.send_json(428, {"ok": False, "error": "يلزم موافقتك قبل كشف المودم تلقائيًا على شبكتك."})
+            if registry is None:
+                return self.send_json(502, {"ok": False, "error": "قاعدة المودمات غير موجودة في هذه النسخة؛ حدّث الوسيط."})
+            address = str(data.get("address") or "").strip()
+            try:
+                result = modem_detect([address] if address else None)
+            except ModemError as e:
+                return self.send_json(getattr(e, "status", 400), {"ok": False, "error": str(e)})
+            log("modem auto-detect matches=%d best=%s" % (len(result["matches"]),
+                (result["best"] or {}).get("familyId") or "none"))
+            return self.send_json(200, {"ok": True, **result,
+                "message": ("كُشف المودم تلقائيًا؛ حقول الدخول الآن حسب نوعه." if result["best"]
+                            else "تعذر الكشف التلقائي؛ الاختيار اليدوي احتياطي متاح دون كلمة مرور افتراضية.")})
         if path == "/api/modem/fingerprint":
             if not data.get("consent"):
                 return self.send_json(428, {"ok": False, "error": "يلزم موافقتك الصريحة قبل الاتصال بالمودم وجمع بياناته التقنية."})
@@ -642,40 +652,95 @@ class Handler(BaseHTTPRequestHandler):
             if err: return self.send_json(502, {"ok": False, "error": err})
             return self.send_json(200, {"ok": True, "avgMs": ms})
         if path == "/api/modem/connect":
-            address = str(data.get("address") or "")
-            model = str(data.get("model") or "")
-            if not model and address.strip() == "192.168.8.1":
-                model = "huawei-h155"  # password-only login; no username field
+            # Registry-driven login.  Auto-detection is primary: with no
+            # selection (or selection=auto) the agent detects the family at
+            # the address first, then asks only for that modem's fields.
+            if registry is None:
+                return self.send_json(502, {"ok": False, "error": "قاعدة المودمات غير موجودة في هذه النسخة؛ حدّث الوسيط بملف التحديث والربط."})
+            address = str(data.get("address") or "").strip()
+            selection = str(data.get("entryId") or data.get("model") or "").strip()
+            model_name = str(data.get("modelName") or "").strip()
+            entry, model_name = registry.resolve(selection, model_name)
+            detection = None
+            if entry is None:
+                if not address:
+                    return self.send_json(400, {"ok": False, "code": "address_required",
+                        "error": "اكشف المودم تلقائيًا أولًا أو أدخل عنوانه؛ الاختيار اليدوي احتياطي عند تعذر الكشف."})
+                try:
+                    detection = modem_detect([address])["best"]
+                except ModemError as e:
+                    return self.send_json(getattr(e, "status", 400), {"ok": False, "error": str(e)})
+                if not detection or not detection.get("candidates"):
+                    return self.send_json(409, {"ok": False, "code": "detect_failed", "detection": detection,
+                        "error": "تعذر كشف نوع المودم تلقائيًا على هذا العنوان؛ اختر طرازه يدويًا كاحتياطي ثم أعد المحاولة."})
+                if detection.get("entryId"):
+                    entry, model_name = registry.resolve(detection["entryId"], detection.get("modelHint") or "")
+                elif len(detection["candidates"]) == 1:
+                    entry, model_name = registry.resolve(detection["candidates"][0]["entryId"], model_name)
+                else:
+                    return self.send_json(409, {"ok": False, "code": "needs_manual_selection",
+                        "detection": detection,
+                        "error": "كُشفت عائلة المودم تلقائيًا لكن الطراز غامض؛ اختره يدويًا من المرشحين ثم أعد المحاولة."})
+            if not address:
+                address = entry["gateways"][0]
             probe, err = probe_modem(address)
             if err: return self.send_json(400, {"ok": False, "error": err})
-            if model == "huawei-h155":
-                if HuaweiH155 is None:
-                    return self.send_json(502, {"ok": False, "error": "محوّل H155 غير موجود في هذه النسخة؛ حدّث الوسيط بملف التحديث والربط."})
-                try:
-                    adapter = HuaweiH155(address, str(data.get("username") or "admin"),
-                                         str(data.get("password") or ""))
-                    login = adapter.login(); read = adapter.read()
-                except ModemError as e:
-                    return self.send_json(getattr(e, "status", 502),
-                        {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e) +
-                         " الخطوة التالية: تأكد أن الكمبيوتر على شبكة المودم، وأن العنوان 192.168.8.1 وكلمة المرور هي الجديدة التي غيّرتها؛ هذا المودم يدخل بكلمة المرور فقط."})
-                STATE.wipe_modem()
-                with STATE.lock:
-                    STATE.modem = {"address": address, "username": adapter.username,
-                                   "model": model, "adapter": adapter, "authenticated": True}
-                log("H155 direct login verified; session memory only")
-                return self.send_json(200, {"ok": True, "probe": probe, "login": login, "modem": read,
-                    "message": "دخل NetPro إلى مودم H155 مباشرة وتُحقق من الجلسة. كلمة المرور في ذاكرة الوسيط فقط."})
+            if not probe["reachable"]:
+                return self.send_json(502, {"ok": False, "code": "unreachable", "probe": probe,
+                    "error": "المودم لم يرد على " + address + ". تأكد أن الكمبيوتر على شبكة المودم نفسها وأن العنوان من قاعدة طرازه (" +
+                             " أو ".join(entry["gateways"]) + ")، ثم أعد المحاولة."})
+            password = str(data.get("password") or "")
+            username = str(data.get("username") or "").strip()
+            if entry["authType"] == "password-only":
+                username = ""  # never ask/store a username this modem does not use
+            elif not username:
+                return self.send_json(400, {"ok": False, "code": "username_required",
+                    "entry": entry, "detection": detection,
+                    "error": "هذا المودم يدخل باسم مستخدم وكلمة مرور؛ أدخل اسم المستخدم كما يظهر في صفحة دخوله."})
+            if not password:
+                return self.send_json(400, {"ok": False, "code": "password_required",
+                    "entry": entry, "detection": detection,
+                    "error": "أدخل كلمة مرور المودم الحالية التي غيّرتها أو المطبوعة على ملصقه؛ لا توجد كلمة مرور افتراضية في النظام."})
+            if entry["adapter"] != "implemented":
+                return self.send_json(409, {"ok": False, "code": "adapter_not_built",
+                    "entry": entry, "detection": detection,
+                    "error": "مودمك مدرج ومعروف في القاعدة (" + entry["manufacturer"] + " " + model_name +
+                             ") لكن محوّل دخوله لم يُبنَ بعد، فلن نحفظ كلمة مرورك أو ندّعي التحكم. الخدمات المجانية والتشخيص تعمل، ويمكنك طلب تطويره."})
+            try:
+                if entry["familyId"] == "huawei-hilink-5g":
+                    if HuaweiH155 is None:
+                        return self.send_json(502, {"ok": False, "error": "محوّل HiLink غير موجود في هذه النسخة؛ حدّث الوسيط."})
+                    adapter = HuaweiH155(address, "admin", password)
+                    adapter.model = model_name
+                elif entry["familyId"] == "zte-cpe-ont":
+                    adapter = ZteAdapter(address, username, password, model_name, entry["authType"])
+                elif entry["familyId"] == "huawei-ont-ftth":
+                    adapter = HuaweiOntAdapter(address, username, password, model_name)
+                else:
+                    return self.send_json(409, {"ok": False, "code": "adapter_not_built",
+                        "error": "محوّل دخول هذه العائلة لم يُبنَ بعد؛ لن ندّعي التحكم."})
+                login = adapter.login(); read = adapter.read()
+                adapter.password = ""  # session only; password not retained
+            except ModemError as e:
+                return self.send_json(getattr(e, "status", 502),
+                    {"ok": False, "code": getattr(e, "code", "modem_error"), "entry": entry,
+                     "error": str(e) + " الخطوة التالية: تأكد أن الكمبيوتر على شبكة المودم، وأن العنوان " + address +
+                              (" وكلمة المرور هي الحالية؛ هذا المودم يدخل بكلمة المرور فقط." if entry["authType"] == "password-only"
+                               else " واسم المستخدم وكلمة المرور هما الحاليان في صفحة المودم.")})
+            STATE.wipe_modem()
             with STATE.lock:
-                STATE.modem = {"address": address, "username": str(data.get("username") or ""),
-                               "password": str(data.get("password") or "")}
-            log("modem session stored in memory only; reachable=%s" % probe["reachable"])
-            return self.send_json(200, {"ok": True, "probe": probe,
-                "message": "حُفظت جلسة المودم في ذاكرة الوسيط فقط. التحكم بالكتابة ينتظر إثبات دعم الطراز."})
+                STATE.modem = {"address": address, "entryId": entry["id"], "modelName": model_name,
+                               "familyId": entry["familyId"], "authType": entry["authType"],
+                               "adapter": adapter, "authenticated": True}
+            log("modem direct login verified family=%s entry=%s" % (entry["familyId"], entry["id"]))
+            return self.send_json(200, {"ok": True, "probe": probe, "login": login, "modem": read,
+                "entry": entry, "modelName": model_name, "detection": detection,
+                "message": "دخل NetPro إلى " + entry["manufacturer"] + " " + model_name +
+                           " مباشرة حسب نوعه في قاعدة المودمات وتُحقق من الجلسة. كلمة المرور لا تُحفظ."})
         if path == "/api/modem/read":
             adapter = (STATE.modem or {}).get("adapter")
             if not adapter:
-                return self.send_json(409, {"ok": False, "error": "اربط مودم H155 أولًا من معالج الربط."})
+                return self.send_json(409, {"ok": False, "error": "اربط مودمك أولًا من معالج الربط؛ الكشف التلقائي هو الأساسي."})
             try: return self.send_json(200, {"ok": True, "modem": adapter.read()})
             except ModemError as e:
                 return self.send_json(getattr(e, "status", 502), {"ok": False, "error": str(e)})
@@ -689,10 +754,11 @@ class Handler(BaseHTTPRequestHandler):
             if not data.get("confirmed"):
                 return self.send_json(428, {"ok": False, "error": "يلزم تأكيد صريح قبل أي إجراء مؤثر."})
             if action == "guest.update":
-                adapter = (STATE.modem or {}).get("adapter")
-                if not adapter:
-                    return self.send_json(409, {"ok": False, "code": "modem_not_connected",
-                        "error": "اربط مودم H155 أولًا؛ لن ندّعي تنفيذ شبكة الضيوف دون دخول مباشر مُتحقق."})
+                modem_state = STATE.modem or {}
+                adapter = modem_state.get("adapter")
+                if not adapter or modem_state.get("familyId") != "huawei-hilink-5g" or "H155" not in str(modem_state.get("modelName") or ""):
+                    return self.send_json(409, {"ok": False, "code": "capability_unproven",
+                        "error": "تشغيل/إيقاف الضيوف مهيأ لطرازات H155 فقط وقيد الإثبات حيًا؛ لن ندّعي تنفيذه على طرازك."})
                 if not isinstance(data.get("enabled"), bool):
                     return self.send_json(400, {"ok": False, "error": "حدد تشغيل شبكة الضيوف أو إيقافها."})
                 try:
@@ -700,7 +766,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ModemError as e:
                     return self.send_json(getattr(e, "status", 502),
                         {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e)})
-                log("H155 guest toggle verified enabled=%s" % data["enabled"])
+                log("guest toggle verified enabled=%s" % data["enabled"])
                 return self.send_json(200, {"ok": True, "result": result,
                     "message": ("شُغّلت شبكة الضيوف على المودم وتُحقق منها." if data["enabled"]
                                 else "أُوقفت شبكة الضيوف على المودم وتُحقق منها.") +
