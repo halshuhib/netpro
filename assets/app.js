@@ -1156,11 +1156,10 @@
         '<p><a class="btn warn" id="wizAgentUpdate" href="NetPro-Setup.bat" download>⬇ نزّل وشغّل ملف التحديث والربط الآن</a></p>' +
         '<small id="wizWatchNote">' + "عند الضغط يبدأ عدّاد إعادة التحقق التلقائية." + "</small></div>",
       "<p>اقتران تلقائي آمن بالوسيط دون أي رمز تنسخه، ونتحقق منه بطلب مصادق فعلي قبل الانتقال.</p>",
-      '<div class="row"><div><label>عنوان المودم</label><input id="wizAddr" value="'+(wiz.verdict&&wiz.verdict.cap&&wiz.verdict.cap.id==="huawei-h155"?"192.168.8.1":"192.168.1.1")+'"></div>' +
-        '<div><label>اسم مستخدم المودم</label><input id="wizUser" value="'+(wiz.verdict&&wiz.verdict.cap&&wiz.verdict.cap.id==="huawei-h155"?"admin":"user")+'" autocomplete="off"></div>' +
+      '<div class="row"><div><label>عنوان المودم</label><input id="wizAddr" value="'+(wiz.verdict&&wiz.verdict.cap&&wiz.verdict.cap.id!=="huawei-h155"?"192.168.1.1":"192.168.8.1")+'"></div>' +
         '<div><label>كلمة مرور المودم</label><div class="pw"><input id="wizPass" type="password" autocomplete="off">' +
         '<button type="button" data-eye="wizPass">👁</button></div></div></div>' +
-        "<p>كلمة المرور تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة.</p>",
+        "<p>هذا المودم يدخل بكلمة المرور فقط؛ لا اسم مستخدم. كلمة المرور تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة.</p>",
       "<p>نقرأ الأجهزة الحقيقية من الوسيط ونعرض عددها؛ إن لم توجد بعد تظهر «--» دون أي قيمة وهمية.</p>"
     ];
     panel.innerHTML = '<div class="wiz-step-card"><h3>الخطوة ' + (i + 1) + " من 5: " + esc(WIZ_STEPS[i].title) + "</h3>" +
@@ -1293,9 +1292,9 @@
       return;
     }
     if (i === 3) {
-      var creds = { model: wiz.verdict&&wiz.verdict.cap?wiz.verdict.cap.id:"", address: $("#wizAddr").value.trim(), username: $("#wizUser").value.trim(),
+      var creds = { model: wiz.verdict&&wiz.verdict.cap?wiz.verdict.cap.id:"", address: $("#wizAddr").value.trim(), username: "",
         password: $("#wizPass").value };
-      if (!creds.address) { wizFail("أدخل عنوان المودم؛ غالبًا 192.168.1.1، ثم أعد المحاولة."); return; }
+      if (!creds.address) { wizFail("أدخل عنوان المودم؛ غالبًا 192.168.8.1، ثم أعد المحاولة."); return; }
       agentPost("/api/modem/connect", creds, 12000).then(function (r) {
         creds.password = ""; if ($("#wizPass")) $("#wizPass").value = "";
         if (!r.ok) throw new Error(r.error || "فشل الاتصال بالمودم.");
@@ -2534,10 +2533,9 @@
   function canWrite() { return state.systemUser && state.systemUser.id !== "viewer"; }
 
   function modemFields() {
-    return '<div class="row"><div><label>عنوان المودم</label><input id="modemAddr" value="192.168.1.1"></div>' +
-      '<div><label>اسم مستخدم المودم</label><input id="modemUser" value="user" autocomplete="off"></div>' +
+    return '<div class="row"><div><label>عنوان المودم</label><input id="modemAddr" value="192.168.8.1"></div>' +
       '<div><label>كلمة مرور المودم</label><div class="pw"><input id="modemPass" type="password" autocomplete="off"><button type="button" data-eye="modemPass">👁</button></div></div></div>' +
-      "<p>كلمة مرور المودم تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة ولا في أي رابط.</p>";
+      "<p>هذا المودم يدخل بكلمة المرور فقط؛ لا اسم مستخدم. كلمة مرور المودم تذهب للوسيط على جهازك فقط وتُحفظ في ذاكرته مؤقتًا، لا في المتصفح ولا السحابة ولا في أي رابط.</p>";
   }
   function autostartLine() {
     var a = state.agent;
@@ -2799,18 +2797,18 @@
     var m = String(e && e.message || e || "");
     if (/401|الاقتران/.test(m)) return "انتهت جلسة الاقتران؛ أعد الضغط وسيعيد النظام الاقتران تلقائيًا قبل الاتصال.";
     if (/abort|timeout|مهلة|Failed to fetch|NetworkError/i.test(m)) return "لم يرد الوسيط أو المودم في المهلة. تأكد أن جهازك على شبكة المنزل، ثم أعد المحاولة؛ وإن لم يكن الوسيط مثبّتًا فثبّته من لوحة التثبيت في الرئيسية.";
-    if (/عنوان|address|غير صالح/.test(m)) return "راجع عنوان المودم؛ غالبًا 192.168.1.1، وتأكد أن جهازك متصل بشبكة المنزل نفسها.";
-    return "راجع عنوان المودم واسم المستخدم وكلمة المرور، وتأكد أن جهازك على شبكة المنزل، ثم أعد المحاولة.";
+    if (/عنوان|address|غير صالح/.test(m)) return "راجع عنوان المودم؛ غالبًا 192.168.8.1، وتأكد أن جهازك متصل بشبكة المنزل نفسها.";
+    return "راجع عنوان المودم وكلمة المرور فقط، وتأكد أن جهازك على شبكة المنزل، ثم أعد المحاولة.";
   }
   function connectModem() {
     var btn = $("#modemConnectBtn"), statusEl = $("#modemFlowStatus");
-    var creds = { address: $("#modemAddr").value.trim(),
-      username: $("#modemUser").value.trim(), password: $("#modemPass").value };
-    if (!creds.address) return toast("أدخل عنوان المودم؛ غالبًا 192.168.1.1.");
+    var creds = { model: $("#modemAddr").value.trim() === "192.168.8.1" ? "huawei-h155" : "",
+      address: $("#modemAddr").value.trim(), username: "", password: $("#modemPass").value };
+    if (!creds.address) return toast("أدخل عنوان المودم؛ غالبًا 192.168.8.1.");
     // Leaving demo is explicit: real connection never reuses demo cards.
     if (state.demo) { state.demo = false; state.net = C.emptyNetwork(); openDash();
       btn = $("#modemConnectBtn"); statusEl = $("#modemFlowStatus");
-      $("#modemAddr").value = creds.address; $("#modemUser").value = creds.username; $("#modemPass").value = creds.password; }
+      $("#modemAddr").value = creds.address; $("#modemPass").value = creds.password; }
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner light"></span> جارٍ التسلسل التلقائي…';
     var retriedPairing = false;
@@ -3120,7 +3118,7 @@
     agentPost("/api/pair", { code: $("#pairCode").value.trim() }).then(function (r) {
       if (!r.ok) throw new Error(r.error || "فشل الاقتران.");
       state.agent.token = r.token; state.agent.paired = true;
-      return agentPost("/api/modem/connect", { address: $("#modemAddr").value, username: $("#modemUser").value, password: pass });
+      return agentPost("/api/modem/connect", { model: $("#modemAddr").value.trim() === "192.168.8.1" ? "huawei-h155" : "", address: $("#modemAddr").value, username: "", password: pass });
     }).then(function (r) {
       $("#modemPass") && ($("#modemPass").value = "");
       state.agent.modemConnected = !!r.ok;
@@ -3836,7 +3834,7 @@
     });
   }
 
-  // ---- v3.13.11 mobile batch (PWA, bottom nav, mobile services, notifications) ----
+  // ---- v3.13.12 mobile batch (PWA, bottom nav, mobile services, notifications) ----
   document.querySelectorAll("[data-mobile-jump]").forEach(function (b) {
     b.onclick = function () { show("home"); showHomePanel(b.dataset.mobileJump);
       var t = document.getElementById(b.dataset.mobileTarget || "") ||

@@ -1,18 +1,18 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.13.11";
+  var VERSION = "3.13.12";
 
   // Capability matrix: honest support states per modem family.
   // proven = tested live end-to-end; known = interface known, write unproven;
   // unsupported = known not controllable; unknown = not yet identified.
   var CAPABILITIES = [
+    { id: "huawei-h155", brand: "Huawei", model: "H155-381/382/383 (5G)", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
+      note: "دخول مباشر وقراءة وتشغيل/إيقاف الضيوف بمحوّل H155؛ بقية الكتابة قيد الإثبات حتى اختبارها على جهازك." },
     { id: "huawei-lg8245x6", brand: "Huawei", model: "OptiXstar LG8245X6", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
       note: "قراءة الأجهزة معروفة؛ كتابة الواي فاي والجدولة والسرعة لم تثبت حيًا بعد." },
     { id: "huawei-hg8245", brand: "Huawei", model: "HG8245 (Q/T/W5)", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
       note: "واجهة معروفة؛ التنفيذ يحتاج إثباتًا على الجهاز." },
-    { id: "huawei-h155", brand: "Huawei", model: "H155-381/382/383 (5G)", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
-      note: "دخول مباشر وقراءة وتشغيل/إيقاف الضيوف بمحوّل H155؛ بقية الكتابة قيد الإثبات حتى اختبارها على جهازك." },
     { id: "nokia-g240", brand: "Nokia", model: "G-240W-B / I-240W-A", read: "known", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",
       note: "واجهة معروفة؛ التنفيذ يحتاج إثباتًا على الجهاز." },
     { id: "other", brand: "أخرى", model: "طراز غير مدرج", read: "unknown", wifiWrite: "unknown", schedule: "unknown", qos: "unknown", dns: "unknown",

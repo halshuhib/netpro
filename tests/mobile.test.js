@@ -5,7 +5,7 @@ const js = fs.readFileSync('assets/app.js', 'utf8');
 const core = fs.readFileSync('assets/core.js', 'utf8');
 
 // Version
-assert(html.includes('3.13.11') && core.includes('"3.13.11"'), 'version 3.13.11');
+assert(html.includes('3.13.12') && core.includes('"3.13.12"'), 'version 3.13.12');
 assert(!html.includes('مالك المنصة') && !js.includes('مالك المنصة'), 'Administrator label only');
 
 // PWA: manifest + service worker exist and are linked
@@ -21,7 +21,7 @@ assert(html.includes('theme-color') && html.includes('viewport-fit=cover'), 'the
 assert(js.includes('serviceWorker.register("sw.js")'), 'sw registered');
 assert(js.includes('beforeinstallprompt') && js.includes('mobileInstallBtn'), 'install prompt wired');
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert(sw.includes('netpro-shell-v3.13.11') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
+assert(sw.includes('netpro-shell-v3.13.12') && sw.includes('url.origin !== self.location.origin'), 'sw shell-only cache');
 
 // Mobile bottom nav + mobile services present and wired
 assert(html.includes('mobile-bottom-nav'), 'bottom nav present');

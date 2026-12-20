@@ -1,5 +1,5 @@
-// NetPro service worker v3.13.11 — app-shell cache only; never cache account/API data.
-var CACHE = "netpro-shell-v3.13.11";
+// NetPro service worker v3.13.12 — app-shell cache only; never cache account/API data.
+var CACHE = "netpro-shell-v3.13.12";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest",
   "./assets/app.css?v=31311", "./assets/core.js?v=31311",
   "./assets/cloud.js?v=31311", "./assets/app.js?v=31311",

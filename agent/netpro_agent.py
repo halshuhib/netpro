@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NetPro local agent v3.13.11 - stdlib only, binds 127.0.0.1.
+"""NetPro local agent v3.13.12 - stdlib only, binds 127.0.0.1.
 
 Security model:
 - One-time pairing code (5 min) printed in this window -> session token.
@@ -24,7 +24,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.13.11"
+VERSION = "3.13.12"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -644,6 +644,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/modem/connect":
             address = str(data.get("address") or "")
             model = str(data.get("model") or "")
+            if not model and address.strip() == "192.168.8.1":
+                model = "huawei-h155"  # password-only login; no username field
             probe, err = probe_modem(address)
             if err: return self.send_json(400, {"ok": False, "error": err})
             if model == "huawei-h155":
@@ -656,7 +658,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ModemError as e:
                     return self.send_json(getattr(e, "status", 502),
                         {"ok": False, "code": getattr(e, "code", "modem_error"), "error": str(e) +
-                         " الخطوة التالية: تأكد أن الكمبيوتر على شبكة المودم، وأن العنوان 192.168.8.1 واسم المستخدم admin وكلمة المرور هي الجديدة التي غيّرتها."})
+                         " الخطوة التالية: تأكد أن الكمبيوتر على شبكة المودم، وأن العنوان 192.168.8.1 وكلمة المرور هي الجديدة التي غيّرتها؛ هذا المودم يدخل بكلمة المرور فقط."})
                 STATE.wipe_modem()
                 with STATE.lock:
                     STATE.modem = {"address": address, "username": adapter.username,
