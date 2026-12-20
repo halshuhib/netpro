@@ -186,6 +186,11 @@ class HuaweiH155:
                      "enabled":s["enabled"],"guest":s["guest"],"broadcast":s["broadcast"],
                      "bands":[band] if band else []}
                 by_key[key] = n; out.append(n)
+        # H155 exposes a disabled factory SSID (H155-381_XXXX_S1) beside the
+        # real renamed 5GHz network; hide that phantom when the real one exists.
+        if any(n["ssid"].lower().endswith("_5g") and n["enabled"] for n in out):
+            out=[n for n in out if not (not n["guest"] and not n["enabled"]
+                 and n["ssid"].upper().startswith("H155"))]
         return out
     def _ssids(self):
         data=self.request("GET","wlan/multi-basic-settings")
