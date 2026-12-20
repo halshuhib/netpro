@@ -1000,8 +1000,9 @@
         : '<span class="badge">تعمل الآن</span> لا اشتراك جديد بباقتك الحالية؛ متاح تمديدها بنفس الباقة أو الترقية أثناء اشتراكك.') +
       '</p></div>';
   }
+  function syncAccountPlans(){var a=$("#plansGrid"),b=$("#accountPlansGrid");if(a&&b){b.innerHTML=a.innerHTML;bindGo(b);b.querySelectorAll("[data-plan-action]").forEach(function(x){x.onclick=function(){show("subscribe");toast("اختر مدة الاشتراك والكوبون ثم اضغط زر باقتك لإرسال الطلب لاعتماد Administrator.");};});}}
   function renderPlans() {
-    var g = $("#plansGrid"); if (!g) return;
+    var grids = [$("#plansGrid"), $("#accountPlansGrid")].filter(Boolean); if (!grids.length) return; var g = grids[0];
     var role = signedInRole();
     if (role && role.kind === "owner") {
       g.innerHTML = ownerPlanCardHtml() + platformPlans().map(function (pl) {
@@ -1011,7 +1012,7 @@
           '<button class="btn ghost" data-go="owner">إدارة هذه الباقة من لوحتي</button></p></div>';
       }).join("");
       g.querySelectorAll("[data-go]").forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
-      return;
+      syncAccountPlans(); return;
     }
     var cur = currentPlanObj(), expired = subscriptionExpired();
     var opts = { isOwner: false, status: state.account ? state.account.status : null,
@@ -1032,6 +1033,7 @@
     g.querySelectorAll("[data-plan-action]").forEach(function (b) {
       b.onclick = function () { show("subscribe"); toast("اختر مدة الاشتراك والكوبون ثم اضغط زر باقتك لإرسال الطلب لاعتماد Administrator."); };
     });
+    syncAccountPlans();
   }
   renderPlans();
 
@@ -3956,6 +3958,10 @@
     if (tab === "overview") {
       body.innerHTML = '<div id="liveDash">' + liveDashHtml() + '</div>';
       bindDashPicture(body); updateDashHero();
+    }
+    if (tab === "subscription") {
+      body.innerHTML = '<div class="card"><h3>👑 اشتراكي وباقتي — بوابة المشترك الداخلية</h3><p>اشتراكك الحالي وباقات الترقية والتمديد من داخل بوابتك، دون خروج منها.</p><div class="grid" id="dashPlansGrid"></div><p><button class="btn" type="button" data-go="plans">كل الباقات والاشتراكات</button> <button class="btn ghost" type="button" data-go="subscribe">فواتيري وحسابي</button></p></div>';
+      var src=$("#plansGrid"),dst=$("#dashPlansGrid"); if(src&&dst){dst.innerHTML=src.innerHTML;bindGo(body);}
     }
     if (tab === "wifi") {
       body.innerHTML = n.ssids.map(function (s, i) {

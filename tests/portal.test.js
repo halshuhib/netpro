@@ -37,11 +37,11 @@ for (const t of ["الترقية والتجديد", "data-upgrade", "data-renew"
 assert(src.includes('OWNER_EMAIL = "halshuhiyb@gmail.com"'));
 assert(!src.includes("حسابك منفصل تمامًا") && src.includes("سيتعرف النظام على حسابك تلقائيًا"));
 assert(!src.includes("demoBtn") && !src.includes("enterDemo") && !src.includes("accDemo"));
-assert(html.includes("3.19.5"));
+assert(html.includes("3.20.0"));
 
 // 6) Clear nav + platform-owner account created, first entry sets password
 const nav = [...html.matchAll(/data-view="([a-z]+)"[^>]*>([^<]+)</g)].map(m => m[1] + ":" + m[2]);
-assert.deepStrictEqual(nav, ["home:🏠 بيتي", "support:🎛️ التحكم", "subscribe:👤 حسابي"],
+assert.deepStrictEqual(nav, ["home:🏠 بيتي", "support:🎛️ التحكم", "plans:👑 الباقات والاشتراكات", "subscribe:👤 حسابي"],
   "clean nav, single login button: " + nav);
 assert(html.includes('id="authBtn"') && html.includes('>دخول</button>'), "single login button");
 assert(!html.includes('data-view="login"') && !html.includes('data-view="owner"'), "no separate login buttons");
@@ -75,9 +75,9 @@ for (const t of ["/referrals/{id}", "/notifications/{id}", "/financeLedger/{id}"
   assert(rules2.includes(t), "firestore rule missing: " + t);
 console.log("NETPRO PORTAL JOURNEY TESTS PASSED: visitor->support->subscribe->login->dashboard + owner account");
 
-// v3.19.5 owner current plan + subscriber extend/upgrade/expired + sidebar
+// v3.20.0 owner current plan + subscriber extend/upgrade/expired + sidebar
 for (const s of ["باقتي الحالية","Administrator","لا باقة اشتراك تشتريها","تمديد باقتي الحالية",
- "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","قائمة بوابة إدارة الشبكة المنزلية الذكية","قائمة Administrator Super Admin",
+ "بعد انتهاء الفترة يحق لك اختيار أي باقة","side-nav","بوابة المشترك الداخلية","قائمة Administrator Super Admin",
  "إدارة الباقات والاشتراكات","الدعم الفني","data-owner-jump"])
   assert(src.includes(s), "v3.4 portal missing: " + s);
 const basic={id:"basic",name:"الأساسية",price:19}, family={id:"family",name:"العائلية",price:39};

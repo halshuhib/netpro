@@ -562,5 +562,21 @@ header.top #liveClock{background:rgba(2,32,71,.55);border-radius:99px;padding:2p
 .action-status{top:198px}
 @media(max-width:900px){.action-status{top:252px}header.top .clockbar{font-size:13px}}
 
-/* v3.19.5 fixed side menu after login */
+/* v3.20.0 fixed side menu after login */
 @media(min-width:821px){.portal-layout .side-nav{position:sticky;top:120px;max-height:calc(100vh - 136px);overflow-y:auto}}
+
+/* v3.20.0 Hisn al-Shabaka spirit: fixed sidebar, ordered cards, visible plans */
+body{background:linear-gradient(180deg,#eef6ff,#f8fbff 45%,#ecfdf5)}
+header.top{background:linear-gradient(90deg,#0a2540,#0b63ce 55%,#0891b2)!important}
+.card,.nc-service,.nc-plan{border:1px solid #dbeafe;border-radius:18px;box-shadow:0 10px 28px rgba(10,37,64,.08)}
+.plans-head{align-items:center;background:linear-gradient(135deg,#fff7ed,#fef3c7);border:2px solid #f59e0b;border-radius:20px;padding:16px;margin-top:22px}
+.nc-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.nc-plan.featured{outline:3px solid #f59e0b;transform:translateY(-3px)}
+.account-plans{background:#fff;border:2px solid #bfdbfe;border-radius:20px;padding:18px;margin:16px 0}
+.portal-layout{display:grid;grid-template-columns:280px 1fr;gap:18px;align-items:start}
+.portal-layout .side-nav{position:sticky;top:118px;max-height:calc(100vh - 134px);overflow-y:auto;background:linear-gradient(180deg,#0a2540,#0b3b6e);color:#fff;border-radius:20px;padding:16px;box-shadow:0 16px 36px rgba(10,37,64,.22)}
+.portal-layout .side-nav h3,.portal-layout .side-nav .side-subtitle{color:#fff}
+.portal-layout .side-nav button{display:block;width:100%;text-align:right;background:transparent;color:#e0f2fe;border:0;border-radius:12px;padding:11px 12px;margin:3px 0;font-weight:800;cursor:pointer}
+.portal-layout .side-nav button:hover,.portal-layout .side-nav button.active{background:linear-gradient(90deg,#0b63ce,#06b6d4);color:#fff}
+.portal-layout .side-group{color:#7dd3fc;font-weight:900;margin:14px 4px 6px}
+@media(max-width:900px){.portal-layout{grid-template-columns:1fr}.portal-layout .side-nav{position:static;max-height:none}}
