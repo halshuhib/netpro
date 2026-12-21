@@ -30,6 +30,28 @@
   function note(s){return '<div class="nc-note">'+esc(s)+'</div>';}
   function head(s){return '<h2>'+esc(s)+'</h2>';}
   function msg(s){var n=el("ncMessage");if(n)n.textContent=s;}
+
+  function ncConfirm(title,message,confirmLabel){
+    return new Promise(function(resolve){
+      var old=document.getElementById("ncModal");if(old)old.remove();
+      var wrap=document.createElement("div");wrap.id="ncModal";wrap.setAttribute("role","dialog");wrap.setAttribute("aria-modal","true");
+      wrap.style.cssText="position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,.55)";
+      wrap.innerHTML="<div style='width:100%;max-width:28rem;background:#fff;color:#0f172a;border-radius:1rem;overflow:hidden;box-shadow:0 25px 50px rgba(0,0,0,.3)'>"+
+       "<div style='display:flex;justify-content:space-between;align-items:center;padding:1rem 1.25rem;background:linear-gradient(to left,#1d4ed8,#0891b2);color:#fff'>"+
+       "<strong>"+esc(title)+"</strong><button type='button' data-nc-close aria-label='إغلاق' style='background:rgba(255,255,255,.2);border:0;color:#fff;width:2rem;height:2rem;border-radius:999px;font-weight:700'>✕</button></div>"+
+       "<p style='padding:1rem 1.25rem;line-height:1.8'>"+esc(message)+"</p>"+
+       "<div style='display:flex;gap:.75rem;padding:0 1.25rem 1.25rem'>"+
+       "<button type='button' data-nc-yes style='flex:1;padding:.65rem;border:0;border-radius:.5rem;background:#059669;color:#fff;font-weight:700'>"+esc(confirmLabel||"تأكيد")+"</button>"+
+       "<button type='button' data-nc-no style='flex:1;padding:.65rem;border:1px solid #cbd5e1;border-radius:.5rem;background:#fff;font-weight:700'>إلغاء</button></div></div>";
+      document.body.appendChild(wrap);
+      function close(v){document.removeEventListener("keydown",onKey);wrap.remove();resolve(v);}
+      function onKey(e){if(e.key==="Escape")close(false);}
+      wrap.querySelector("[data-nc-yes]").onclick=function(){close(true);};
+      wrap.querySelector("[data-nc-no]").onclick=function(){close(false);};
+      wrap.querySelector("[data-nc-close]").onclick=function(){close(false);};
+      wrap.addEventListener("click",function(e){if(e.target===wrap)close(false);});
+      document.addEventListener("keydown",onKey);
+      wrap.querySelector("[data-nc-yes]").focus();});}
   function listRow(a,b){return '<div class="nc-item"><div><strong>'+esc(a)+'</strong><small>'+esc(b)+'</small></div></div>';}
   function stamp(t){if(!t)return "لم يُقَس بعد";var d=new Date(t);return isNaN(d.getTime())?"وقت غير متاح":d.toLocaleString("ar-SA");}
   function refresh(){
@@ -145,10 +167,10 @@
     }
     if(current==="wifi"){
       root.querySelectorAll(".nc-rename").forEach(function(form){
-        form.onsubmit=function(e){
+        form.onsubmit=async function(e){
           e.preventDefault();var name=this.elements.ssid.value.trim(),index=this.dataset.index;
           if(!name||new TextEncoder().encode(name).length>32){msg("أدخل اسمًا لا يتجاوز 32 بايت.");return;}
-          if(!window.confirm("تغيير اسم الشبكة؟ قد ينقطع الواي فاي مؤقتًا وستحتاج الأجهزة إلى إعادة الاتصال."))return;
+          if(!await ncConfirm("تغيير اسم الشبكة","قد ينقطع الواي فاي مؤقتًا وستحتاج الأجهزة إلى إعادة الاتصال.","تغيير الاسم"))return;
           task(function(){return B.wifiRename(index,name).then(B.readWifi);},function(v){wifi=v;render();msg("تأكد الوسيط من تغيير الاسم.");});
         };
       });
@@ -197,7 +219,7 @@
     });
     el("ncSearchEmpty").hidden=count>0;
   };
-  document.querySelector(".nc-console").addEventListener("click",function(e){
+  document.querySelector(".nc-console").addEventListener("click",async function(e){
     var svc=e.target.closest("[data-nc-service]");if(svc){open(svc.dataset.ncService);return;}
     var btn=e.target.closest("[data-nc-action]");if(!btn)return;
     var a=btn.dataset.ncAction;
@@ -206,7 +228,7 @@
     if(a==="openCloud"){open("cloud");return;}
     if(a==="cloudLogin"){B.cloudLogin();return;}
     if(a==="cloudLoad"){
-      task(B.cloudLoad,function(result){
+      task(B.cloudLoad,async function(result){
         if(B.cloudStatus().uid!==result.uid){msg("تغير الحساب أثناء القراءة.");return;}
         var data=result.data;
         if(!data){cloudRevision=0;msg("لا توجد نسخة سحابية بعد.");return;}
@@ -216,12 +238,12 @@
         var clean=D.cleanProfiles(data.profiles);
         if(clean.length!==data.profiles.length){msg("تحتوي النسخة السحابية على بيانات غير صالحة.");return;}
         cloudRevision=data.revision;
-        if(!window.confirm("استبدال ملفات الأسرة في هذا المتصفح بالنسخة السحابية؟"))return;
+        if(!await ncConfirm("استعادة النسخة السحابية","استبدال ملفات الأسرة في هذا المتصفح بالنسخة السحابية؟","استبدال الملفات"))return;
         if(saveProfiles(clean)){editing=-1;msg("استُعيدت الملفات إلى هذا المتصفح.");}
       });
     }
     if(a==="cloudSave"){
-      if(!window.confirm("إرسال ملفات الأسرة ومعرّفات MAC وأوقات الاستخدام وقوائم المواقع إلى حسابك في Firebase؟"))return;
+      if(!await ncConfirm("حفظ ملفات الأسرة سحابيًا","إرسال ملفات الأسرة ومعرّفات MAC وأوقات الاستخدام وقوائم المواقع إلى حسابك في Firebase؟","إرسال وحفظ"))return;
       var local=profiles(),clean=D.cleanProfiles(local);
       if(clean.length!==local.length){msg("تعذر التحقق من جميع الملفات المحلية.");return;}
       task(function(){
@@ -242,7 +264,7 @@
     if(a==="devicesRead")task(B.readDevices,function(v){devices=v;render();msg("اكتملت قراءة الأجهزة.");});
     if(a==="devicesCsv"){if(!devices.length){msg("اقرأ الأجهزة أولًا.");return;}download(window.NetProInsights.inventoryCsv(devices),"netpro-devices.csv");}
     if(a==="guestOn"||a==="guestOff"){
-      if(!window.confirm("قد ينقطع اتصال الواي فاي مؤقتًا. هل تؤكد تغيير شبكة الضيوف؟"))return;
+      if(!await ncConfirm("تغيير شبكة الضيوف","قد ينقطع اتصال الواي فاي مؤقتًا. هل تؤكد تغيير شبكة الضيوف؟","تأكيد التغيير"))return;
       task(function(){return B.guest(a==="guestOn").then(B.readWifi);},function(v){wifi=v;render();msg("تم تحديث قراءة شبكة الضيوف.");});
     }
     if(a==="speedRun"){msg("جارٍ اختبار السرعة…");btn.disabled=true;B.speed();}
@@ -258,7 +280,7 @@
     }
     if(a==="reportCsv"&&reportData&&reportAllowed&&B.canReport())download(window.NetProInsights.csv(reportData),"netpro-report.csv");
     if(a==="healthRefresh"){refresh();render();msg("حُدثت الحالة المعروضة.");}
-    if(/^remove[0-9]+$/.test(a)){var p=profiles(),i=Number(a.slice(6));if(i<p.length&&window.confirm("حذف هذا الملف المحلي؟")){p.splice(i,1);editing=-1;if(saveProfiles(p))render();}}
+    if(/^remove[0-9]+$/.test(a)){var p=profiles(),i=Number(a.slice(6));if(i<p.length&&await ncConfirm("حذف ملف أسري","حذف هذا الملف المحلي؟","حذف الملف")){p.splice(i,1);editing=-1;if(saveProfiles(p))render();}}
   });
   el("ncConnect").onclick=function(){if(B.status().connected)open("wifi");else B.connect();};
   el("ncTest").onclick=function(){open("speed");};

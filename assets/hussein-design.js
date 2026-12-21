@@ -5,6 +5,60 @@ var base="http://127.0.0.1:8765",token=null,audio=null,state=null,coupon=null;
 function $(id){return document.getElementById(id)}
 function esc(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function toast(m){if(window.showToast)showToast(m)}
+
+// ===== منبثقات NetPro الحديثة بهوية البوابة (بديل prompt/alert/confirm) =====
+function netproModal(opts){
+ opts=opts||{};
+ return new Promise(function(resolve){
+  var old=$("netproModal");if(old)old.remove();
+  var wrap=document.createElement("div");wrap.id="netproModal";
+  wrap.setAttribute("role","dialog");wrap.setAttribute("aria-modal","true");
+  wrap.style.cssText="position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,.55);backdrop-filter:blur(3px)";
+  var fields=(opts.fields||[]).map(function(f,i){
+   var input=f.multiline
+    ?"<textarea data-modal-field='"+esc(f.id)+"' rows='4' placeholder='"+esc(f.placeholder||"")+"' class='mt-1 w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm'>"+esc(f.value||"")+"</textarea>"
+    :"<input data-modal-field='"+esc(f.id)+"' type='"+esc(f.type||"text")+"' value='"+esc(f.value||"")+"' placeholder='"+esc(f.placeholder||"")+"' class='mt-1 w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm'>";
+   return "<label class='block text-sm font-bold text-right'>"+esc(f.label||"")+input+"</label>";}).join("");
+  wrap.innerHTML="<div class='w-full max-w-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden'>"+
+   "<div class='flex items-center justify-between gap-3 px-5 py-4 bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500 text-white'>"+
+   "<h3 class='font-bold text-base'>"+esc(opts.title||"NetPro")+"</h3>"+
+   "<button type='button' data-modal-close aria-label='إغلاق' class='w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 font-bold'>✕</button></div>"+
+   "<div class='px-5 py-4 space-y-3'>"+
+   (opts.message?"<p class='text-sm leading-relaxed text-slate-600 dark:text-slate-300'>"+esc(opts.message)+"</p>":"")+fields+
+   "<p data-modal-error class='hidden text-sm font-bold text-red-600'></p></div>"+
+   "<div class='flex flex-wrap gap-3 px-5 pb-5'>"+
+   "<button type='button' data-modal-confirm class='flex-1 px-5 py-2.5 rounded-lg "+(opts.danger?"bg-red-600 hover:bg-red-700":"bg-emerald-600 hover:bg-emerald-700")+" text-white font-bold text-sm'>"+esc(opts.confirmLabel||"تأكيد")+"</button>"+
+   (opts.hideCancel?"":"<button type='button' data-modal-cancel class='flex-1 px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm'>"+esc(opts.cancelLabel||"إلغاء")+"</button>")+
+   "</div></div>";
+  document.body.appendChild(wrap);
+  function close(val){document.removeEventListener("keydown",onKey);wrap.remove();resolve(val);}
+  function onKey(e){if(e.key==="Escape")close(null);
+   if(e.key==="Enter"&&!(e.target&&e.target.tagName==="TEXTAREA"))submitModal();}
+  function submitModal(){
+   var values={},valid=true;
+   wrap.querySelectorAll("[data-modal-field]").forEach(function(el){
+    values[el.dataset.modalField]=el.value;
+    var f=(opts.fields||[]).filter(function(x){return x.id===el.dataset.modalField})[0];
+    if(f&&f.required&&!el.value.trim())valid=false;});
+   if(!valid){var err=wrap.querySelector("[data-modal-error]");
+    err.textContent="أكمل الحقول المطلوبة أولًا";err.classList.remove("hidden");return;}
+   close(values);}
+  wrap.querySelector("[data-modal-confirm]").onclick=submitModal;
+  var cancel=wrap.querySelector("[data-modal-cancel]");if(cancel)cancel.onclick=function(){close(null);};
+  wrap.querySelector("[data-modal-close]").onclick=function(){close(null);};
+  wrap.addEventListener("click",function(e){if(e.target===wrap)close(null);});
+  document.addEventListener("keydown",onKey);
+  var first=wrap.querySelector("[data-modal-field]")||wrap.querySelector("[data-modal-confirm]");
+  if(first)first.focus();});}
+window.netproConfirm=function(title,message,confirmLabel,danger){
+ return netproModal({title:title,message:message,confirmLabel:confirmLabel||"تأكيد",danger:!!danger})
+  .then(function(v){return v!==null;});};
+window.netproAlert=function(title,message){
+ return netproModal({title:title,message:message,confirmLabel:"حسنًا",hideCancel:true});};
+window.netproPrompt=function(title,label,placeholder,multiline){
+ return netproModal({title:title,confirmLabel:"إرسال",
+  fields:[{id:"value",label:label,placeholder:placeholder||"",multiline:!!multiline,required:true}]})
+  .then(function(v){return v?v.value.trim():null;});};
 function req(path,data,timeout,retried){
  var ctl=window.AbortController?new AbortController():null;
  var t=ctl?setTimeout(function(){ctl.abort()},timeout||20000):null;
@@ -292,8 +346,8 @@ window.wizConnect=function(){
  }).finally(done);
 };
 window.connectModem=function(){showScreenByIndex("s5",4);startModemWizard();};
-window.disconnectModem=function(){
- if(!confirm("فصل ربط المودم ومسح جلسته وكلمة مروره من ذاكرة الوسيط؟"))return;
+window.disconnectModem=async function(){
+ if(!await netproConfirm("فصل ربط المودم","فصل ربط المودم ومسح جلسته وكلمة مروره من ذاكرة الوسيط؟","فصل الربط",true))return;
  pair().then(function(){return req("/api/modem/disconnect",{},5000)})
  .then(function(){badge("الحالة: غير مربوط بعد",false);
   var dc=$("disconnectModemBtn");if(dc)dc.classList.add("hidden");
@@ -345,8 +399,8 @@ window.saveDeviceName=function(mac){
  pair().then(function(){return req("/api/device/name",{mac:mac,name:name,category:cat},10000)})
  .then(function(j){toast(j.message);return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ التسمية: "+e.message)});};
-window.toggleBlockMac=function(mac,blocked,btn){
- if(!confirm("قد ينقطع الواي فاي ثواني أثناء تطبيق "+(blocked?"الحظر":"فك الحظر")+" ثم يعود تلقائيًا. متابعة حظر الجهاز "+mac+"؟"))return;
+window.toggleBlockMac=async function(mac,blocked,btn){
+ if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","قد ينقطع الواي فاي ثواني أثناء تطبيق "+(blocked?"الحظر":"فك الحظر")+" ثم يعود تلقائيًا. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
  var done=busy(btn,"جارٍ التنفيذ على المودم…");
  pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},60000)})
  .then(function(j){toast(j.message||"تم التنفيذ على المودم");
@@ -358,18 +412,18 @@ window.toggleBlockMac=function(mac,blocked,btn){
   setTimeout(function(){refreshServices(false).catch(function(){})},5000);})
  .finally(done);};
 window.toggleBlock=function(){toast("اختر جهازًا حقيقيًا من القائمة ثم اضغط حظر الجهاز")};
-window.saveSchedule=function(){
+window.saveSchedule=async function(){
  var target=$("scheduleTarget").value,from=$("scheduleFrom").value,to=$("scheduleTo").value;
  if(!from||!to||from===to){toast("حدد فترة إيقاف صحيحة من ساعة إلى ساعة مختلفة");return}
  var rules=((state&&state.schedules)||[]).slice();
- if(target==="all-wifi"&&!confirm("جدولة إيقاف كامل الواي فاي؟ ستنقطع كل الأجهزة اللاسلكية في الفترة، ويفضل أن يكون كمبيوتر الوسيط موصولًا بسلك حتى يعيد التشغيل في نهاية الفترة."))return;
+ if(target==="all-wifi"&&!await netproConfirm("جدولة إيقاف كامل الواي فاي","ستنقطع كل الأجهزة اللاسلكية في الفترة، ويفضل أن يكون كمبيوتر الوسيط موصولًا بسلك حتى يعيد التشغيل في نهاية الفترة.","حفظ الجدولة",true))return;
  rules.push({id:Date.now().toString(36),label:target==="all-wifi"?"إيقاف كامل الواي فاي":"فترة إيقاف",target:(target==="guest"||target==="all-wifi")?target:"device",
   mac:(target==="guest"||target==="all-wifi")?"":target,from:from,to:to,enabled:true});
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
  .then(function(j){toast(j.message);return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ الجدولة: "+e.message)});};
-window.deleteSchedule=function(i){
- if(!confirm("حذف فترة الجدولة هذه؟"))return;
+window.deleteSchedule=async function(i){
+ if(!await netproConfirm("حذف فترة جدولة","حذف فترة الجدولة هذه؟","حذف الفترة",true))return;
  var rules=((state&&state.schedules)||[]).slice();rules.splice(i,1);
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
  .then(function(){toast("حُذفت الفترة من الوسيط");return refreshServices(false);})
@@ -387,10 +441,10 @@ window.exportBackup=function(){
   download("netpro-backup.json",JSON.stringify(j.backup,null,2),"application/json");
   toast("نُزّلت نسخة احتياطية حقيقية دون كلمات مرور");})
  .catch(function(e){toast("تعذر النسخ الاحتياطي: "+e.message)});};
-window.generateQR=function(){
+window.generateQR=async function(){
  var ssid=$("guestSsid").value.trim(),pwd=$("guestPwd").value;
  if(!ssid||pwd.length<8){toast("أدخل اسم شبكة الضيوف وكلمة مرور من 8 أحرف على الأقل");return}
- if(!confirm("حفظ اسم وكلمة مرور شبكة الضيوف على المودم وتشغيلها ثم توليد QR؟"))return;
+ if(!await netproConfirm("شبكة الضيوف وQR","حفظ اسم وكلمة مرور شبكة الضيوف على المودم وتشغيلها ثم توليد QR؟","حفظ وتوليد QR"))return;
  pair().then(function(){return req("/api/apply",{action:"guest.update",ssid:ssid,password:pwd,enabled:true,confirmed:true},25000)})
  .then(function(){
   var payload=window.NetProCore?NetProCore.wifiQrPayload(ssid,pwd):("WIFI:T:WPA;S:"+ssid+";P:"+pwd+";;");
@@ -402,10 +456,10 @@ window.generateQR=function(){
   }else host.textContent=payload;
   toast("حُفظت شبكة الضيوف على المودم ووُلّد QR حقيقي");return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ الضيوف/QR: "+e.message)});};
-window.saveWifiNames=function(){
+window.saveWifiNames=async function(){
  var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest});
  if(!main.length){toast("اربط المودم أولًا لتغيير أسماء الشبكات فعليًا");return}
- if(!confirm("تغيير أسماء الشبكات على المودم؟ ستنقطع الأجهزة لحظيًا ثم تعود بالاسم الجديد."))return;
+ if(!await netproConfirm("تغيير أسماء الشبكات","تغيير أسماء الشبكات على المودم؟ ستنقطع الأجهزة لحظيًا ثم تعود بالاسم الجديد.","تغيير الأسماء"))return;
  var jobs=[];
  if(main[0]&&$("wifi24").value.trim()&&$("wifi24").value.trim()!==main[0].ssid)
   jobs.push(req("/api/apply",{action:"network.update",indexes:main[0].indexes,ssid:$("wifi24").value.trim(),confirmed:true},25000));
@@ -415,11 +469,11 @@ window.saveWifiNames=function(){
  if(!jobs.length){toast("لا تغيير في أسماء الشبكات");return}
  pair().then(function(){return Promise.all(jobs)}).then(function(){toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
  .catch(function(e){toast("تعذر تغيير الاسم: "+e.message)});};
-window.toggleWifi5=function(btn){
+window.toggleWifi5=async function(btn){
  var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest}),five=pickFive(main);
  if(!five){toast("اربط المودم أولًا؛ لم تظهر شبكة 5GHz من المودم");return}
  var target=!five.enabled;
- if(!confirm((target?"تشغيل":"إيقاف")+" شبكة 5GHz ("+five.ssid+") على المودم فعليًا؟"))return;
+ if(!await netproConfirm((target?"تشغيل":"إيقاف")+" شبكة 5GHz",(target?"تشغيل":"إيقاف")+" شبكة 5GHz ("+five.ssid+") على المودم فعليًا؟",target?"تشغيل الشبكة":"إيقاف الشبكة",!target))return;
  var done=busy(btn,"جارٍ التنفيذ على المودم…");
  pair().then(function(){return req("/api/apply",{action:"network.update",indexes:five.indexes,enabled:target,confirmed:true},25000)})
  .then(function(){toast(target?"شُغّلت شبكة 5GHz وتُحقق منها":"أُوقفت شبكة 5GHz وتُحقق منها");return refreshServices(false);})
@@ -560,7 +614,7 @@ window.applyCoupon=function(){
   var target=c.planId||c.package||"all";
   toast("طُبق كود الخصم على السنوي"+(target==="all"?" لكل الباقات":" لباقة "+(planSettings.plans[target]?planSettings.plans[target].name:target)+" فقط"));})
  .catch(function(e){coupon=null;renderPlanCards();toast("تعذر تطبيق الكود: "+e.message)});};
-window.choosePlan=function(plan){
+window.choosePlan=async function(plan){
  if(plan==="trial"){var u0;try{u0=cloud().currentUser()}catch(e){toast(e.message);return}
   if(!u0){toast("فعّل التجربة المجانية 14 يومًا من شاشة الدخول والاشتراك");showScreenByIndex("s2",1);return}
   toast("أنت في التجربة/الخدمات المجانية؛ لا دفع ولا بطاقة");return}
@@ -572,9 +626,9 @@ window.choosePlan=function(plan){
  if(!u){localStorage.setItem("netpro-intended-plan",plan);
   toast("سجّل دخولك أو فعّل التجربة أولًا، ثم اختر الباقة");showScreenByIndex("s2",1);return}
  var periodAr=billingPeriod==="annual"?"سنوي":billingPeriod==="weekly"?"أسبوعي":"شهري";
- if(!confirm("إنشاء طلب اشتراك "+p.name+" ("+periodAr+") بسعر "+fmtPrice(price)+" ر.س"+
+ if(!await netproConfirm("تأكيد طلب الاشتراك","إنشاء طلب اشتراك "+p.name+" ("+periodAr+") بسعر "+fmtPrice(price)+" ر.س"+
    (d>0?" بعد خصم كود "+(coupon.code||coupon.id)+" (الأساسي "+fmtPrice(base)+" ر.س)":" بلا خصم")+
-   "؟ لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة."))return;
+   "؟ لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة.","إنشاء الطلب"))return;
  cloud().createRequest({tenantId:u.uid,email:u.email,plan:plan,billingPeriod:billingPeriod,
   basePrice:base,discountAmount:d,price:price,
   coupon:d>0?(coupon.code||coupon.id):null,status:"pending_payment",autoRenew:false})
@@ -629,6 +683,52 @@ function dailyTip(){var tips=["ضع المودم في مكان مرتفع ومف
 
 window.saveTheme=function(){localStorage.setItem("netpro-theme",$("seasonalTheme").value);toast("حُفظت السمة فعليًا على هذا المتصفح");};
 window.addCoupon=function(){return window.createPlanCoupon();};
+
+window.toggleVat=function(){toast("الضريبة لا تُفعّل إلا برقم ضريبي صحيح في إعدادات المنشأة؛ لم تُفعّل وهميًا");};
+window.showPolicy=function(kind){
+ var texts={terms:["الشروط والأحكام","تجربة 14 يومًا دون بطاقة، ولا تفعيل مدفوع إلا بعد تأكيد التحويل واعتماد الإدارة، ولا حذف للبيانات بل أرشفة."],
+  privacy:["سياسة الخصوصية","كلمة مرور المودم تبقى محفوظة مشفرة على كمبيوترك فقط وتُمسح عند الفصل، ولا تُرسل للسحابة."],
+  refund:["سياسة الاسترجاع والاشتراكات","طلب الاشتراك لا يخصم شيئًا؛ التفعيل بعد تأكيد التحويل، وإلغاء التجديد لا يقطع المدة المدفوعة."],
+  sla:["اتفاقية مستوى الخدمة","الخدمات تظهر قيد الإثبات حتى تثبت على مودمك، ولا نجاح وهمي."]};
+ var t=texts[kind]||texts.terms;netproAlert(t[0],t[1]);};
+window.openSupportTicket=function(){
+ netproPrompt("مراسلة الدعم الفني","اكتب وصف مشكلتك للدعم الفني","اشرح المشكلة ومتى تظهر…",true)
+ .then(function(msg){if(!msg)return;
+  var u=null;try{u=cloud().currentUser()}catch(e){}
+  var job=u?cloud().createTicket({tenantId:u.uid,email:u.email,message:msg,status:"open"})
+   :pair().then(function(){return req("/api/support-ticket",{consent:true,message:msg,category:"عام"},10000)});
+  return Promise.resolve(job).then(function(){toast("حُفظت تذكرة الدعم فعليًا");})
+   .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});});};
+
+// --- Role-based visibility: guest / subscriber / Administrator ---
+var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7"],subscriber:["s1","s3","s4","s5","s6","s7"],
+ admin:["s1","s3","s4","s5","s6","s7","s8","s9"]};
+var currentRole="guest",currentUser=null;
+function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
+window.goDashboard=function(){
+ if(currentRole==="admin")return showScreenByIndex("s8",7);
+ if(currentRole==="subscriber")return showScreenByIndex("s3",2);
+ return showScreenByIndex("s2",1);};
+window.applyRole=function(u,restore){
+ currentUser=u||null;currentRole=roleOf(u);
+ var allowed=ROLE_SCREENS[currentRole];
+ document.querySelectorAll(".nav-btn").forEach(function(btn,i){
+  var id="s"+(i+1);btn.style.display=allowed.indexOf(id)>=0?"":"none";btn.dataset.screen=id;});
+ ["s1","s2","s3","s4","s5","s6","s7","s8","s9"].forEach(function(id){
+  var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
+ var active=document.querySelector(".screen.active");
+ if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
+ else if(!active||allowed.indexOf(active.id)<0)showScreenByIndex("s1",0);
+ var box=$("roleBox");
+ if(!box){box=document.createElement("div");box.id="roleBox";
+  box.className="px-4 pb-3 text-xs font-bold text-slate-300 space-y-2";
+  var nav=document.querySelector("#sidebar nav");if(nav)nav.after(box);}
+ var label=currentRole==="admin"?"Administrator — كامل الصلاحيات":
+  currentRole==="subscriber"?("مشترك — "+esc(u.email)):"زائر — الخدمات المجانية والباقات";
+ box.innerHTML="<div>الحالة: "+label+"</div>"+
+  (u?"<button onclick='realLogout()' class='w-full py-2 rounded-lg bg-red-600 text-white font-bold'>تسجيل الخروج</button>"
+    :"<button onclick=\"showScreenByIndex('s2',1)\" class='w-full py-2 rounded-lg bg-emerald-600 text-white font-bold'>دخول / اشتراك جديد</button>");
+};
 window.realLogout=function(){
  Promise.resolve().then(function(){return cloud().signOut()})
  .then(function(){applyRole(null);toast("سجّلت الخروج؛ عدت لوضع الزائر");showScreenByIndex("s1",0);})
@@ -716,9 +816,9 @@ window.loadMail=function(){
 window.markMailRead=function(id){
  cloud().updateDoc("internalMail/"+id,{read:true}).then(function(){return loadMail();})
  .catch(function(e){toast("تعذر التحديث: "+cloud().errAr(e));});};
-window.adminArchive=function(uid,archived){
+window.adminArchive=async function(uid,archived){
  if(currentRole!=="admin")return;
- if(!confirm(archived?"أرشفة هذا المشترك؟ تبقى بياناته قابلة للاستعادة.":"استعادة هذا المشترك؟"))return;
+ if(!await netproConfirm(archived?"أرشفة مشترك":"استعادة مشترك",archived?"أرشفة هذا المشترك؟ تبقى بياناته قابلة للاستعادة.":"استعادة هذا المشترك؟",archived?"أرشفة":"استعادة",archived))return;
  cloud().updateSubscriber(uid,{archived:archived,status:archived?"archived":"active"})
  .then(function(){toast(archived?"أُرشف المشترك":"استُعيد المشترك");return loadAdmin();})
  .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
@@ -807,9 +907,9 @@ window.savePlanManager=function(){
    if(el)planSettings.plans[id][period]=Math.max(0,+el.value||0);});});
  savePlanSettings();renderPlanCards();renderPlanManager();
  toast("حُفظت أسعار الباقات وحُدّثت البطاقات فورًا");};
-window.resetPlanManager=function(){
+window.resetPlanManager=async function(){
  if(currentRole!=="admin"){toast("إدارة الباقات لمدير النظام فقط");return}
- if(!confirm("استعادة أسعار الباقات الافتراضية؟ تبقى أكواد الخصم كما هي."))return;
+ if(!await netproConfirm("استعادة الأسعار الافتراضية","استعادة أسعار الباقات الافتراضية؟ تبقى أكواد الخصم كما هي.","استعادة الأسعار"))return;
  planSettings.plans=JSON.parse(JSON.stringify(PLAN_DEFAULTS));
  savePlanSettings();renderPlanCards();renderPlanManager();toast("استُعيدت الأسعار الافتراضية");};
 window.createPlanCoupon=function(){
@@ -838,10 +938,10 @@ window.createPlanCoupon=function(){
  try{var u=cloud().currentUser();
   if(u&&cloud().isOwner(u))cloud().saveCoupon(code,Object.assign({},c,{package:c.planId,
    percent:type==="percent"?value:null})).catch(function(){});}catch(e){}};
-window.togglePlanCoupon=function(i){
+window.togglePlanCoupon=async function(i){
  if(currentRole!=="admin")return;
  var c=planSettings.coupons[i];if(!c)return;
- if(!confirm((c.active===false?"تفعيل":"إيقاف")+" كود الخصم "+c.code+"؟"))return;
+ if(!await netproConfirm((c.active===false?"تفعيل":"إيقاف")+" كود خصم",(c.active===false?"تفعيل":"إيقاف")+" كود الخصم "+c.code+"؟",c.active===false?"تفعيل الكود":"إيقاف الكود",c.active!==false))return;
  c.active=c.active===false;savePlanSettings();renderPlanManager();
  if(coupon&&(coupon.code||coupon.id)===c.code&&!c.active){coupon=null;renderPlanCards();}
  toast(c.active?"فُعّل كود الخصم "+c.code:"أُوقف كود الخصم "+c.code);};
