@@ -304,15 +304,23 @@
                             <option value="all">جميع الحالات</option>
                             <option value="active">نشط</option>
                             <option value="pending">بانتظار تأكيد التحويل</option>
+                            <option value="trial">تجربة مجانية</option>
                             <option value="expired">منتهي</option>
                         </select>
                     </div>
+                    <div class="flex items-center gap-2">
+                    <button id="subs-sync-btn" onclick="requestSubscribersSync(this)" class="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
+                        <i class="fa-solid fa-rotate"></i>
+                        <span>تحديث / مزامنة من السحابة</span>
+                    </button>
                     <button onclick="openNewOrderModal()" class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
                         <i class="fa-solid fa-user-plus"></i>
                         <span>مشترك جديد</span>
                     </button>
+                    </div>
                 </div>
 
+                <p id="subs-sync-status" class="text-xs font-bold text-slate-500">مصدر القائمة: سحابة NetPro (نفس مصدر حساب المشترك). اضغط «تحديث / مزامنة» لإعادة الجلب.</p>
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm text-right">
@@ -847,6 +855,7 @@
             const sb = document.getElementById('sidebar');
             if (!sb.classList.contains('translate-x-full') && window.innerWidth < 1024) toggleSidebar();
             if (id === 'dashboard') setTimeout(renderCharts, 50);
+            if (id === 'subscriptions' && typeof requestSubscribersSync === 'function') requestSubscribersSync();
         }
 
         function toggleSidebar() {
@@ -890,7 +899,7 @@
         function renderAll() {
             // Each section isolated: a chart/CDN failure must never hide
             // subscribers, invoices or collection reports.
-            [renderTaxBadges,renderDashboard,renderPackages,renderSubscriptions,
+            [renderTaxBadges,renderDashboard,renderPackages,renderSubscriptions,renderSubsSyncStatus,
              renderInvoices,renderFinancials,renderReports,renderBanks,renderSettings]
              .forEach(fn=>{try{fn();}catch(e){}});
         }
@@ -1100,6 +1109,24 @@
         }
 
         // --- SUBSCRIPTIONS ---
+        function subsSyncMeta(){try{return JSON.parse(localStorage.getItem('netpro_cloud_subscribers_meta')||'null');}catch(e){return null;}}
+        function subsEmptyReason(){
+            const meta=subsSyncMeta();
+            const q=(document.getElementById('sub-search').value||'').trim();
+            const fSt=document.getElementById('sub-filter-status').value;
+            if(q||fSt!=='all')return 'لا نتائج مطابقة للبحث/الحالة المختارة؛ امسح البحث واختر «جميع الحالات» لعرض الكل.';
+            if(meta&&meta.error)return 'تعذر جلب المشتركين من السحابة: '+meta.error+' — تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم اضغط «تحديث / مزامنة من السحابة».';
+            if(!meta)return 'لم تصل مزامنة المشتركين من البوابة بعد؛ اضغط «تحديث / مزامنة من السحابة» وانتظر ثواني.';
+            if(meta.count===0)return 'السحابة لا تحمل مشتركين بعد (آخر مزامنة '+String(meta.at||'').slice(0,16).replace('T',' ')+')؛ عند تسجيل أول مشترك سيظهر هنا.';
+            return 'وصلت المزامنة ('+meta.count+' مشترك) لكن القائمة فارغة؛ اضغط «تحديث / مزامنة» أو أبلغ الدعم.';
+        }
+        function renderSubsSyncStatus(){
+            const el=document.getElementById('subs-sync-status');if(!el)return;
+            const meta=subsSyncMeta();
+            if(meta&&meta.error)el.textContent='⚠️ تعذر آخر جلب للمشتركين من السحابة: '+meta.error+' — اضغط «تحديث / مزامنة».';
+            else if(meta)el.textContent='✅ آخر مزامنة من سحابة NetPro: '+String(meta.at||'').slice(0,16).replace('T',' ')+' — '+meta.count+' مشترك ('+meta.active+' نشط).';
+            else el.textContent='مصدر القائمة: سحابة NetPro. لم تصل مزامنة بعد؛ اضغط «تحديث / مزامنة من السحابة».';
+        }
         function renderSubscriptions() {
             const q = (document.getElementById('sub-search').value || '').toLowerCase();
             const fSt = document.getElementById('sub-filter-status').value;
@@ -1107,6 +1134,7 @@
             const badges = {
                 active: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700">نشط ومفعّل</span>',
                 pending: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-700">بانتظار تأكيد الحوالة</span>',
+                trial: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-sky-50 text-sky-700">تجربة مجانية</span>',
                 expired: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-rose-50 text-rose-700">منتهي</span>'
             };
             document.getElementById('subscriptions-table-body').innerHTML = list.map(s => {
@@ -1121,7 +1149,7 @@
                         <button onclick="openNewOrderModal('${s.id}')" class="text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg">تجديد</button>
                     </td>
                 </tr>`;
-            }).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">لا توجد نتائج</td></tr>';
+            }).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-500 font-bold">' + subsEmptyReason() + '</td></tr>';
         }
 
         // --- ORDERS, TRANSFERS & INVOICES ---
@@ -1699,23 +1727,39 @@ window.importExternalOrders=function(orders){
 function syncOrdersFromPortal(){try{window.importExternalOrders(JSON.parse(localStorage.getItem(SHARED_KEYS.ORDERS)||'[]'));}catch(e){}}
 // v3.28.31: subscribers/اشتراكات list synced from cloud (same source as
 // the subscriber account), merged by cloud uid — never empty-local only.
+function requestSubscribersSync(btn){
+ try{
+  syncSubscribersFromPortal();
+  if(window.parent&&window.parent!==window)
+    window.parent.postMessage({type:'NETPRO_REQUEST_SUBSCRIBERS'},location.origin);
+  if(btn){btn.disabled=true;const sp=btn.querySelector('span');const t=sp?sp.textContent:'';
+    if(sp)sp.textContent='جارٍ المزامنة من السحابة…';
+    setTimeout(()=>{btn.disabled=false;if(sp)sp.textContent=t;syncSubscribersFromPortal();
+      const meta=subsSyncMeta();
+      if(typeof showToast==='function')showToast(meta&&meta.error?
+        'تعذر جلب المشتركين: '+meta.error:
+        'تمت مزامنة المشتركين من السحابة: '+((meta&&meta.count)||0)+' مشترك',meta&&meta.error?'error':'success');
+    },3500);}
+ }catch(e){}
+}
 function syncSubscribersFromPortal(){
  try{
   const cloudSubs=JSON.parse(localStorage.getItem('netpro_cloud_subscribers')||'[]');
-  if(!cloudSubs.length)return;
+  if(!cloudSubs.length){if(typeof renderAll==='function')renderAll();return;}
   const pkgMap={basic:'pkg-basic',silver:'pkg-silver',vip:'pkg-gold',trial:'pkg-basic'};
   let changed=false;
   cloudSubs.forEach(cs=>{
     const rec={id:cs.id,cloudUid:cs.id,name:cs.name||cs.email||'--',
       phone:cs.phone||cs.email||'',pkgId:pkgMap[cs.plan]||'pkg-basic',
       planName:cs.plan==='silver'?'الباقة الفضية':cs.plan==='vip'?'الذهبية VIP':cs.plan==='basic'?'الباقة الأساسية':'تجربة مجانية',
-      status:cs.status==='active'?'active':cs.status==='blocked'?'expired':'pending',
+      status:cs.status==='active'?'active':cs.status==='blocked'?'expired':cs.status==='trial'?'trial':'pending',
       endDate:(cs.endsAt||'').toString().slice(0,10)||'--',source:'سحابة NetPro'};
     const i=state.subscribers.findIndex(x=>x.id===cs.id||x.cloudUid===cs.id);
     if(i>=0){if(JSON.stringify(state.subscribers[i])!==JSON.stringify(Object.assign({},state.subscribers[i],rec))){Object.assign(state.subscribers[i],rec);changed=true;}}
     else{state.subscribers.unshift(rec);changed=true;}
   });
-  if(changed){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(typeof renderAll==='function')renderAll();}
+  if(changed)localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+  if(typeof renderAll==='function')renderAll();
  }catch(e){}
 }
 function notifyPortalSubscriptionActivated(order){
@@ -1729,7 +1773,7 @@ function notifyPortalSubscriptionActivated(order){
   }catch(e){}
 }
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_NEW_ORDER'){syncOrdersFromPortal();syncSubscribersFromPortal();}if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_SUBSCRIBERS_UPDATED')syncSubscribersFromPortal();});
-window.addEventListener('storage',e=>{if(e.key===SHARED_KEYS.ORDERS)syncOrdersFromPortal();});
+window.addEventListener('storage',e=>{if(e.key===SHARED_KEYS.ORDERS)syncOrdersFromPortal();if(e.key==='netpro_cloud_subscribers'||e.key==='netpro_cloud_subscribers_meta')syncSubscribersFromPortal();});
 document.addEventListener('DOMContentLoaded',()=>{
  // Restore banks BEFORE importing orders so paid invoices bind to the
  // chosen payment account (collection report was 0 with bankId='').

@@ -27,13 +27,15 @@ function arabicUserMessage(m){
  text=text.replace(/Firestore/g,"قاعدة البيانات").replace(/Firebase/g,"خدمة الحسابات")
   .replace(/Administrator/g,"مدير النظام").replace(/businessRecords/g,"سجلات الأعمال");
  if(!isErr)return text;
- // أزل أي تفصيل تقني إنجليزي بعد النقطتين أو داخل الرسالة
- if(/[A-Za-z]{3,}/.test(text.replace(/NetPro|VIP|QR|DNS|Ping|Mbps|Wi-?Fi|GO|STC|Zain|Mobily|Salam|Huawei|https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.]+/g,""))){
-  var head=text.split(/[:：]/)[0].replace(/[A-Za-z][A-Za-z0-9_().|\- ]*/g,"").trim();
-  if(!/[\u0600-\u06FF]/.test(head))head="حدث خطأ غير متوقع";
-  text=head+"؛ السبب: تعذّر إكمال العملية على الخادم أو في البيانات. الخطوة التالية: حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";
- }
- return text;}
+ // v3.28.32: never swallow the named Arabic detail (source + cause + step)
+ // just because a technical code is present; strip only raw English runs,
+ // keeping error codes (NP-.. / permission-denied) for diagnosis.
+ if(/[\u0600-\u06FF]/.test(text)){
+  text=text.replace(/[A-Za-z][A-Za-z0-9_().|\- ]{8,}/g,function(m){
+   return /^(NP-[A-Z]+-\d+|permission-denied|resource-exhausted|failed-precondition|unauthenticated|unavailable|not-found|invalid-argument|deadline-exceeded|internal|unknown)$/.test(m.trim())?m.trim():"";})
+   .replace(/\s{2,}/g," ").replace(/\(\s*[,،]\s*/g,"(").trim();
+  return text;}
+ return "حدث خطأ غير متوقع؛ السبب: تعذّر إكمال العملية على الخادم أو في البيانات. الخطوة التالية: حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";}
 
 // ===== رموز الأخطاء ودليل الإصلاح (v3.28.7) =====
 var NETPRO_ERRORS=[
@@ -1083,6 +1085,7 @@ function loadAdmin(){
    ["الإدارة المالية",function(){renderFinance(allSubs,reqs,ledger);}],
    ["إدارة المشتركين",function(){if(window.renderSubscriberManager)renderSubscriberManager();}]]
   .forEach(function(r){try{r[1]();}catch(e){renderErrors.push(r[0]);}});
+  try{
   var subs=allSubs.filter(function(x){var e=String(x.email||"").toLowerCase();
    return e&&e!==cloud().OWNER_EMAIL&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone);});
   document.querySelectorAll("#s8 .text-3xl,#s9 .text-3xl").forEach(function(el,i){
@@ -1103,9 +1106,12 @@ function loadAdmin(){
    "</td><td class='p-3.5'>"+esc(blk?"محظور":x.status||"--")+"</td>"+
    "<td class='p-3.5'><button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-3 py-1 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(blk?"فك الحظر":"حظر المشترك")+"</button></td></tr>";}).join("")
    :"<tr><td colspan='6' class='p-3.5'>لا مشتركين حقيقيين بعد.</td></tr>";
+  }catch(e){renderErrors.push("عدادات الإدارة");npDiag("loadAdminCounters",e);}
   if(failed.length){
-   toast("تعذر جلب "+failed.map(function(r){return r.name;}).join(" و")+" من قاعدة البيانات: "+
-    cloud().errAr(failed[0].error)+" بقية بيانات الإدارة ظاهرة أمامك؛ حدّث الصفحة لإعادة جلب الناقص فقط.");
+   toast("تعذر جلب "+failed.map(function(r){return r.name;}).join(" و")+" من قاعدة البيانات؛ السبب: "+
+    failed.map(function(r){return r.name+": "+cloud().errAr(r.error)+
+     " (رمز السبب: "+String((r.error&&r.error.code)||"unknown").replace(/^firestore\//,"")+")";}).join("؛ ")+
+    " ما نجح من بيانات الإدارة ظاهر أمامك. الخطوة التالية: تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم اضغط تحديث البيانات؛ وإن تكرر الرفض فالقواعد المنشورة في قاعدة البيانات تحتاج تحديثًا من الإدارة.");
   }else if(renderErrors.length){
    toast("وصلت بيانات الإدارة، لكن تعذر عرض قسم "+renderErrors.join(" و")+
     " بسبب صيغة أحد السجلات؛ بقية الأقسام تعمل، وأبلغ الدعم باسم القسم.");
@@ -1132,9 +1138,20 @@ function loadAdmin(){
      phone:r.phone||r.email||"",email:r.email||""};
     cur.plan=r.plan;cur.status="active";cur.startsAt=r.startsAt||cur.startsAt||null;
     cur.endsAt=r.endsAtPlanned||cur.endsAt||null;cloudSubs[r.tenantId]=cur;});
-   localStorage.setItem("netpro_cloud_subscribers",JSON.stringify(Object.values(cloudSubs)));
-   var ff=document.getElementById("finance-iframe");
-   if(ff&&ff.contentWindow)ff.contentWindow.postMessage({type:"NETPRO_NEW_ORDER"},location.origin);ff.contentWindow.postMessage({type:"NETPRO_SUBSCRIBERS_UPDATED"},location.origin);}catch(e){}
+   // v3.28.32: paid plan with a future end date is active even if an old
+   // status field still says trial/pending.
+   Object.values(cloudSubs).forEach(function(c){
+    var end=c.endsAt?new Date(c.endsAt).getTime():0;
+    if(c.status!=="blocked"&&c.plan&&c.plan!=="trial"&&end>Date.now())c.status="active";});
+   var subList=Object.values(cloudSubs);
+   var subErr=results[0].error||null;
+   localStorage.setItem("netpro_cloud_subscribers",JSON.stringify(subList));
+   localStorage.setItem("netpro_cloud_subscribers_meta",JSON.stringify({
+    at:new Date().toISOString(),count:subList.length,
+    active:subList.filter(function(c){return c.status==="active";}).length,
+    error:subErr?cloud().errAr(subErr):""}));
+   window._cloudSubsList=subList;
+   if(window.pushFinanceSubscribers)pushFinanceSubscribers();}catch(e){npDiag("publishCloudSubscribers",e);}
   if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
  });}
 // Arabic news + daily tip injected in same design language
@@ -2449,9 +2466,27 @@ document.addEventListener("DOMContentLoaded",function(){
 
 // ===== v3.28.22: جسر النظام المالي finance.html =====
 var NETPRO_ORDERS_KEY='netpro_pending_orders',NETPRO_ACCOUNTS_KEY='netpro_finance_accounts',NETPRO_ACTIVE_SUBS_KEY='netpro_active_subscriptions';
+// v3.28.32: finance subscribers sync is request/response, not one lost
+// postMessage. Opening finance (or its subscribers tab) re-fetches cloud
+// admin data and pushes it; the iframe also pulls on load.
+window.pushFinanceSubscribers=function(){
+ var ff=document.getElementById("finance-iframe");
+ if(ff&&ff.contentWindow){
+  ff.contentWindow.postMessage({type:"NETPRO_NEW_ORDER"},location.origin);
+  ff.contentWindow.postMessage({type:"NETPRO_SUBSCRIBERS_UPDATED"},location.origin);}};
 window.openFinanceSection=function(btn){
  if(currentRole!=="admin"){toast("النظام المالي لمدير النظام فقط");return;}
- showScreen("s13",btn||document.querySelector(".nav-btn[data-screen='s13']"));};
+ showScreen("s13",btn||document.querySelector(".nav-btn[data-screen='s13']"));
+ if(window.loadAdmin)loadAdmin().then(function(){pushFinanceSubscribers();}).catch(function(){});
+ else pushFinanceSubscribers();};
+document.addEventListener("DOMContentLoaded",function(){
+ var ff=document.getElementById("finance-iframe");
+ if(ff)ff.addEventListener("load",function(){pushFinanceSubscribers();});});
+window.addEventListener("message",function(e){
+ if(e.origin!==location.origin||!e.data||e.data.type!=="NETPRO_REQUEST_SUBSCRIBERS")return;
+ if(currentRole!=="admin")return;
+ if(window.loadAdmin)loadAdmin().then(function(){pushFinanceSubscribers();}).catch(function(){pushFinanceSubscribers();});
+ else pushFinanceSubscribers();});
 window.getActivePaymentAccounts=function(){
  try{return JSON.parse(localStorage.getItem(NETPRO_ACCOUNTS_KEY)||'[]').filter(function(a){return a.active!==false});}
  catch(e){return[];}};

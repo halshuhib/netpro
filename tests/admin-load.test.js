@@ -8,7 +8,7 @@ const cloud = fs.readFileSync("assets/cloud.js", "utf8");
 
 for (const t of ["المشتركون", "طلبات الاشتراك", "تذاكر الدعم",
   "طلبات طرازات المودم", "السجل المالي", "تعذر جلب ",
-  "بقية بيانات الإدارة ظاهرة أمامك", "وصلت بيانات الإدارة، لكن تعذر عرض قسم"])
+  "ما نجح من بيانات الإدارة ظاهر أمامك", "وصلت بيانات الإدارة، لكن تعذر عرض قسم"])
   assert(hd.includes(t), "admin load resilience missing: " + t);
 assert(!hd.includes('toast("تعذر جلب بيانات الإدارة الحقيقية'),
   "generic admin failure toast must be gone");
