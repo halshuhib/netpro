@@ -691,11 +691,18 @@ var SERVICE_CATALOG=[
  ["speed-test","فحص سرعة الإنترنت"],["speed-history","سجل قياسات السرعة"],["device-management","إدارة الأجهزة وتسميتها"],
  ["device-block","حظر الأجهزة وفك الحظر"],["guest-qr","شبكة الضيوف وباركود QR"],["parental-schedule","جدولة الرقابة الأبوية"],
  ["wifi-schedule","جدولة كامل الواي فاي"],["dns-sites","حظر المواقع والتطبيقات عبر DNS"],["screen-report","تقرير أسبوعي لوقت الشاشة"],
- ["priority-support","دعم فني أولوية"],["remote-tech","خدمة فني شبكات عن بُعد"]];
+ ["priority-support","دعم فني أولوية"],["remote-tech","خدمة فني شبكات عن بُعد"],
+ ["weekly-schedule","جدولة أسبوعية للشبكة والجهاز والمجموعة"],["prayer-study","حظر أوقات الصلوات والمذاكرة والاختبارات"],
+ ["device-groups","تصنيف الأجهزة مجموعات وإدارتها"],["modem-reboot","إعادة تشغيل المودم مباشرة ومجدولة يوميًا"],
+ ["wifi-passwords","إدارة أسماء الشبكات وكلمات مرورها"],["new-device-alert","تنبيه جهاز جديد على الشبكة"],
+ ["outage-alert","تنبيه انقطاع الإنترنت وعودته"],["device-speed-limit","حد سرعة لكل جهاز (قيد الإثبات)"],
+ ["site-time-block","حظر مواقع بأوقات محددة (قيد الإثبات)"],["weekly-report","تقرير أسبوعي للشبكة والسرعة والتنبيهات"],
+ ["backup-restore","نسخة احتياطية للإعدادات واستعادتها"],["ready-modes","أوضاع جاهزة: نوم/مذاكرة/ضيوف/عمل"],
+ ["security-check","فحص أمان كلمة المرور والشبكة المفتوحة"],["coverage-map","خريطة تغطية المنزل ونقاط الضعف"]];
 var SERVICE_DEFAULTS={
- trial:["ping-dns","coverage","modem-guides","speed-test","device-management"],
- basic:["ping-dns","coverage","modem-guides","speed-test","speed-history","device-management","device-block","guest-qr"],
- silver:["ping-dns","coverage","modem-guides","speed-test","speed-history","device-management","device-block","guest-qr","parental-schedule","wifi-schedule","dns-sites","screen-report"],
+ trial:["ping-dns","coverage","modem-guides","speed-test","device-management","security-check","coverage-map"],
+ basic:["ping-dns","coverage","modem-guides","speed-test","speed-history","device-management","device-block","guest-qr","device-groups","wifi-passwords","new-device-alert","outage-alert","backup-restore","security-check","coverage-map"],
+ silver:["ping-dns","coverage","modem-guides","speed-test","speed-history","device-management","device-block","guest-qr","parental-schedule","wifi-schedule","dns-sites","screen-report","weekly-schedule","prayer-study","device-groups","modem-reboot","wifi-passwords","new-device-alert","outage-alert","weekly-report","backup-restore","ready-modes","security-check","coverage-map"],
  vip:SERVICE_CATALOG.map(function(x){return x[0]})};
 function serviceLabel(id){var f=SERVICE_CATALOG.filter(function(x){return x[0]===id})[0];return f?f[1]:id;}
 var BILLING_LABEL={weekly:"أسبوع",monthly:"شهر",annual:"سنة"};
@@ -716,6 +723,12 @@ function loadPlanSettings(){
  }catch(e){}
  return base;}
 function normalizePlanSettings(st){if(!st.services)st.services=JSON.parse(JSON.stringify(SERVICE_DEFAULTS));
+ // v3.28.14: distribute newly added services into saved settings by default tier
+ ["trial","basic","silver","vip"].forEach(function(pid){
+  if(!Array.isArray(st.services[pid]))return;
+  SERVICE_DEFAULTS[pid].forEach(function(sid){
+   var known=["trial","basic","silver","vip"].some(function(p2){return (st.services[p2]||[]).indexOf(sid)>=0});
+   if(!known&&st.services[pid].indexOf(sid)<0)st.services[pid].push(sid);});});
  ["trial","basic","silver","vip"].forEach(function(id){if(!Array.isArray(st.services[id]))st.services[id]=SERVICE_DEFAULTS[id].slice();});["basic","silver","vip"].forEach(function(id){
   var d=derivePlanPrices(st.plans[id].monthly);
   st.plans[id].weekly=d.weekly;st.plans[id].monthly=d.monthly;st.plans[id].annual=d.annual;});

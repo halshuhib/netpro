@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.13"
+VERSION = "3.28.14"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -286,8 +286,11 @@ SERVICE_STATE_PATH=os.path.join(ROOT,"netpro-service-state.json")
 def load_service_state():
     try:
         d=json.load(open(SERVICE_STATE_PATH,encoding="utf-8"))
-        return {"deviceNames":d.get("deviceNames") or {},"schedules":d.get("schedules") or []}
-    except Exception: return {"deviceNames":{},"schedules":[]}
+        return {"deviceNames":d.get("deviceNames") or {},"schedules":d.get("schedules") or [],
+                "speedLimits":d.get("speedLimits") or [],"siteRules":d.get("siteRules") or [],
+                "rebootSchedule":d.get("rebootSchedule") or {"enabled":False,"time":"04:00"}}
+    except Exception: return {"deviceNames":{},"schedules":[],"speedLimits":[],"siteRules":[],
+                              "rebootSchedule":{"enabled":False,"time":"04:00"}}
 def save_service_state(d):
     with open(SERVICE_STATE_PATH,"w",encoding="utf-8") as f: json.dump(d,f,ensure_ascii=False,indent=2)
 def merged_devices():
@@ -313,6 +316,15 @@ def merged_devices():
     return sorted(out,key=lambda x:x["name"]),blocked,modem_error
 def schedule_active(rule,now=None):
     now=now or time.localtime(); cur=now.tm_hour*60+now.tm_min
+    days=rule.get("days")
+    if isinstance(days,list) and days:
+        # Python tm_wday: Mon=0..Sun=6 ; UI days: 0=الأحد..6=السبت
+        ui_day=(now.tm_wday+1)%7
+        a0=rule.get("from") or ""; b0=rule.get("to") or ""
+        # overnight period belongs to the day it started
+        if a0 and b0 and a0>b0 and cur < (int(b0[:2])*60+int(b0[3:5])):
+            ui_day=(ui_day-1)%7
+        if ui_day not in days: return False
     def mins(v):
         m=re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)",str(v or "")); return int(m.group(1))*60+int(m.group(2)) if m else None
     a,b=mins(rule.get("from")),mins(rule.get("to"))
@@ -329,6 +341,14 @@ def apply_schedules():
         try:
             if rule.get("target")=="all-wifi": adapter.set_all_wifi(not active)
             elif rule.get("target")=="guest": adapter.set_guest(not active)
+            elif rule.get("target")=="network" and rule.get("indexes"):
+                adapter.update_network(rule["indexes"],None,None,not active)
+            elif rule.get("target")=="group":
+                cat=rule.get("category") or ""
+                macs=[m for m,meta in (st.get("deviceNames") or {}).items()
+                      if (meta or {}).get("category")==cat]
+                if not macs: raise ValueError("لا أجهزة مصنفة في مجموعة «"+cat+"» بعد؛ صنّف أجهزتها أولًا")
+                for m in macs: adapter.set_blocked(m,active)
             elif rule.get("mac"): adapter.set_blocked(rule["mac"],active)
             else: raise ValueError("هدف الجدولة غير محدد")
             rule["lastApplied"]=key; rule["status"]="يعمل الآن" if active else "خارج فترة الإيقاف"; rule["error"]=""
@@ -385,9 +405,27 @@ def check_alerts(now=None):
     return {"internet": cur_internet, "deviceMacs": macs, "newAlerts": alerts,
             "signalDbm": None, "temperatureC": None}
 
+def apply_reboot_schedule():
+    st=load_service_state(); rs=st.get("rebootSchedule") or {}
+    if not rs.get("enabled"): return
+    now=time.localtime(); today=time.strftime("%Y-%m-%d",now)
+    if rs.get("lastDate")==today: return
+    if time.strftime("%H:%M",now) < str(rs.get("time") or "04:00"): return
+    adapter=(STATE.modem or {}).get("adapter")
+    if not adapter: return
+    try:
+        adapter.reboot(); rs["lastDate"]=today; rs["status"]="أُرسل طلب إعادة التشغيل اليومي؛ قيد الإثبات حيًا"
+        st["rebootSchedule"]=rs; save_service_state(st)
+        append_jsonl(ALERT_QUEUE,{"id":"reboot-"+today,"at":time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "kind":"reboot","level":"info","title":"إعادة تشغيل مجدولة للمودم",
+            "detail":"أُرسل الطلب في "+str(rs.get("time"))+"؛ تحقق من عودة الاتصال.","read":False})
+    except Exception as e:
+        rs["status"]="تعذر إعادة التشغيل المجدولة: "+str(e); st["rebootSchedule"]=rs
+        try: save_service_state(st)
+        except OSError: pass
 def monitor_loop():
     while True:
-        try: auto_reconnect_modem(); check_alerts(); apply_schedules()
+        try: auto_reconnect_modem(); check_alerts(); apply_schedules(); apply_reboot_schedule()
         except Exception: pass
         time.sleep(60)
 
@@ -720,7 +758,7 @@ class Handler(BaseHTTPRequestHandler):
             devices,blocked,dev_err=merged_devices()
             return self.send_json(200,{"ok":True,"version":VERSION,"modem":modem,"modemError":err,
                 "devices":devices,"blockedMacs":blocked,"devicesError":dev_err,
-                "schedules":apply_schedules(),"dashboard":dashboard_data()})
+                "schedules":apply_schedules(),"serviceState":load_service_state(),"dashboard":dashboard_data()})
         if path == "/api/devices":
             if not self.require_auth(): return
             try:
@@ -994,14 +1032,55 @@ class Handler(BaseHTTPRequestHandler):
             clean=[]
             for r in rules:
                 if not isinstance(r,dict): continue
-                clean.append({"id":str(r.get("id") or secrets.token_hex(4)),"label":str(r.get("label") or "فترة إيقاف")[:60],
+                days=[int(d) for d in (r.get("days") or []) if str(d).isdigit() and 0<=int(d)<=6]
+                clean.append({"id":str(r.get("id") or secrets.token_hex(4)),"label":str(r.get("label") or "فترة إيقاف")[:80],
                     "target":str(r.get("target") or "guest"),"mac":str(r.get("mac") or "").replace("-",":").upper(),
-                    "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),"enabled":bool(r.get("enabled",True))})
+                    "category":str(r.get("category") or "")[:40],
+                    "indexes":[str(i) for i in (r.get("indexes") or []) if str(i).isdigit()][:8],
+                    "kind":str(r.get("kind") or "custom")[:20],"days":days,
+                    "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),"enabled":bool(r.get("enabled",True)),
+                    "lastApplied":str(r.get("lastApplied") or ""),"status":str(r.get("status") or "")[:120]})
             st=load_service_state(); st["schedules"]=clean
             try: save_service_state(st)
             except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ الجدولة على الكمبيوتر."})
             return self.send_json(200,{"ok":True,"schedules":apply_schedules(),
                 "message":"حُفظت الجدولة في الوسيط وسيطبقها على المودم في أوقاتها ما دام الوسيط والمودم مربوطين."})
+        if path == "/api/service-rules":
+            st=load_service_state()
+            if isinstance(data.get("speedLimits"),list):
+                st["speedLimits"]=[{"mac":str(r.get("mac") or "").replace("-",":").upper(),
+                    "name":str(r.get("name") or "")[:60],"downMbps":max(0,min(1000,float(r.get("downMbps") or 0))),
+                    "upMbps":max(0,min(1000,float(r.get("upMbps") or 0))),
+                    "status":"محفوظة — قيد الإثبات على المودم"} for r in data["speedLimits"][:50] if isinstance(r,dict)]
+            if isinstance(data.get("siteRules"),list):
+                st["siteRules"]=[{"site":str(r.get("site") or "").strip().lower()[:120],
+                    "target":str(r.get("target") or "group")[:20],"category":str(r.get("category") or "")[:40],
+                    "mac":str(r.get("mac") or "").replace("-",":").upper(),
+                    "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),
+                    "days":[int(d) for d in (r.get("days") or []) if str(d).isdigit() and 0<=int(d)<=6],
+                    "status":"محفوظة — قيد الإثبات على المودم"} for r in data["siteRules"][:50] if isinstance(r,dict) and str(r.get("site") or "").strip()]
+            if isinstance(data.get("rebootSchedule"),dict):
+                rs=data["rebootSchedule"]
+                st["rebootSchedule"]={"enabled":bool(rs.get("enabled")),
+                    "time":str(rs.get("time") or "04:00")[:5],
+                    "lastDate":str((st.get("rebootSchedule") or {}).get("lastDate") or "")}
+            try: save_service_state(st)
+            except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ القواعد على الكمبيوتر."})
+            return self.send_json(200,{"ok":True,"serviceState":st,
+                "message":"حُفظت القواعد في الوسيط. حد السرعة وحظر المواقع قيد الإثبات على المودم ولن يُدّعى تنفيذهما قبل إثباتهما حيًا."})
+        if path == "/api/restore":
+            if not data.get("confirmed"):
+                return self.send_json(428,{"ok":False,"error":"يلزم تأكيد صريح قبل الاستعادة."})
+            backup=data.get("backup") or {}; svc=backup.get("serviceState") or {}
+            if backup.get("product")!="NetPro" or not isinstance(svc,dict):
+                return self.send_json(400,{"ok":False,"error":"هذا الملف ليس نسخة NetPro الاحتياطية؛ لم يُستعد شيء."})
+            st=load_service_state()
+            for k in ("deviceNames","schedules","speedLimits","siteRules","rebootSchedule"):
+                if k in svc: st[k]=svc[k]
+            try: save_service_state(st)
+            except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ الاستعادة على الكمبيوتر."})
+            return self.send_json(200,{"ok":True,"schedules":apply_schedules(),
+                "message":"استُعيدت تسميات الأجهزة والجدولة والقواعد فعليًا في الوسيط. إعدادات المودم نفسه (أسماء/كلمات الشبكات) لا تُستعاد تلقائيًا لأن النسخة لا تحوي كلمات مرور؛ أعد ضبطها من شاشة الواي فاي."})
         if path == "/api/backup":
             devices,blocked,err=merged_devices(); adapter=(STATE.modem or {}).get("adapter"); modem=None
             if adapter:
@@ -1046,6 +1125,14 @@ class Handler(BaseHTTPRequestHandler):
                                " الزر المعاكس يعيدها للحالة السابقة."})
 
             adapter=(STATE.modem or {}).get("adapter")
+            if action=="modem.reboot":
+                if not adapter or not hasattr(adapter,"reboot"):
+                    return self.send_json(409,{"ok":False,"error":"اربط المودم أولًا؛ لم يُنفذ شيء."})
+                try: result=adapter.reboot()
+                except Exception as e:
+                    return self.send_json(502,{"ok":False,"error":"تعذر إرسال إعادة التشغيل للمودم: "+str(e)})
+                return self.send_json(200,{"ok":True,"result":result,
+                    "message":"أُرسل طلب إعادة تشغيل المودم؛ سينقطع الاتصال دقائق ثم يعود ويعيد الوسيط الربط تلقائيًا. قيد الإثبات حيًا حتى ترى عودته على شاشتك."})
             if action in ("network.update","wifi.update","guest.update","device.block","device.unblock","wifi.schedule.multi"):
                 if not adapter:
                     return self.send_json(409,{"ok":False,"error":"اربط المودم أولًا؛ لم يُنفذ شيء."})

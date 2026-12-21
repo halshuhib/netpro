@@ -185,6 +185,7 @@ class HuaweiH155:
             else:
                 n = {"index":s["index"],"indexes":[s["index"]],"ssid":s["ssid"],
                      "enabled":s["enabled"],"guest":s["guest"],"broadcast":s["broadcast"],
+                     "authMode":str(s["raw"].get("WifiAuthmode") or ""),
                      "bands":[band] if band else []}
                 by_key[key] = n; out.append(n)
         # H155 exposes a disabled factory SSID (H155-381_XXXX_S1) beside the
@@ -384,6 +385,19 @@ class HuaweiH155:
                 raise ModemError("تعذر التحقق من التغيير أو الاستعادة؛ راجع صفحة المودم فورًا.","rollback_unverified") from exc
             raise ModemError("تعذر تغيير الشبكة وأُعيدت الإعدادات السابقة: "+str(exc),"verify_failed") from exc
         return {"changed":True,"verified":True,"networks":self._dedupe_networks(self._ssids())}
+    def reboot(self):
+        """HiLink device/control Control=1. Accepted != proven: the caller
+        reports it as قيد الإثبات until the user sees the modem return."""
+        if not self.authenticated: self.login()
+        try:
+            self.request("POST","device/control",{"Control":1})
+        except ModemError as e:
+            # The modem often drops the connection while rebooting; a
+            # transport error right after sending is not proof either way.
+            if getattr(e,"code","") in ("unreachable","transport","timeout"):
+                return {"sent":True,"verified":False,"note":"انقطع الاتصال أثناء الإرسال؛ قد يكون المودم يعيد التشغيل"}
+            raise
+        return {"sent":True,"verified":False}
     def mac_filter(self):
         if not self.authenticated: self.login()
         errors=[]
