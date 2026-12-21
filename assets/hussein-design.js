@@ -662,7 +662,7 @@ window.realTrial=function(){
    status:"trial",trialEndsAt:end.toISOString(),autoRenew:false}).then(function(){return u;});})
  .then(function(u){authMsg("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة",true);applyRole(u);goDashboard();return loadAccount(u);})
  .catch(function(e){authMsg("تعذر تفعيل التجربة: "+cloud().errAr(e));});};
-// v3.28.30 diagnostics: every cloud failure is named (operation + source +
+// v3.28.31 diagnostics: every cloud failure is named (operation + source +
 // reason code) for the Administrator and kept in a local admin-only log,
 // instead of a generic "unexpected error" that hides the real cause.
 window._npDiag=[];
@@ -914,7 +914,7 @@ window.applyCoupon=function(){
 // v3.28.27: two wallets may share one mobile number (e.g. default Barq +
 // STCPay). Dedupe by provider+number, never by number alone, or the second
 // wallet silently disappears. Default account first, labelled, preselected.
-// v3.28.30 account logos: admin-uploaded image (small data URI) or a clear
+// v3.28.31 account logos: admin-uploaded image (small data URI) or a clear
 // provider-initials badge in a distinct colour. Never an empty square, and
 // the initials badge is not claimed to be the official logo.
 function payLogoHtml(a,size){
@@ -998,7 +998,7 @@ window.publishPaymentAccountsToCloud=function(){
     logo:/^data:image\//.test(String(a.logo||""))&&String(a.logo).length<120000?a.logo:""};});
   if(!accounts.length)return Promise.resolve(false);
   var want=JSON.stringify(accounts);
-  // v3.28.30: never trust a local "already published" flag. Read the cloud
+  // v3.28.31: never trust a local "already published" flag. Read the cloud
   // document, publish only when it actually differs, then re-read to verify
   // the wallets really arrived before claiming success.
   return cloud().getPricing().then(function(p){
@@ -1110,18 +1110,31 @@ function loadAdmin(){
    toast("وصلت بيانات الإدارة، لكن تعذر عرض قسم "+renderErrors.join(" و")+
     " بسبب صيغة أحد السجلات؛ بقية الأقسام تعمل، وأبلغ الدعم باسم القسم.");
   }
-  // v3.28.30: cloud requests reach finance.html on the admin device too,
+  // v3.28.31: cloud requests reach finance.html on the admin device too,
   // not only orders created in this same browser.
   try{var localOrders=JSON.parse(localStorage.getItem("netpro_pending_orders")||"[]");
    var byId={};localOrders.forEach(function(o){byId[o.id]=o;});
    reqs.forEach(function(r){byId[r.id]={id:r.id,date:fmtDateOnly(r.createdAt),
     customerName:r.customerName||r.email||"",phone:r.phone||"",packageId:r.plan||"",
     packageName:planAr(r.plan),amount:Number(r.price)||0,discountCode:r.coupon||"",
-    bankName:r.paymentProvider||"تحويل بنكي / محفظة رقمية",transferRef:r.invoiceNo||"بانتظار المرجع",
+    bankName:r.paymentProvider||"تحويل بنكي / محفظة رقمية",paymentProvider:r.paymentProvider||"",paymentAccountId:r.paymentAccountId||"",transferRef:r.invoiceNo||"بانتظار المرجع",
     status:(r.status==="approved"||r.status==="paid")?"confirmed":r.status==="rejected"?"rejected":"pending"};});
    localStorage.setItem("netpro_pending_orders",JSON.stringify(Object.values(byId)));
+   // v3.28.31: subscribers list in finance.html reads the SAME cloud
+   // source as the subscriber account — never an empty local list.
+   var cloudSubs={};
+   allSubs.forEach(function(x){if(String(x.email||"").toLowerCase()===cloud().OWNER_EMAIL)return;
+    cloudSubs[x.id]={id:x.id,name:x.name||x.email||"--",phone:x.phone||x.mobile||x.email||"",
+     email:x.email||"",plan:x.plan||"trial",status:x.blocked?"blocked":(x.status||"trial"),
+     startsAt:x.startsAt||null,endsAt:x.endsAt||x.trialEndsAt||null};});
+   reqs.forEach(function(r){if(r.status!=="approved"&&r.status!=="paid")return;
+    var cur=cloudSubs[r.tenantId]||{id:r.tenantId,name:r.customerName||r.email||"--",
+     phone:r.phone||r.email||"",email:r.email||""};
+    cur.plan=r.plan;cur.status="active";cur.startsAt=r.startsAt||cur.startsAt||null;
+    cur.endsAt=r.endsAtPlanned||cur.endsAt||null;cloudSubs[r.tenantId]=cur;});
+   localStorage.setItem("netpro_cloud_subscribers",JSON.stringify(Object.values(cloudSubs)));
    var ff=document.getElementById("finance-iframe");
-   if(ff&&ff.contentWindow)ff.contentWindow.postMessage({type:"NETPRO_NEW_ORDER"},location.origin);}catch(e){}
+   if(ff&&ff.contentWindow)ff.contentWindow.postMessage({type:"NETPRO_NEW_ORDER"},location.origin);ff.contentWindow.postMessage({type:"NETPRO_SUBSCRIBERS_UPDATED"},location.origin);}catch(e){}
   if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
  });}
 // Arabic news + daily tip injected in same design language
@@ -1700,7 +1713,7 @@ window.toggleBlockSubscriber=async function(uid,block){
  .then(function(){toast(block?"حُظر المشترك «"+who+"» فعليًا":"فُك حظر المشترك «"+who+"» فعليًا");return loadAdmin();})
  .catch(function(e){toast("تعذر تنفيذ الحظر: "+cloud().errAr(e));});};
 
-// v3.28.30: subscriber prints own invoice from own requests only.
+// v3.28.31: subscriber prints own invoice from own requests only.
 window.printMyInvoice=function(id){
  var r=(window._myReqs||[]).filter(function(x){return x.id===id;})[0];
  if(!r){toast("لم تُوجد هذه الفاتورة في حسابك؛ حدّث الصفحة وحاول مرة أخرى");return;}
@@ -1712,7 +1725,7 @@ window.printMyInvoice=function(id){
   coupon:r.coupon||"",creditAmount:Number(r.creditAmount)||0,remainingDays:r.remainingDays||0,
   total:Number(r.price)||0,status:r.status,paymentProvider:r.paymentProvider||null,
   cancelReason:r.cancelReason||"",cancelledAt:r.cancelledAt||r.decidedAt||null,cancelledBy:r.cancelledBy||""});};
-// v3.28.30: ONE activation path. Approving payment anywhere (portal
+// v3.28.31: ONE activation path. Approving payment anywhere (portal
 // finance tab or finance.html «تأكيد الحوالة») must move the subscriber
 // to the bought plan in the cloud, record revenue once, and issue the
 // invoice number — local-only confirmation was the reported break.
@@ -1762,7 +1775,7 @@ window.decideRequest=async function(id,approve){
    .then(function(r){toast("اعتُمد السداد وفُعّلت باقة "+planAr(req.plan)+" للمشترك وسُجل الإيراد والفاتورة "+r.invoiceNo+" فعليًا");return loadAdmin();})
    .catch(function(e){toast("تعذر التنفيذ عند خطوة «"+(e._stage||"الاعتماد")+"»: "+cloud().errAr(e));});
  }
- // v3.28.30 Hussein rule: cancelling an order stamps its invoice
+ // v3.28.31 Hussein rule: cancelling an order stamps its invoice
  // «ملغاة» forever — never deleted, never revenue, never reactivated.
  cloud().updateRequest(id,{status:"rejected",decidedAt:new Date().toISOString(),
    invoiceStatus:"cancelled",cancelledAt:new Date().toISOString(),

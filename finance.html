@@ -888,15 +888,11 @@
         // 3. RENDER ALL
         // ============================================================
         function renderAll() {
-            renderTaxBadges();
-            renderDashboard();
-            renderPackages();
-            renderSubscriptions();
-            renderInvoices();
-            renderFinancials();
-            renderReports();
-            renderBanks();
-            renderSettings();
+            // Each section isolated: a chart/CDN failure must never hide
+            // subscribers, invoices or collection reports.
+            [renderTaxBadges,renderDashboard,renderPackages,renderSubscriptions,
+             renderInvoices,renderFinancials,renderReports,renderBanks,renderSettings]
+             .forEach(fn=>{try{fn();}catch(e){}});
         }
 
         function renderTaxBadges() {
@@ -986,7 +982,7 @@
         function renderCharts() {
             const pCanvas = document.getElementById('paymentMethodChart');
             const pkCanvas = document.getElementById('packageChart');
-            if (!pCanvas || !pkCanvas) return;
+            if (!pCanvas || !pkCanvas || typeof Chart === 'undefined') return;
             if (payChart) payChart.destroy();
             if (pkgChart) pkgChart.destroy();
 
@@ -1107,18 +1103,18 @@
         function renderSubscriptions() {
             const q = (document.getElementById('sub-search').value || '').toLowerCase();
             const fSt = document.getElementById('sub-filter-status').value;
-            const list = state.subscribers.filter(s => (s.name.toLowerCase().includes(q) || s.phone.includes(q)) && (fSt === 'all' || s.status === fSt));
+            const list = state.subscribers.filter(s => ((s.name||'').toLowerCase().includes(q) || (s.phone||'').includes(q)) && (fSt === 'all' || s.status === fSt));
             const badges = {
                 active: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700">نشط ومفعّل</span>',
                 pending: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-700">بانتظار تأكيد الحوالة</span>',
                 expired: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-rose-50 text-rose-700">منتهي</span>'
             };
             document.getElementById('subscriptions-table-body').innerHTML = list.map(s => {
-                const pkg = state.packages.find(p => p.id === s.pkgId) || { name: '-' };
+                const pkg = state.packages.find(p => p.id === s.pkgId) || { name: s.planName || '-' };
                 return `<tr class="hover:bg-slate-50">
                     <td class="px-5 py-3.5 font-bold text-slate-900">${s.name}</td>
                     <td class="px-5 py-3.5 font-mono text-xs" dir="ltr">${s.phone}</td>
-                    <td class="px-5 py-3.5 font-semibold text-navy-900">${pkg.name}</td>
+                    <td class="px-5 py-3.5 font-semibold text-navy-900">${s.planName || pkg.name}${s.source ? ' <span class="text-xs text-slate-400">(' + s.source + ')</span>' : ''}</td>
                     <td class="px-5 py-3.5 font-mono text-xs">${s.endDate}</td>
                     <td class="px-5 py-3.5">${badges[s.status] || s.status}</td>
                     <td class="px-5 py-3.5 text-center">
@@ -1244,6 +1240,10 @@
             const inv = state.invoices.find(i => i.id === invId);
             if (!inv) return;
             if (!confirm('تأكيد استلام حوالة ' + inv.customerName + ' بمبلغ ' + inv.total + ' ر.س وتفعيل باقته في حسابه؟ لا تؤكد إلا بعد الاستلام الفعلي.')) return;
+            if (!inv.bankId && inv.paymentProvider) {
+                const bk = state.banks.find(b => String(b.provider||'').trim().toLowerCase() === String(inv.paymentProvider).trim().toLowerCase());
+                if (bk) inv.bankId = bk.id;
+            }
             inv.status = 'paid';
             const sub = state.subscribers.find(s => s.id === inv.subId);
             if (sub) sub.status = 'active';
@@ -1425,7 +1425,7 @@
         }
 
         // --- BANKS & WALLETS ---
-        // v3.28.30 logos: uploaded image or provider-initials badge, never an
+        // v3.28.31 logos: uploaded image or provider-initials badge, never an
         // empty square. Initials are a label, not the official logo.
         function bankLogoHtml(b,size){
             size=size||44;
@@ -1661,18 +1661,63 @@ const SHARED_KEYS={ORDERS:'netpro_pending_orders',ACCOUNTS:'netpro_finance_accou
 function publishPaymentAccountsToPortal(){try{const accounts=(state.banks||[]).map(b=>({id:b.id,type:b.type,provider:b.provider,holder:b.holder,accNumber:b.accNumber,iban:b.iban,active:b.active!==false,isDefault:!!b.isDefault,logo:b.logo||''}));localStorage.setItem(SHARED_KEYS.ACCOUNTS,JSON.stringify(accounts));if(window.parent&&window.parent!==window)window.parent.postMessage({type:'NETPRO_ACCOUNTS_UPDATED',payload:accounts},location.origin);}catch(e){}}
 window.importExternalOrders=function(orders){
   let changed=false;
+  const resolveBank=o=>{
+    const byId=(state.banks||[]).find(b=>b.id===o.paymentAccountId);
+    if(byId)return byId;
+    const name=String(o.bankName||o.paymentProvider||'').trim().toLowerCase();
+    return (state.banks||[]).find(b=>String(b.provider||'').trim().toLowerCase()===name)||null;
+  };
   (orders||[]).forEach(o=>{
-    if(state.invoices.some(i=>i.portalOrderId===o.id))return;
-    state.invoices.unshift({id:o.id,portalOrderId:o.id,customerName:o.customerName||'--',phone:o.phone||'',pkgName:o.packageName||'--',
-      bankId:'',senderName:o.customerName||'',refNum:o.transferRef||'',transferDate:o.date||'',
+    const bank=resolveBank(o);
+    const paid=o.status==='confirmed';
+    const existing=state.invoices.find(i=>i.portalOrderId===o.id);
+    if(existing){
+      // Re-sync after cloud approval: stamp bank + paid once, journal once.
+      let touched=false;
+      if(bank&&existing.bankId!==bank.id){existing.bankId=bank.id;touched=true;}
+      if(o.bankName&&existing.paymentProvider!==o.bankName){existing.paymentProvider=o.bankName;touched=true;}
+      if(paid&&existing.status!=='paid'){existing.status='paid';touched=true;
+        if(typeof createJournalForInvoice==='function'&&
+           !state.journals.some(j=>String(j.ref||'').startsWith(existing.id+' ')))
+          createJournalForInvoice(existing);}
+      if(o.status==='rejected'&&existing.status!=='rejected'){existing.status='rejected';touched=true;}
+      if(touched)changed=true;
+      return;
+    }
+    const inv={id:o.id,portalOrderId:o.id,customerName:o.customerName||'--',phone:o.phone||'',pkgName:o.packageName||'--',
+      bankId:bank?bank.id:'',paymentProvider:o.bankName||(bank?bank.provider:''),
+      senderName:o.customerName||'',refNum:o.transferRef||'',transferDate:o.date||'',
       amount:Number(o.amount)||0,vatRate:getVatRate(),vat:isTaxEnabled()?Number(((Number(o.amount)||0)*15/115).toFixed(2)):0,
-      total:Number(o.amount)||0,status:o.status==='confirmed'?'paid':'reviewing',date:new Date().toISOString(),
-      discountCode:o.discountCode||''});
+      total:Number(o.amount)||0,status:paid?'paid':o.status==='rejected'?'rejected':'reviewing',
+      date:new Date().toISOString(),discountCode:o.discountCode||''};
+    state.invoices.unshift(inv);
+    if(paid&&typeof createJournalForInvoice==='function')createJournalForInvoice(inv);
     changed=true;
   });
   if(changed){saveState();if(typeof renderAll==='function')renderAll();}
 };
 function syncOrdersFromPortal(){try{window.importExternalOrders(JSON.parse(localStorage.getItem(SHARED_KEYS.ORDERS)||'[]'));}catch(e){}}
+// v3.28.31: subscribers/اشتراكات list synced from cloud (same source as
+// the subscriber account), merged by cloud uid — never empty-local only.
+function syncSubscribersFromPortal(){
+ try{
+  const cloudSubs=JSON.parse(localStorage.getItem('netpro_cloud_subscribers')||'[]');
+  if(!cloudSubs.length)return;
+  const pkgMap={basic:'pkg-basic',silver:'pkg-silver',vip:'pkg-gold',trial:'pkg-basic'};
+  let changed=false;
+  cloudSubs.forEach(cs=>{
+    const rec={id:cs.id,cloudUid:cs.id,name:cs.name||cs.email||'--',
+      phone:cs.phone||cs.email||'',pkgId:pkgMap[cs.plan]||'pkg-basic',
+      planName:cs.plan==='silver'?'الباقة الفضية':cs.plan==='vip'?'الذهبية VIP':cs.plan==='basic'?'الباقة الأساسية':'تجربة مجانية',
+      status:cs.status==='active'?'active':cs.status==='blocked'?'expired':'pending',
+      endDate:(cs.endsAt||'').toString().slice(0,10)||'--',source:'سحابة NetPro'};
+    const i=state.subscribers.findIndex(x=>x.id===cs.id||x.cloudUid===cs.id);
+    if(i>=0){if(JSON.stringify(state.subscribers[i])!==JSON.stringify(Object.assign({},state.subscribers[i],rec))){Object.assign(state.subscribers[i],rec);changed=true;}}
+    else{state.subscribers.unshift(rec);changed=true;}
+  });
+  if(changed){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(typeof renderAll==='function')renderAll();}
+ }catch(e){}
+}
 function notifyPortalSubscriptionActivated(order){
   try{
     const subs=JSON.parse(localStorage.getItem(SHARED_KEYS.ACTIVE_SUBS)||'[]');
@@ -1683,9 +1728,14 @@ function notifyPortalSubscriptionActivated(order){
     if(window.parent&&window.parent!==window)window.parent.postMessage({type:'NETPRO_SUBSCRIPTION_ACTIVATED',payload:rec},location.origin);
   }catch(e){}
 }
-window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_NEW_ORDER')syncOrdersFromPortal();});
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_NEW_ORDER'){syncOrdersFromPortal();syncSubscribersFromPortal();}if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_SUBSCRIBERS_UPDATED')syncSubscribersFromPortal();});
 window.addEventListener('storage',e=>{if(e.key===SHARED_KEYS.ORDERS)syncOrdersFromPortal();});
-document.addEventListener('DOMContentLoaded',()=>{syncOrdersFromPortal();
+document.addEventListener('DOMContentLoaded',()=>{
+ // Restore banks BEFORE importing orders so paid invoices bind to the
+ // chosen payment account (collection report was 0 with bankId='').
+ try{if(!(state.banks||[]).length){const saved=JSON.parse(localStorage.getItem(SHARED_KEYS.ACCOUNTS)||'[]');
+  if(saved.length)state.banks=saved;}}catch(e){}
+ syncOrdersFromPortal();syncSubscribersFromPortal();
  // Recovery: if own state lost its banks but portal key still has accounts, restore them instead of overwriting with [].
  try{if(!(state.banks||[]).length){const saved=JSON.parse(localStorage.getItem(SHARED_KEYS.ACCOUNTS)||'[]');
   if(saved.length){state.banks=saved;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(typeof renderAll==='function')renderAll();}}}catch(e){}
