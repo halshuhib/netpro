@@ -923,8 +923,8 @@ window.openSupportTicket=function(prefill){
    .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});});};
 
 // --- Role-based visibility: guest / subscriber / Administrator ---
-var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7","s10"],subscriber:["s1","s3","s4","s5","s6","s7","s10"],
- admin:["s1","s3","s4","s5","s6","s7","s8","s9","s10"]};
+var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7","s10","s11"],subscriber:["s1","s3","s4","s5","s6","s7","s10","s11"],
+ admin:["s1","s3","s4","s5","s6","s7","s8","s9","s10","s11"]};
 var currentRole="guest",currentUser=null;
 function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
 window.goDashboard=function(){
@@ -937,7 +937,7 @@ window.applyRole=function(u,restore){
  document.querySelectorAll(".nav-btn").forEach(function(btn,i){
   var id=btn.dataset.screen||("s"+(i+1));btn.dataset.screen=id;
   btn.style.display=allowed.indexOf(id)>=0?"":"none";});
- ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10"].forEach(function(id){
+ ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11"].forEach(function(id){
   var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
  var active=document.querySelector(".screen.active");
  if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
@@ -1855,7 +1855,7 @@ window.choosePlan=async function(plan){
    var errEl=wrap.querySelector("[data-ord-error]");
    errEl.textContent="تعذر إنشاء الطلب: "+cloud().errAr(e);errEl.classList.remove("hidden");}};};
 
-// ===== v3.28.16: كل الخدمات + إدارة المشتركين واضحة =====
+// ===== v3.28.17: كل الخدمات صفحات مستقلة + إدارة المشتركين + إدارة المشتركين واضحة =====
 var SERVICE_TARGETS={
  "ping-dns":["s1","freeToolResult","الفحص والسرعة","📡"],
  "coverage":["s1","freeToolResult","الفحص والسرعة","📶"],
@@ -1890,17 +1890,80 @@ function servicePlans(id){
  var out=["trial","basic","silver","vip"].filter(function(pid){
   return (planSettings.services[pid]||[]).indexOf(id)>=0;}).map(function(pid){return names[pid];});
  return out.length?out.join(" / "):"لا باقة حاليًا — فعّلها من توزيع الخدمات";}
+// ===== v3.28.17: صفحة مستقلة لكل خدمة =====
+var SERVICE_PAGES={
+ "ping-dns":{el:"freeToolResult",desc:"قياس زمن استجابة DNS واكتشاف الخادم الأسرع لاتصالك فعليًا.",action:"<button onclick=\"runPingDns(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>تجربة فحص Ping الآن</button>"},
+ "coverage":{el:"freeToolResult",desc:"حاسبة تغطية الواي فاي حسب مساحة المنزل والجدران والأدوار.",action:"<button onclick=\"coverageCalc(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح حاسبة التغطية</button>"},
+ "modem-guides":{el:"freeToolResult",desc:"قاعدة 37 طرازًا سعوديًا وحقول الدخول حسب نوع مودمك.",action:"<button onclick=\"showSupportedModems(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>عرض المودمات المدعومة</button>"},
+ "speed-test":{cardOf:"paidSpeedResult",desc:"قياس حقيقي لسرعة التنزيل والرفع والاستجابة من متصفحك.",action:"<button onclick=\"runInternetSpeed(this,'paid')\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>افحص السرعة الآن</button>"},
+ "speed-history":{cardOf:"speedHistoryList",desc:"سجل قياسات سرعتك السابقة للمقارنة عبر الأيام.",action:"<button onclick=\"runInternetSpeed(this,'paid')\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>قياس جديد يضاف للسجل</button>"},
+ "security-check":{el:"plusSecurity",desc:"كشف الشبكة المفتوحة وWEP وقوة كلمة المرور محليًا دون إرسالها."},
+ "coverage-map":{el:"plusCoverage",desc:"خريطة تغطية غرف المنزل ونقاط الضعف."},
+ "device-management":{cardOf:"devicesBody",desc:"أجهزة شبكتك الحقيقية: تسمية وتصنيف وحالة وآخر ظهور.",action:"<button onclick=\"refreshServices(true)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>فحص الأجهزة الآن</button>"},
+ "device-block":{cardOf:"devicesBody",desc:"حظر أي جهاز وفك حظره من جدول أجهزتك الحقيقية، بتحذير قبل التنفيذ.",action:"<button onclick=\"refreshServices(true)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>فحص الأجهزة الآن</button>"},
+ "parental-schedule":{cardOf:"scheduleTarget",desc:"جدولة الرقابة الأبوية لجهاز أو مالك بأيام وفترات محددة."},
+ "wifi-schedule":{cardOf:"scheduleTarget",desc:"جدولة إيقاف كامل الواي فاي أو شبكة واحدة أو الضيوف، وعودتها تلقائيًا.",preset:"all"},
+ "weekly-schedule":{cardOf:"scheduleTarget",desc:"جدولة أسبوعية بأيام محددة للشبكة أو الجهاز أو المجموعة."},
+ "dns-sites":{el:"plusSites",desc:"حظر المواقع والتطبيقات عبر DNS بأوقات محددة — قيد الإثبات على المودم."},
+ "site-time-block":{el:"plusSites",desc:"قواعد حظر مواقع بأوقات محددة لكل مجموعة — قيد الإثبات على المودم."},
+ "screen-report":{el:"plusReport",desc:"تقرير أسبوعي من قياسات السرعة والتنبيهات والأجهزة الحقيقية."},
+ "weekly-report":{el:"plusReport",desc:"تقرير أسبوعي للشبكة والسرعة والتنبيهات، ينزّل ملفًا."},
+ "device-groups":{el:"plusGroups",desc:"تصنيف الأجهزة مجموعات وإدارتها: حظر وجدولة للمجموعة كاملة."},
+ "device-speed-limit":{el:"plusLimits",desc:"حد سرعة تنزيل ورفع لكل جهاز — قيد الإثبات على المودم."},
+ "guest-qr":{cardOf:"qrBox",desc:"إعداد شبكة الضيوف وتوليد باركود QR للاتصال دون كلمة مرور."},
+ "prayer-study":{el:"plusPrayer",desc:"حظر أوقات الصلوات الخمس بمواقيت قابلة للضبط، وفترات مذاكرة واختبارات ونوم."},
+ "modem-reboot":{el:"plusReboot",desc:"إعادة تشغيل المودم مباشرة أو مجدولة يوميًا بوقت تحدده."},
+ "wifi-passwords":{el:"plusWifiPwd",desc:"إدارة أسماء شبكتي 2.4 و5GHz وكلمات مرورها وشبكة الضيوف."},
+ "backup-restore":{el:"plusBackup",desc:"نسخة احتياطية لتسميات الأجهزة والجدولة والقواعد واستعادتها، دون كلمات مرور."},
+ "ready-modes":{el:"plusModes",desc:"أوضاع جاهزة بضغطة واحدة: نوم ومذاكرة وضيوف وعمل."},
+ "new-device-alert":{el:"plusAlerts",desc:"تنبيه عند اتصال جهاز جديد بشبكتك، بفحص دوري وزر فحص فوري."},
+ "outage-alert":{el:"plusAlerts",desc:"تنبيه انقطاع الإنترنت وعودته، بفحص دوري وزر فحص فوري."},
+ "priority-support":{el:"accountCard",desc:"مراسلة الإدارة من بريدك الداخلي وتذاكر الدعم بأولوية."},
+ "remote-tech":{el:"accountCard",desc:"طلب خدمة فني شبكات عن بُعد عبر البريد الداخلي."}};
+var _serviceMoved=null;
+function restoreServiceTool(){
+ if(!_serviceMoved)return;
+ var m=_serviceMoved;_serviceMoved=null;
+ if(m.placeholder&&m.placeholder.parentNode)m.placeholder.parentNode.replaceChild(m.node,m.placeholder);
+ else if(m.parent)m.parent.appendChild(m.node);}
+window.backToServices=function(){
+ restoreServiceTool();
+ showScreenByIndex("s10",9);};
 window.openService=function(id){
- var t=SERVICE_TARGETS[id];if(!t){toast("هذه الخدمة غير مربوطة بشاشة بعد؛ أبلغ الدعم");return;}
+ var t=SERVICE_TARGETS[id],page=SERVICE_PAGES[id];
+ if(!t||!page){toast("هذه الخدمة غير مربوطة بصفحة بعد؛ أبلغ الدعم");return;}
+ restoreServiceTool();
+ var title=$("servicePageTitle"),desc=$("servicePageDesc"),plans=$("servicePagePlans"),
+     body=$("servicePageBody"),action=$("servicePageAction");
+ if(!body){toast("صفحة الخدمة غير جاهزة؛ حدّث الصفحة");return;}
+ title.textContent=t[3]+" "+serviceLabel(id);
+ desc.textContent=page.desc||"";
+ plans.textContent="الباقات التي تشملها: "+servicePlans(id)+" — "+t[2];
+ action.innerHTML=page.action||"";
+ body.innerHTML="";
  if(currentRole==="guest"&&["s3","s4"].indexOf(t[0])>=0){
-  toast("«"+serviceLabel(id)+"» للمشتركين؛ سجّل دخولك أو فعّل التجربة المجانية 14 يومًا");
-  return showScreenByIndex("s2",1);}
- showScreenByIndex(t[0],0);
- setTimeout(function(){var el=$(t[1])||$(t[0]);if(!el)return;
-  el.scrollIntoView({behavior:"smooth",block:"center"});
-  var old=el.style.boxShadow;el.style.transition="box-shadow .4s";
-  el.style.boxShadow="0 0 0 4px rgba(14,165,233,.65)";
-  setTimeout(function(){el.style.boxShadow=old;},1600);},350);};
+  body.innerHTML="<div class='bg-white dark:bg-slate-900 border-2 border-amber-400 rounded-2xl p-6 space-y-3'>"+
+   "<p class='font-black'>هذه الخدمة للمشتركين</p>"+
+   "<p class='text-sm text-slate-500'>سجّل دخولك أو فعّل التجربة المجانية 14 يومًا لاستخدام «"+esc(serviceLabel(id))+"» فعليًا.</p>"+
+   "<button onclick=\"showScreenByIndex('s2',1)\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>دخول / تجربة مجانية</button></div>";
+  return showScreenByIndex("s11",9);}
+ var node=page.el?$(page.el):null;
+ if(!node&&page.cardOf){var inner=$(page.cardOf);
+  node=inner?inner.closest(".bg-white,.bg-slate-900")||inner.parentElement:null;}
+ if(!node){
+  body.innerHTML="<div class='bg-white dark:bg-slate-900 border-2 border-red-300 rounded-2xl p-6 font-bold'>تعذر تجهيز أدوات هذه الخدمة الآن؛ حدّث الصفحة وحاول مرة أخرى، وإن تكرر أبلغ الدعم.</div>";
+  return showScreenByIndex("s11",9);}
+ var placeholder=document.createComment("service-tool:"+id);
+ node.parentNode.insertBefore(placeholder,node);
+ _serviceMoved={node:node,placeholder:placeholder,parent:placeholder.parentNode};
+ body.appendChild(node);
+ node.classList.remove("hidden");
+ if(page.preset){var sel=$("scheduleTarget");
+  if(sel&&sel.querySelector("option[value='"+page.preset+"']"))sel.value=page.preset;}
+ showScreenByIndex("s11",9);
+ window.scrollTo({top:0,behavior:"smooth"});
+ if((id==="device-management"||id==="device-block")&&window.refreshServices)refreshServices(false);
+ if(id==="speed-history"&&window.renderSpeedHistory)renderSpeedHistory();};
 window.renderAllServices=function(q){
  var host=$("allServicesGrid");if(!host)return;
  q=String(q||"").trim();
@@ -2015,6 +2078,7 @@ document.addEventListener("DOMContentLoaded",function(){
  injectSubscriberManager();renderAllServices("");
  var _ss=window.showScreen;
  window.showScreen=function(id,btn){
+  if(id!=="s11")restoreServiceTool();
   var r=_ss(id,btn);
   if(id==="s10")renderAllServices($("allServicesSearch")?$("allServicesSearch").value:"");
   return r;};});
