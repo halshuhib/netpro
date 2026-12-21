@@ -1236,7 +1236,7 @@ function loadAdmin(){
   if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
  });}
 // Arabic news + daily tip injected in same design language
-// v3.28.37 (Hussein): news must be live on every page open/refresh, each
+// v3.28.38 (Hussein): news must be live on every page open/refresh, each
 // item carrying its own source date/time (Asia/Riyadh) and source name.
 // Fetch is no-store with a cache-busting stamp; items sorted newest first.
 // On fetch failure show the last successful fetch with its fetch time and an
@@ -1246,41 +1246,59 @@ function npNewsFmt(d){
   weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"}).format(d);}
  catch(e){return d.toLocaleString("ar-SA");}
 }
-function npNewsRender(items,fetchedAt,stale){
+function npNewsRender(items,fetchedAt,stale,via){
  var box=$("techNews");if(!box)return;
+ var srcNote=via==="google"?"المصدر: العربية.نت (عبر خلاصة أخبار مقصورة على موقع العربية، لأن العربية تحجب الجلب المباشر)":"المصدر: العربية.نت";
  var head="<p class='text-xs "+(stale?"text-amber-600 dark:text-amber-400":"text-slate-500")+" mb-2'>"+
+  esc(srcNote)+"<br>"+
   (stale?"تعذر تحديث الأخبار الآن؛ هذه آخر أخبار نجح جلبها في ":"آخر تحديث للأخبار: ")+
   esc(npNewsFmt(new Date(fetchedAt)))+" بتوقيت الرياض</p>";
- if(!items.length){box.innerHTML=head+"<p>لا أخبار عربية متاحة الآن من المصدر؛ لا نعرض أخبارًا وهمية.</p>";return;}
+ if(!items.length){box.innerHTML=head+"<p>لا أخبار متاحة الآن من العربية.نت؛ لا نعرض أخبارًا وهمية.</p>";return;}
  box.innerHTML=head+items.map(function(h){
   var when=h.pubDate?esc(npNewsFmt(new Date(h.pubDate)))+" بتوقيت الرياض":"دون تاريخ من المصدر";
   return "<p>• <a class='font-bold text-brand-700 dark:text-sky-400 hover:underline' target='_blank' rel='noopener' href='"+esc(h.link||"#")+"'>"+esc(h.title)+"</a>"+
-   "<br><small class='text-slate-500'>"+when+" — "+esc(h.source||"أخبار Google")+"</small></p>";}).join("");
+   "<br><small class='text-slate-500'>"+when+" — العربية.نت</small></p>";}).join("");
+}
+function npNewsParse(j,via){
+ if(!j||j.status!=="ok")throw new Error("news feed");
+ var items=(j.items||[]).filter(function(h){return h&&h.title&&/[\u0600-\u06FF]/.test(h.title);})
+  .map(function(h){var title=String(h.title);
+   if(via==="google"){var parts=title.split(" - ");
+    if(parts.length>1&&/العربية/.test(parts[parts.length-1])){parts.pop();title=parts.join(" - ");}}
+   var t=h.pubDate?Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(String(h.pubDate))?h.pubDate:String(h.pubDate).replace(" ","T")+"Z"):NaN;
+   return {title:title,link:h.link||"",source:"العربية.نت",
+    pubDate:isNaN(t)?null:new Date(t).toISOString()};})
+  .sort(function(a,b){return (b.pubDate?Date.parse(b.pubDate):0)-(a.pubDate?Date.parse(a.pubDate):0);})
+  .slice(0,5);
+ if(!items.length)throw new Error("news empty");
+ return items;
+}
+function npNewsFetch(rss,via){
+ return fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss)+"&_="+Date.now(),
+  {cache:"no-store"})
+ .then(function(r){if(!r.ok)throw new Error("news "+r.status);return r.json()})
+ .then(function(j){return {items:npNewsParse(j,via),via:via};});
 }
 function npNewsLoad(){
  var box=$("techNews"),btn=$("techNewsRefresh");if(!box)return;
  if(btn){btn.disabled=true;btn.textContent="جارٍ تحديث الأخبار…";}
- var rss="https://news.google.com/rss/search?q="+encodeURIComponent('"تقنية المعلومات" OR "ذكاء اصطناعي" OR "أمن سيبراني" OR "شبكات اتصالات"')+"&hl=ar&gl=SA&ceid=SA:ar";
- fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss)+"&_="+Date.now(),
-  {cache:"no-store"})
- .then(function(r){if(!r.ok)throw new Error("news "+r.status);return r.json()})
- .then(function(j){
-  if(!j||j.status!=="ok")throw new Error("news feed");
-  var items=(j.items||[]).filter(function(h){return h&&h.title&&/[\u0600-\u06FF]/.test(h.title);})
-   .map(function(h){var parts=String(h.title).split(" - "),
-     source=parts.length>1?parts.pop():"أخبار Google",
-     t=h.pubDate?Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(String(h.pubDate))?h.pubDate:String(h.pubDate).replace(" ","T")+"Z"):NaN;
-    return {title:parts.join(" - "),link:h.link||"",source:source,
-     pubDate:isNaN(t)?null:new Date(t).toISOString()};})
-   .sort(function(a,b){return (b.pubDate?Date.parse(b.pubDate):0)-(a.pubDate?Date.parse(a.pubDate):0);})
-   .slice(0,5);
+ // v3.28.38 (Hussein): source is Al Arabiya. Try its official tech feed
+ // first; alarabiya.net blocks direct/proxied fetching (Cloudflare), so
+ // fall back to a news feed restricted to site:alarabiya.net and say so.
+ var direct="https://www.alarabiya.net/feed/rss2/ar/technology.xml";
+ var restricted="https://news.google.com/rss/search?q="+
+  encodeURIComponent("site:alarabiya.net تقنية OR تكنولوجيا OR ذكاء اصطناعي")+
+  "&hl=ar&gl=SA&ceid=SA:ar";
+ npNewsFetch(direct,"alarabiya")
+ .catch(function(){return npNewsFetch(restricted,"google");})
+ .then(function(res){
   var fetchedAt=new Date().toISOString();
-  try{localStorage.setItem("netpro_tech_news_last",JSON.stringify({items:items,fetchedAt:fetchedAt}));}catch(e){}
-  npNewsRender(items,fetchedAt,false);})
+  try{localStorage.setItem("netpro_tech_news_last",JSON.stringify({items:res.items,fetchedAt:fetchedAt,via:res.via}));}catch(e){}
+  npNewsRender(res.items,fetchedAt,false,res.via);})
  .catch(function(){
   var last=null;try{last=JSON.parse(localStorage.getItem("netpro_tech_news_last")||"null");}catch(e){}
-  if(last&&last.items&&last.items.length)npNewsRender(last.items,last.fetchedAt,true);
-  else box.innerHTML="<p>تعذر جلب الأخبار العربية الآن؛ تحقق من الإنترنت واضغط «تحديث الأخبار». لا نعرض أخبارًا وهمية.</p>";})
+  if(last&&last.items&&last.items.length)npNewsRender(last.items,last.fetchedAt,true,last.via);
+  else box.innerHTML="<p>تعذر جلب أخبار العربية.نت الآن؛ تحقق من الإنترنت واضغط «تحديث الأخبار». لا نعرض أخبارًا وهمية.</p>";})
  .then(function(){if(btn){btn.disabled=false;btn.textContent="🔄 تحديث الأخبار";}});
 }
 window.npNewsLoad=npNewsLoad;
@@ -1290,20 +1308,42 @@ function injectNews(){
  card.className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm";
  card.innerHTML="<div class='flex items-center justify-between gap-3 mb-2'><h3 class='text-lg font-bold'>آخر الأخبار التقنية العربية</h3>"+
   "<button id='techNewsRefresh' type='button' class='text-sm font-bold text-brand-700 dark:text-sky-400 hover:underline'>🔄 تحديث الأخبار</button></div>"+
-  "<p class='text-sm text-slate-500 mb-3'>نصيحة اليوم: "+esc(dailyTip())+"</p>"+
+  "<p class='text-sm text-slate-500 mb-3'>نصيحة اليوم ("+esc(npTipDateAr())+"): "+esc(dailyTip())+"</p>"+
   "<div id='techNews' class='text-sm space-y-2'>جارٍ جلب أحدث الأخبار العربية…</div>";
  s1.appendChild(card);
  var btn=$("techNewsRefresh");if(btn)btn.onclick=function(){npNewsLoad();};
  npNewsLoad();
 }
+function npRiyadhYmd(){
+ try{var parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Riyadh",
+  year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),o={};
+  parts.forEach(function(x){o[x.type]=x.value;});
+  return {y:+o.year,m:+o.month,d:+o.day};}catch(e){
+  var n=new Date();return {y:n.getFullYear(),m:n.getMonth()+1,d:n.getDate()};}
+}
+function npTipDateAr(){
+ try{return new Intl.DateTimeFormat("ar-SA-u-ca-gregory",{timeZone:"Asia/Riyadh",
+  weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date());}
+ catch(e){return new Date().toLocaleDateString("ar-SA");}
+}
+// Daily tip: deterministic by Riyadh calendar date — same all day, new
+// tomorrow. (Before v3.28.38 it rotated by UTC day with no date shown.)
 function dailyTip(){var tips=["ضع المودم في مكان مرتفع ومفتوح بعيدًا عن الجدران الخرسانية.",
 "غيّر كلمة مرور الواي فاي دوريًا ولا تشاركها إلا عبر QR الضيوف.",
 "شبكة الضيوف تحمي أجهزتك الرئيسية من أجهزة الزوار.",
 "أعد تشغيل المودم عند ضعف السرعة قبل تغيير أي إعداد.",
 "سمِّ كل جهاز باسمه لتكتشف أي جهاز غريب فورًا.",
 "جدول إيقاف الواي فاي وقت النوم يقلل الاستهلاك ويحسن نوم العائلة.",
-"قياس السرعة بجانب المودم ثم في الغرف يكشف نقاط الضعف الحقيقية."];
- return tips[Math.floor(Date.now()/864e5)%tips.length];}
+"قياس السرعة بجانب المودم ثم في الغرف يكشف نقاط الضعف الحقيقية.",
+"فعّل شبكة الضيوف لزوارك وأوقفها بعد مغادرتهم.",
+"قرّب الأجهزة المهمة من المودم أو صلها بسلك لثبات أعلى.",
+"كلمة مرور طويلة من كلمات تعرفها أقوى من رموز قصيرة معقدة.",
+"شبكة 5GHz أسرع قرب المودم، و2.4GHz أوسع مدى في الغرف البعيدة.",
+"أبعد المودم عن الميكروويف والهواتف اللاسلكية القديمة لتقليل التشويش.",
+"راجع قائمة الأجهزة المتصلة أسبوعيًا واحظر أي جهاز لا تعرفه.",
+"جدول إيقاف الواي فاي وقت المذاكرة يساعد الأبناء على التركيز."];
+ var p=npRiyadhYmd(),day=Math.floor(Date.UTC(p.y,p.m-1,p.d)/864e5);
+ return tips[((day%tips.length)+tips.length)%tips.length];}
 
 function seasonKey(v){v=String(v||"");return v.indexOf("رمضان")>=0?"ramadan":v.indexOf("العيد")>=0?"eid":v.indexOf("الليلي")>=0?"night":"default";}
 function applySeasonTheme(v){var k=seasonKey(v);document.body.dataset.season=k;
