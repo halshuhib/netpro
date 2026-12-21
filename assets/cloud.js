@@ -100,6 +100,14 @@
       .set(Object.assign({}, profile, { createdAt: ts(), updatedAt: ts() })); },
     getSubscriber: function (uid) { return need() || db().doc("subscribers/" + uid).get()
       .then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }); },
+    // Live own-subscription watch: approval/upgrade/expiry on any device
+    // updates this screen (plan badge, locks) without a page refresh.
+    watchSubscriber: function (uid, cb) {
+      if (need()) return function () {};
+      return db().doc("subscribers/" + uid).onSnapshot(function (d) {
+        cb(d.exists ? Object.assign({ id: d.id }, d.data()) : null);
+      }, function () {});
+    },
     // Upsert (merge): approving a request whose subscriber profile doc is
     // missing must create it, not fail with not-found (NP-DB-02).
     updateSubscriber: function (uid, patch) { return need() || db().doc("subscribers/" + uid)

@@ -43,6 +43,51 @@ function parseDateValue(v){try{
 // (NP-DB-02 on Hussein's screen) while finance rendered fine.
 function planAr(p){var k=npText(p,"");return {trial:"تجربة 14 يومًا",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"}[k]||k||"--";}
 window.planAr=planAr;
+// v3.28.42 (Hussein): a badge under the sidebar title (and in the mobile
+// header) symbolising the CURRENT plan, from the real subscription state.
+// It re-renders on role change, on greeting load, on plan-rule changes and
+// live via watchSubscriber, so approval/upgrade/expiry shows at once.
+window.goPlansFromBadge=function(){
+ if(window.showScreenByIndex)showScreenByIndex("s6",5);
+ var sb=$("sidebar");
+ if(window.innerWidth<1024&&sb&&!sb.classList.contains("translate-x-full")&&window.toggleSidebar)toggleSidebar();};
+window.renderPlanBadge=function(){
+ var hosts=[$("planBadgeSidebar"),$("planBadgeMobile")].filter(Boolean);
+ if(!hosts.length)return;
+ var role=(typeof currentRole!=="undefined"&&currentRole)||"guest";
+ var sub=window._mySub||null;
+ var st=(window.subState&&sub)?subState(sub):{kind:"loading"};
+ var icon,label,style,renew=false;
+ var red="background:linear-gradient(90deg,#dc2626,#e11d48);color:#fff;border:1px solid #fda4af";
+ if(role==="admin"){icon="🛡️";label="Administrator — كل الخدمات";
+  style="background:linear-gradient(90deg,#4f46e5,#7c3aed);color:#fff;border:1px solid #a5b4fc";}
+ else if(role!=="subscriber"){icon="👤";label="زائر — اشترك للبدء";
+  style="background:#1e293b;color:#cbd5e1;border:1px solid #475569";}
+ else if(st.kind==="blocked"){icon="🚫";label="حساب محظور";style=red;}
+ else if(st.kind==="expired"||st.kind==="grace"){icon="⛔";label="انتهى الاشتراك";style=red;renew=true;}
+ else if(st.kind==="trial"){icon="🎁";
+  label="تجربة 14 يومًا"+(st.daysLeft?" — متبقٍ "+st.daysLeft+" يوم":"");
+  style="background:linear-gradient(90deg,#059669,#0d9488);color:#fff;border:1px solid #6ee7b7";}
+ else if(st.kind==="active"){
+  var plan=npText(sub&&sub.plan,"");
+  if(plan==="vip"){icon="🥇";style="background:linear-gradient(90deg,#f59e0b,#fbbf24);color:#78350f;border:1px solid #fde68a";}
+  else if(plan==="silver"){icon="🥈";style="background:linear-gradient(90deg,#6366f1,#0ea5e9);color:#fff;border:1px solid #a5b4fc";}
+  else{icon="🔵";style="background:linear-gradient(90deg,#0284c7,#2563eb);color:#fff;border:1px solid #7dd3fc";}
+  label=planAr(plan)+(st.daysLeft?" — متبقٍ "+st.daysLeft+" يوم":"");}
+ else{icon="⏳";label="جارٍ جلب باقتك…";
+  style="background:#1e293b;color:#cbd5e1;border:1px solid #475569";}
+ var html="<div style='display:flex;flex-wrap:wrap;gap:6px;align-items:center'>"+
+  "<button type='button' onclick='goPlansFromBadge()' title='باقتك الحالية — اضغط لعرض الباقات وحسابك' "+
+  "style='"+style+";display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;"+
+  "font-size:12px;font-weight:900;cursor:pointer;line-height:1.4'>"+
+  "<span aria-hidden='true'>"+icon+"</span><span>"+esc(label)+"</span></button>"+
+  (renew?"<button type='button' onclick='goPlansFromBadge()' "+
+   "style='background:#059669;color:#fff;border:1px solid #6ee7b7;display:inline-flex;align-items:center;"+
+   "padding:5px 12px;border-radius:999px;font-size:12px;font-weight:900;cursor:pointer;line-height:1.4'>"+
+   "تجديد / ترقية</button>":"")+"</div>";
+ hosts.forEach(function(h){h.innerHTML=html;});};
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){renderPlanBadge();});
+else renderPlanBadge();
 function fmtDateOnly(v){var d=parseDateValue(v);if(!d)return "--";
  var pad=function(n){return (n<10?"0":"")+n};
  return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
@@ -1438,7 +1483,10 @@ window.applyRole=function(u,restore){
  box.innerHTML="<div>الحالة: "+label+"</div>"+
   (u?"<button onclick='realLogout()' class='w-full py-2 rounded-lg bg-red-600 text-white font-bold'>تسجيل الخروج</button>"
     :"<button onclick=\"showScreenByIndex('s2',1)\" class='w-full py-2 rounded-lg bg-emerald-600 text-white font-bold'>دخول / اشتراك جديد</button>");
+ if(!u){window._mySub=null;window._myPlan=null;
+  if(window._subWatchOff){try{window._subWatchOff()}catch(e){}window._subWatchOff=null;window._subWatchUid=null;}}
  updateGreeting(u);
+ if(window.renderPlanBadge)renderPlanBadge();
 };
 window.realLogout=function(){
  Promise.resolve().then(function(){return cloud().signOut()})
@@ -1824,14 +1872,21 @@ renderPlanManager();applyAnnouncedCoupon();
 function planAr(p){var k=npText(p,"");return {trial:"تجربة 14 يومًا",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"}[k]||k||"--";}
 window.updateGreeting=function(u){
  var g=$("userGreeting");if(!g)return;
- if(!u){g.textContent="مرحبًا: زائر";return;}
- if(currentRole==="admin"||(u.email||"").toLowerCase()==="halshuhiyb@gmail.com"){g.textContent="مرحبًا: حسين — مدير النظام";window._myName="حسين";window._myPlan="مدير النظام";return;}
+ if(!u){g.textContent="مرحبًا: زائر";if(window.renderPlanBadge)renderPlanBadge();return;}
+ if(currentRole==="admin"||(u.email||"").toLowerCase()==="halshuhiyb@gmail.com"){g.textContent="مرحبًا: حسين — مدير النظام";window._myName="حسين";window._myPlan="مدير النظام";if(window.renderPlanBadge)renderPlanBadge();return;}
  g.textContent="مرحبًا: "+(u.email||"مشترك");
- cloud().getSubscriber(u.uid).then(function(p){
+ if(window.renderPlanBadge)renderPlanBadge();
+ var showSub=function(p){
   if(!p)return;window._myName=p.name||null;window._myPlan=p.plan||null;window._mySub=p;if(window.applyPlanRules)applyPlanRules();
   g.textContent="مرحبًا: "+(p.name||u.email)+" — باقتك الحالية: "+planAr(p.plan)+
    (p.status==="trial"?" (تجربة حتى "+fmtDateOnly(p.trialEndsAt)+")":"");
- }).catch(function(){});};
+  if(window.renderPlanBadge)renderPlanBadge();};
+ cloud().getSubscriber(u.uid).then(showSub).catch(function(){});
+ // Live: admin approval/upgrade/expiry updates badge + locks immediately.
+ if(cloud().watchSubscriber&&window._subWatchUid!==u.uid){
+  window._subWatchUid=u.uid;
+  if(window._subWatchOff){try{window._subWatchOff()}catch(e){}}
+  window._subWatchOff=cloud().watchSubscriber(u.uid,showSub);}};
 function injectTicketsTab(){
  var bar=$("adminTabBar"),s8=$("s8");if(!bar||!s8||$("tab-tickets"))return;
  var panel=document.createElement("div");panel.id="tab-tickets";panel.className="admin-tab hidden space-y-4";
@@ -2261,6 +2316,7 @@ window.applyPlanRules=function(){
   g.textContent="مرحبًا: "+(sub.name||"مشترك")+" — اشتراكك منتهٍ (خدمات مجانية فقط)";
  if(window.renderAllServices)renderAllServices();
  if(window.applyServiceLocks)applyServiceLocks();
+ if(window.renderPlanBadge)renderPlanBadge();
 };
 document.addEventListener("DOMContentLoaded",function(){setTimeout(function(){if(window.applyPlanRules)applyPlanRules();},600);});
 
@@ -2574,7 +2630,7 @@ function servicePlans(id){
  var out=["trial","basic","silver","vip"].filter(function(pid){
   return (planSettings.services[pid]||[]).indexOf(id)>=0;}).map(function(pid){return names[pid];});
  return out.length?out.join(" / "):"لا باقة حاليًا — فعّلها من توزيع الخدمات";}
-// ===== v3.28.41 (Hussein): services gated by plan; ONE admin-controlled
+// ===== v3.28.42 (Hussein): services gated by plan; ONE admin-controlled
 // distribution (planSettings.services + disabledServices) drives cards,
 // search, direct service pages and the service tabs. Visitor/expired keep
 // only the free entry tools + modem support check; trial = basic list;
