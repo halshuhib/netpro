@@ -822,7 +822,7 @@ window.choosePlan=async function(plan){
   basePrice:base,discountAmount:d,price:price,kind:calc.kind,creditAmount:calc.credit,
   remainingDays:calc.remainingDays,previousPlan:sub?sub.plan:null,
   previousEndsAt:calc.previousEndsAt||null,startsAt:calc.startsAt,endsAtPlanned:calc.endsAt,
-  coupon:d>0?(coupon.code||coupon.id):null,status:"pending_payment",autoRenew:false})
+  coupon:d>0?(coupon.code||coupon.id):null,status:"pending",autoRenew:false})
  .then(function(id){toast("أُنشئ طلب اشتراكك فعليًا برقم "+id+" بانتظار تأكيد التحويل");})
  .catch(function(e){toast("تعذر إنشاء الطلب: "+cloud().errAr(e));});};
 function loadAdmin(){
@@ -832,14 +832,14 @@ function loadAdmin(){
   var subs=allSubs.filter(function(x){var e=String(x.email||"").toLowerCase();
    return e&&e!=="halshuhiyb@gmail.com"&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone)});
   document.querySelectorAll("#s8 .text-3xl,#s9 .text-3xl").forEach(function(el,i){
-   var vals=[subs.length,reqs.filter(function(r){return r.status==="pending_payment"}).length,models.length,
+   var vals=[subs.length,reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending"}).length,models.length,
     subs.filter(function(x){return x.archived}).length,subs.filter(function(x){return x.plan&&x.plan!=="trial"}).length,
     subs.filter(function(x){return x.plan==="vip"}).length,"--"];
    if(vals[i]!=null)el.textContent=vals[i];});
   var sel=$("mailTo");if(sel)sel.innerHTML="<option value=''>اختر مشتركًا…</option>"+subs.map(function(x){
    return "<option value='"+esc(x.id)+"' data-email='"+esc(x.email||"")+"'>"+esc(x.name||x.email||x.id)+"</option>";}).join("");
   if($("financeInfo"))$("financeInfo").textContent="طلبات بانتظار تأكيد التحويل: "+
-   reqs.filter(function(r){return r.status==="pending_payment"}).length+" — مشتركون: "+subs.length;
+   reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending"}).length+" — مشتركون: "+subs.length;
   var body=$("paidSubsBody");
   if(body)body.innerHTML=subs.length?subs.map(function(x){
    return "<tr data-pkg='"+esc(x.plan||"")+"'><td class='p-3.5 font-bold'>"+esc(x.name||x.email||"--")+"</td><td class='p-3.5'>"+esc(x.phone||"--")+
@@ -1460,7 +1460,6 @@ injectTicketsTab();
  if(qrBtn){var b=document.createElement("button");b.type="button";b.textContent="حفظ أسماء الشبكات على المودم";
   b.className=qrBtn.className;b.onclick=saveWifiNames;qrBtn.parentNode.insertBefore(b,qrBtn);}
 });
-})();
 
 // Register auth listener immediately (not at end of DOMContentLoaded):
 // session restore decides role/greeting; a transient null while a user
@@ -1575,3 +1574,197 @@ window.planBillingCalc=function(sub,plan,period,priceAfterCoupon){
    finalPrice:Math.round((priceAfterCoupon-credit)*100)/100};}
  return {kind:"new",credit:0,remainingDays:0,previousEndsAt:prevEnd?new Date(prevEnd).toISOString():null,
   startsAt:new Date(now).toISOString(),endsAt:new Date(now+days*864e5).toISOString(),finalPrice:priceAfterCoupon};};
+
+// ===== v3.28.12: order form + coupon + simplified tax invoice =====
+// Root cause of NP-DB-01 on upgrade: request was sent with status
+// "pending_payment" while deployed Firestore rules only accept "pending"
+// for subscriptionRequests create. Client now sends "pending" (rules file
+// also accepts both for the next rules deploy).
+window._finPublic=null;
+function finPublic(){var local={};try{local=JSON.parse(localStorage.getItem("netpro-finance")||"{}")}catch(e){}
+ return Object.assign({},window._finPublic||{},local);}
+function loadFinPublic(){try{cloud().getPricing().then(function(p){
+ if(p&&p.finance){window._finPublic=p.finance;}}).catch(function(){});}catch(e){}}
+document.addEventListener("DOMContentLoaded",function(){setTimeout(loadFinPublic,800);
+ // publish finance settings (seller/tax/payment) to public pricing doc on save
+ var iv=setInterval(function(){var b=$("finSave");if(!b)return;clearInterval(iv);
+  if(!$("finName")){var lab=document.createElement("label");
+   lab.className="text-sm font-bold block mt-3";lab.innerHTML="اسم المنشأة (يظهر في الفاتورة)"+
+   "<input id='finName' value='"+esc(finPublic().name||"")+"' placeholder='اسم المنشأة' class='mt-1 w-full px-3 py-2 rounded-lg border'>";
+   b.parentNode.insertBefore(lab,b);}
+  var orig=b.onclick;b.onclick=function(){if(orig)orig();
+   var data={name:($("finName")?$("finName").value.trim():""),tax:$("finTax").value.trim(),
+    iban:$("finIban").value.replace(/\s/g,"").toUpperCase(),w1:$("finW1").value.trim(),w2:$("finW2").value.trim()};
+   try{var cur=JSON.parse(localStorage.getItem("netpro-finance")||"{}");
+    localStorage.setItem("netpro-finance",JSON.stringify(Object.assign(cur,data)));}catch(e){}
+   window._finPublic=data;
+   try{cloud().getPricing().then(function(p){var doc=p||{};delete doc.id;
+     doc.finance=data;return cloud().savePricing(doc);})
+    .then(function(){toast("نُشرت بيانات الدفع والفاتورة للمشتركين فعليًا");})
+    .catch(function(e){toast("حُفظت محليًا؛ تعذر النشر للمشتركين: "+cloud().errAr(e));});}catch(e){}};},700);});
+function vatSplit2(total){var tax=finPublic().tax||"";
+ if(!/^3\d{13}3$/.test(tax))return{base:Math.round(total*100)/100,vat:0,tax:""};
+ var base=Math.round(total/1.15*100)/100;
+ return{base:base,vat:Math.round((total-base)*100)/100,tax:tax};}
+function tlvQrBase64(seller,tax,total,vat){
+ function field(tag,val){var bytes=new TextEncoder().encode(String(val));
+  var out=new Uint8Array(2+bytes.length);out[0]=tag;out[1]=bytes.length;out.set(bytes,2);return out;}
+ var parts=[field(1,seller),field(2,tax),field(3,new Date().toISOString()),
+  field(4,Number(total).toFixed(2)),field(5,Number(vat).toFixed(2))];
+ var len=parts.reduce(function(a,p){return a+p.length},0),all=new Uint8Array(len),o=0;
+ parts.forEach(function(p){all.set(p,o);o+=p.length;});
+ var bin="";all.forEach(function(b){bin+=String.fromCharCode(b);});return btoa(bin);}
+function qrSvg(payload){if(!(window.NetProCore&&NetProCore.qrMatrix))return "";
+ var m=NetProCore.qrMatrix(payload),n=m.length,cell=100/n,rects="";
+ m.forEach(function(row,y){row.forEach(function(v,x){if(v)rects+="<rect x='"+(x*cell)+"' y='"+(y*cell)+"' width='"+cell+"' height='"+cell+"'/>";});});
+ return "<svg viewBox='0 0 100 100' width='140' height='140'><rect width='100' height='100' fill='white'/><g fill='#0f172a'>"+rects+"</g></svg>";}
+window.invoiceHtml=function(inv){
+ var fin=finPublic(),seller=inv.seller||fin.name||"NetPro",v=vatSplit2(inv.total);
+ var tax=v.tax;
+ var qr=tax?qrSvg(tlvQrBase64(seller,tax,inv.total,v.vat)):"";
+ var rows="<tr><td>اشتراك "+esc(inv.planName)+" — "+esc(inv.periodAr)+"</td><td>1</td><td>"+fmtPrice(inv.basePrice)+" ر.س</td></tr>";
+ if(inv.discountAmount>0)rows+="<tr><td>خصم كود "+esc(inv.coupon||"")+"</td><td></td><td>−"+fmtPrice(inv.discountAmount)+" ر.س</td></tr>";
+ if(inv.creditAmount>0)rows+="<tr><td>فرق أيام متبقية من الباقة السابقة ("+(inv.remainingDays||0)+" يوم)</td><td></td><td>−"+fmtPrice(inv.creditAmount)+" ر.س</td></tr>";
+ return "<div dir='rtl' style='font-family:Tahoma,Arial,sans-serif;color:#0f172a;max-width:640px;margin:auto;padding:24px;border:1px solid #cbd5e1;border-radius:12px'>"+
+ "<h2 style='margin:0'>"+(tax?"فاتورة ضريبية مبسطة":"فاتورة اشتراك")+"</h2>"+
+ "<p style='margin:6px 0'><strong>"+esc(seller)+"</strong>"+
+ (tax?"<br>الرقم الضريبي: <span dir='ltr'>"+esc(tax)+"</span>":"<br>لا ضريبة قيمة مضافة مطبقة (لا رقم ضريبي مسجل)")+"</p>"+
+ "<p style='margin:6px 0'>رقم الفاتورة: <strong dir='ltr'>"+esc(inv.invoiceNo)+"</strong><br>"+
+ "تاريخ الإصدار: "+esc(fmtDateOnly(inv.issuedAt||new Date()))+"<br>"+
+ "العميل: "+esc(inv.customerName||inv.email||"--")+"</p>"+
+ "<table style='width:100%;border-collapse:collapse' border='1' cellpadding='8'>"+
+ "<tr><th>البند</th><th>الكمية</th><th>المبلغ</th></tr>"+rows+"</table>"+
+ "<p style='margin:10px 0'>المبلغ قبل الضريبة: "+fmtPrice(v.base)+" ر.س<br>"+
+ (tax?"ضريبة القيمة المضافة 15% (مستخرجة من السعر الشامل): "+fmtPrice(v.vat)+" ر.س<br>":"")+
+ "<strong>الإجمالي المستحق: "+fmtPrice(inv.total)+" ر.س</strong></p>"+
+ (qr?"<div style='text-align:center'>"+qr+"</div>":"")+
+ "<p style='font-size:12px;color:#64748b'>التفعيل بعد تأكيد التحويل واعتماد الإدارة. هذه الفاتورة صادرة من نظام NetPro دون ادعاء اعتماد هيئة الزكاة والضريبة والجمارك.</p></div>";};
+window.showInvoice=function(inv){
+ var wrap=document.createElement("div");
+ wrap.className="fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/50 p-4";
+ wrap.innerHTML="<div class='bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-6 p-4'>"+invoiceHtml(inv)+
+ "<div class='flex flex-wrap gap-3 mt-4'>"+
+ "<button data-inv-print class='flex-1 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>طباعة الفاتورة</button>"+
+ "<button data-inv-dl class='flex-1 px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>تنزيل الفاتورة</button>"+
+ "<button data-inv-close class='flex-1 px-5 py-2.5 rounded-lg border font-bold text-sm'>إغلاق</button></div></div>";
+ document.body.appendChild(wrap);
+ wrap.querySelector("[data-inv-close]").onclick=function(){wrap.remove();};
+ wrap.querySelector("[data-inv-print]").onclick=function(){
+  var w=window.open("","_blank");if(!w){toast("اسمح بالنوافذ المنبثقة لطباعة الفاتورة");return;}
+  w.document.write("<html><head><meta charset='utf-8'><title>فاتورة "+esc(inv.invoiceNo)+"</title></head><body>"+invoiceHtml(inv)+"</body></html>");
+  w.document.close();w.focus();w.print();};
+ wrap.querySelector("[data-inv-dl]").onclick=function(){
+  var blob=new Blob(["<html><head><meta charset='utf-8'></head><body>"+invoiceHtml(inv)+"</body></html>"],{type:"text/html;charset=utf-8"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="invoice-"+inv.invoiceNo+".html";a.click();toast("نُزّلت الفاتورة فعليًا");};};
+window.choosePlan=async function(plan){
+ if(plan==="trial"){var u0;try{u0=cloud().currentUser()}catch(e){toast(e.message);return}
+  if(!u0){toast("فعّل التجربة المجانية 14 يومًا من شاشة الدخول والاشتراك");showScreenByIndex("s2",1);return}
+  toast("أنت في التجربة/الخدمات المجانية؛ لا دفع ولا بطاقة");return}
+ var p=planSettings.plans[plan];if(!p)return;
+ var u;try{u=cloud().currentUser()}catch(e){toast(e.message);return}
+ if(!u){localStorage.setItem("netpro-intended-plan",plan);
+  toast("سجّل دخولك أو فعّل التجربة أولًا، ثم اختر الباقة");showScreenByIndex("s2",1);return}
+ var sub=window._mySub||null;
+ try{sub=await cloud().getSubscriber(u.uid)||sub;window._mySub=sub;}catch(e){}
+ var verdict=planChoiceVerdict(sub,plan);
+ if(!verdict.allowed){toast(verdict.reason);applyPlanRules();return;}
+ await loadFinPublic();
+ var period=billingPeriod,appliedCoupon=coupon;
+ var wrap=document.createElement("div");
+ wrap.className="fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/50 p-4";
+ var fin=finPublic();
+ var payLines=[];
+ if(fin.iban)payLines.push("تحويل بنكي — آيبان: <span dir='ltr'>"+esc(fin.iban)+"</span>");
+ if(fin.w1)payLines.push("محفظة رقمية: "+esc(fin.w1));
+ if(fin.w2)payLines.push("محفظة رقمية: "+esc(fin.w2));
+ wrap.innerHTML="<div class='bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl shadow-2xl w-full max-w-lg my-6 overflow-hidden'>"+
+ "<div class='flex items-center justify-between px-5 py-4 bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500 text-white'>"+
+ "<h3 class='font-bold'>طلب اشتراك — "+esc(p.name)+"</h3>"+
+ "<button data-ord-close class='w-8 h-8 rounded-full bg-white/20 font-bold'>✕</button></div>"+
+ "<div class='px-5 py-4 space-y-4 text-sm'>"+
+ "<label class='block font-bold'>مدة الاشتراك<select data-ord-period class='mt-1 w-full px-3 py-2.5 rounded-lg border'>"+
+ "<option value='weekly'>أسبوعي</option><option value='monthly'>شهري</option><option value='annual'>سنوي</option></select></label>"+
+ "<div><label class='font-bold'>كود الخصم (للسنوي فقط)</label>"+
+ "<div class='flex gap-2 mt-1'><input data-ord-coupon dir='ltr' placeholder='أدخل كود الخصم' class='flex-1 px-3 py-2.5 rounded-lg border'>"+
+ "<button data-ord-apply class='px-4 py-2.5 rounded-lg bg-brand-700 text-white font-bold'>تطبيق الكود</button></div>"+
+ "<p data-ord-coupon-msg class='text-xs font-bold mt-1 text-slate-500'>بلا خصم حتى تطبق كودًا صحيحًا.</p></div>"+
+ "<div data-ord-summary class='rounded-xl border p-4 space-y-1 bg-slate-50 dark:bg-slate-800'></div>"+
+ "<div class='rounded-xl border p-4'><strong>بيانات الدفع</strong><br>"+
+ (payLines.length?payLines.join("<br>"):"لم تُضبط بيانات الدفع بعد من الإدارة؛ لن يُخصم شيء الآن، والتفعيل بعد تأكيد التحويل واعتماد الإدارة.")+
+ "<br><span class='text-xs text-slate-500'>لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة خلال 24 ساعة حدًا أقصى.</span></div>"+
+ "<p data-ord-error class='hidden font-bold text-red-600'></p></div>"+
+ "<div class='flex gap-3 px-5 pb-5'>"+
+ "<button data-ord-submit class='flex-1 px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>إنشاء الطلب وإصدار الفاتورة</button>"+
+ "<button data-ord-cancel class='flex-1 px-5 py-2.5 rounded-lg border font-bold text-sm'>إلغاء</button></div></div>";
+ document.body.appendChild(wrap);
+ var periodSel=wrap.querySelector("[data-ord-period]");periodSel.value=period;
+ var couponInput=wrap.querySelector("[data-ord-coupon]");
+ if(appliedCoupon)couponInput.value=appliedCoupon.code||appliedCoupon.id||"";
+ function compute(){
+  var base=planPrice(p,period);
+  var savedCoupon=coupon,savedPeriod=billingPeriod;
+  coupon=appliedCoupon;billingPeriod=period;
+  var d=couponDiscountFor(plan,base);
+  coupon=savedCoupon;billingPeriod=savedPeriod;
+  var calc=planBillingCalc(sub,plan,period,Math.round((base-d)*100)/100);
+  return{base:base,d:d,calc:calc,total:calc.finalPrice};}
+ function render(){
+  var c=compute(),v=vatSplit2(c.total);
+  var kindAr=c.calc.kind==="renew"?"تجديد باقتك الحالية — يبدأ من انتهاء باقتك السابقة "+fmtDateOnly(c.calc.startsAt):
+   c.calc.kind==="upgrade"?"ترقية من "+planAr(sub.plan):"اشتراك جديد";
+  wrap.querySelector("[data-ord-summary]").innerHTML=
+   "<div class='flex justify-between'><span>الباقة</span><strong>"+esc(p.name)+" — "+(period==="annual"?"سنوي":period==="weekly"?"أسبوعي":"شهري")+"</strong></div>"+
+   "<div class='text-xs text-slate-500'>"+esc(kindAr)+"، ينتهي "+fmtDateOnly(c.calc.endsAt)+"</div>"+
+   "<div class='flex justify-between'><span>السعر الأساسي</span><span>"+fmtPrice(c.base)+" ر.س</span></div>"+
+   (c.d>0?"<div class='flex justify-between text-emerald-600 font-bold'><span>خصم كود "+esc(appliedCoupon.code||appliedCoupon.id)+"</span><span>−"+fmtPrice(c.d)+" ر.س</span></div>":"")+
+   (c.calc.credit>0?"<div class='flex justify-between text-emerald-600 font-bold'><span>فرق أيام متبقية ("+c.calc.remainingDays+" يوم)</span><span>−"+fmtPrice(c.calc.credit)+" ر.س</span></div>":"")+
+   "<div class='flex justify-between'><span>قبل الضريبة</span><span>"+fmtPrice(v.base)+" ر.س</span></div>"+
+   (v.tax?"<div class='flex justify-between'><span>ضريبة 15% مستخرجة من الشامل</span><span>"+fmtPrice(v.vat)+" ر.س</span></div>"
+         :"<div class='flex justify-between text-slate-500'><span>الضريبة</span><span>لا ضريبة (لا رقم ضريبي)</span></div>")+
+   "<div class='flex justify-between text-base font-black border-t pt-2'><span>المستحق النهائي</span><span>"+fmtPrice(c.total)+" ر.س</span></div>";
+  return c;}
+ render();
+ periodSel.onchange=function(){period=periodSel.value;render();};
+ wrap.querySelector("[data-ord-apply]").onclick=async function(){
+  var msg=wrap.querySelector("[data-ord-coupon-msg]");
+  var code=couponInput.value.trim().toUpperCase();
+  if(!code){appliedCoupon=null;msg.textContent="بلا خصم كما اخترت.";render();return;}
+  msg.textContent="جارٍ التحقق من الكود…";
+  try{var local=planSettings.coupons.filter(function(x){return x.code===code})[0];
+   var c=local||await cloud().getCoupon(code);if(c&&!c.code)c.code=c.id;
+   var err=couponValidNow(c);if(err)throw new Error(err);
+   var target=c.planId||c.package||"all";
+   if(target!=="all"&&target!==plan)throw new Error("هذا الكود مخصص لباقة أخرى ولا يُسجل في "+p.name);
+   appliedCoupon=c;
+   msg.textContent=period!=="annual"?"الكود صحيح لكنه للسنوي فقط؛ بدّل المدة إلى «سنوي» ليظهر الخصم.":"طُبق كود الخصم فعليًا على السنوي.";
+   msg.className="text-xs font-bold mt-1 text-emerald-600";render();}
+  catch(e){appliedCoupon=null;msg.textContent="تعذر تطبيق الكود: "+e.message;
+   msg.className="text-xs font-bold mt-1 text-red-600";render();}};
+ function close(){wrap.remove();}
+ wrap.querySelector("[data-ord-close]").onclick=close;
+ wrap.querySelector("[data-ord-cancel]").onclick=close;
+ wrap.querySelector("[data-ord-submit]").onclick=async function(){
+  var btn=this;btn.disabled=true;btn.textContent="جارٍ إنشاء الطلب…";
+  var c=compute(),v=vatSplit2(c.total);
+  var invoiceNo="NP-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase();
+  try{
+   var id=await cloud().createRequest({tenantId:u.uid,email:u.email,
+    customerName:(sub&&sub.name)||u.email,plan:plan,billingPeriod:period,
+    basePrice:c.base,discountAmount:c.d,price:c.total,kind:c.calc.kind,
+    creditAmount:c.calc.credit,remainingDays:c.calc.remainingDays,
+    previousPlan:sub?sub.plan:null,previousEndsAt:c.calc.previousEndsAt||null,
+    startsAt:c.calc.startsAt,endsAtPlanned:c.calc.endsAt,
+    coupon:c.d>0?(appliedCoupon.code||appliedCoupon.id):null,
+    invoiceNo:invoiceNo,vatAmount:v.vat,taxNumber:v.tax||null,
+    status:"pending",autoRenew:false});
+   close();
+   toast("أُنشئ طلب اشتراكك فعليًا بانتظار تأكيد التحويل، وهذه فاتورتك");
+   showInvoice({invoiceNo:invoiceNo,issuedAt:new Date(),customerName:(sub&&sub.name)||u.email,
+    email:u.email,planName:p.name,periodAr:period==="annual"?"سنوي":period==="weekly"?"أسبوعي":"شهري",
+    basePrice:c.base,discountAmount:c.d,coupon:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",
+    creditAmount:c.calc.credit,remainingDays:c.calc.remainingDays,total:c.total});
+  }catch(e){btn.disabled=false;btn.textContent="إنشاء الطلب وإصدار الفاتورة";
+   var errEl=wrap.querySelector("[data-ord-error]");
+   errEl.textContent="تعذر إنشاء الطلب: "+cloud().errAr(e);errEl.classList.remove("hidden");}};};
+})();
