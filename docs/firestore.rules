@@ -36,14 +36,15 @@ service cloud.firestore {
     // status, trial or expiry — those change by owner approval only).
     // Cancelling renewal only sets autoRenew=false; it never cuts a paid term.
     match /subscribers/{uid} {
-      allow create: if isTenant(uid) && notOwner()
+      allow create: if hasPerm('subscribers.manage')
+        || (isTenant(uid) && notOwner()
         && request.resource.data.email == email()
-        && request.resource.data.status == 'trial';
+        && request.resource.data.status == 'trial');
       allow read: if isTenant(uid) || hasPerm('subscribers.view');
       allow update: if hasPerm('subscribers.manage')
         || (isTenant(uid)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'mobile', 'marketingConsent', 'autoRenew', 'cancelRenewalAt', 'updatedAt'])
+                 .hasOnly(['name', 'mobile', 'phone', 'marketingConsent', 'autoRenew', 'cancelRenewalAt', 'updatedAt'])
                  && (!('autoRenew' in request.resource.data.diff(resource.data).affectedKeys())
                      || request.resource.data.autoRenew == false));
       allow delete: if false;

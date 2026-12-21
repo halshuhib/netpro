@@ -842,9 +842,12 @@ function loadAdmin(){
    reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending"}).length+" — مشتركون: "+subs.length;
   var body=$("paidSubsBody");
   if(body)body.innerHTML=subs.length?subs.map(function(x){
-   return "<tr data-pkg='"+esc(x.plan||"")+"'><td class='p-3.5 font-bold'>"+esc(x.name||x.email||"--")+"</td><td class='p-3.5'>"+esc(x.phone||"--")+
-   "</td><td class='p-3.5'>"+esc(x.plan||"--")+"</td><td class='p-3.5'>"+esc(fmtDateOnly(x.trialEndsAt||x.endsAt))+
-   "</td><td class='p-3.5'>"+esc(x.status||"--")+"</td><td class='p-3.5'>"+esc(x.email||"")+"</td></tr>";}).join("")
+   var blk=x.blocked===true||x.status==="blocked";
+   return "<tr data-pkg='"+esc(x.plan||"")+"'><td class='p-3.5 font-bold'>"+esc(x.name||"--")+(blk?" <span class='px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-black'>محظور</span>":"")+
+   "<div class='text-xs font-normal text-slate-500' dir='ltr'>"+esc(x.email||"--")+"</div></td><td class='p-3.5'>"+esc(x.phone||x.mobile||"--")+
+   "</td><td class='p-3.5'>"+esc(planAr(x.plan))+"</td><td class='p-3.5'>"+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+
+   "</td><td class='p-3.5'>"+esc(blk?"محظور":x.status||"--")+"</td>"+
+   "<td class='p-3.5'><button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-3 py-1 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(blk?"فك الحظر":"حظر المشترك")+"</button></td></tr>";}).join("")
    :"<tr><td colspan='6' class='p-3.5'>لا مشتركين حقيقيين بعد.</td></tr>";
  }).catch(function(e){toast("تعذر جلب بيانات الإدارة الحقيقية: "+cloud().errAr(e));});}
 // Arabic news + daily tip injected in same design language
@@ -943,6 +946,10 @@ window.realLogout=function(){
 // Guard every navigation, including programmatic and ad CTA clicks.
 var _showScreen=window.showScreen,_showByIndex=window.showScreenByIndex;
 window.showScreen=function(id,btn){
+ if(currentRole==="subscriber"&&window._mySub&&(window._mySub.blocked===true||window._mySub.status==="blocked")
+   &&["s3","s4","s5"].indexOf(id)>=0){
+  toast("حسابك محظور من الإدارة؛ توقفت خدمات التحكم، وتواصل مع الدعم داخل المنصة");
+  return _showByIndex("s1",0);}
  if(ROLE_SCREENS[currentRole].indexOf(id)<0){
   if(id==="s2"&&currentRole!=="guest"){toast("أنت مسجّل دخولك بالفعل");return goDashboard();}
   toast(currentRole==="guest"?"هذه الخدمة للمشتركين؛ سجّل دخولك أو فعّل التجربة المجانية":
@@ -990,7 +997,7 @@ window.saveAccount=function(){
  var u=currentUser;if(!u){toast("سجّل الدخول أولًا");return}
  var name=$("accountName").value.trim(),phone=$("accountPhone").value.trim();
  if(phone&&!/^05\d{8}$/.test(phone)){toast("رقم الجوال يجب أن يكون 05xxxxxxxx");return}
- cloud().updateSubscriber(u.uid,{name:name,phone:phone,autoRenew:$("accountAutoRenew").checked})
+ cloud().updateSubscriber(u.uid,{name:name,mobile:phone,autoRenew:$("accountAutoRenew").checked})
  .then(function(){toast("حُفظ حسابك فعليًا");return loadAccount(u);})
  .catch(function(e){toast("تعذر حفظ الحساب: "+cloud().errAr(e));});};
 window.sendInternalMail=function(id){
@@ -1369,8 +1376,13 @@ window.renderFinance=function(subs,reqs,ledger){
       :"--")+"</td></tr>";}).join("")+"</tbody></table></div>"
    :"<p class='text-sm text-slate-500'>لا طلبات اشتراك بعد؛ ستظهر هنا عند طلب مشترك باقة. لا قيم وهمية.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>حسابات المشتركين وسدادهم</h3>"+
-  (subs.length?"<div class='overflow-x-auto'><table class='w-full text-sm'><thead><tr class='text-slate-500'><th class='p-2 text-right'>المشترك</th><th class='p-2 text-right'>الجوال</th><th class='p-2 text-right'>الباقة</th><th class='p-2 text-right'>الحالة/الانتهاء</th><th class='p-2 text-right'>إجمالي سداده المعتمد</th></tr></thead><tbody>"+
-   subs.map(function(x){return "<tr class='border-t'><td class='p-2 font-bold'>"+esc(x.name||x.email||"--")+"</td><td class='p-2'>"+esc(x.phone||"--")+"</td><td class='p-2'>"+esc(planAr(x.plan))+"</td><td class='p-2'>"+esc(x.status||"--")+" — "+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+"</td><td class='p-2'>"+(paidBy[x.id]?fmtPrice(paidBy[x.id])+" ر.س":"--")+"</td></tr>";}).join("")+
+  (subs.length?"<div class='overflow-x-auto'><table class='w-full text-sm'><thead><tr class='text-slate-500'><th class='p-2 text-right'>المشترك</th><th class='p-2 text-right'>البريد الإلكتروني</th><th class='p-2 text-right'>الجوال</th><th class='p-2 text-right'>الباقة</th><th class='p-2 text-right'>الحالة/الانتهاء</th><th class='p-2 text-right'>إجمالي سداده المعتمد</th><th class='p-2 text-right'>إجراء</th></tr></thead><tbody>"+
+   subs.map(function(x){var blk=x.blocked===true||x.status==="blocked";
+    return "<tr class='border-t'><td class='p-2 font-bold'>"+esc(x.name||"--")+(blk?" <span class='px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-black'>محظور</span>":"")+"</td>"+
+    "<td class='p-2' dir='ltr'>"+esc(x.email||"--")+"</td><td class='p-2'>"+esc(x.phone||x.mobile||"--")+"</td><td class='p-2'>"+esc(planAr(x.plan))+"</td>"+
+    "<td class='p-2'>"+esc(blk?"محظور":x.status||"--")+" — "+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+"</td>"+
+    "<td class='p-2'>"+(paidBy[x.id]?fmtPrice(paidBy[x.id])+" ر.س":"--")+"</td>"+
+    "<td class='p-2'><button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-3 py-1 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(blk?"فك الحظر":"حظر المشترك")+"</button></td></tr>";}).join("")+
    "</tbody></table></div>":"<p class='text-sm text-slate-500'>لا مشتركين بعد.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>الفواتير (من الطلبات المعتمدة)</h3>"+
   (approved.length?approved.map(function(r,i){var v=vatSplit(Number(r.price)||0);
@@ -1393,24 +1405,46 @@ window.renderFinance=function(subs,reqs,ledger){
   "<button onclick='exportFinanceCsv()' class='px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm'>تصدير تقرير مالي CSV</button>"+
   "<span class='text-xs text-slate-500'>الدفع تحويل بنكي أو محفظتان رقميتان من الإعدادات أسفل هذا التبويب. لا بيع ولا قبض قبل الحسم النظامي.</span></div>";
  var fi=$("financeInfo");if(fi)fi.textContent="";};
+window.toggleBlockSubscriber=async function(uid,block){
+ if(currentRole!=="admin")return;
+ var sub=(window._adminData&&window._adminData.subs||[]).filter(function(x){return x.id===uid;})[0]||{};
+ var who=sub.name||sub.email||uid;
+ if(!await netproConfirm(block?"حظر مشترك":"فك حظر مشترك",
+   block?"حظر المشترك «"+who+"»؟ ستتوقف ميزاته المدفوعة وخدمات التحكم فورًا، وتبقى بياناته وحسابه محفوظة، ويمكنك فك الحظر في أي وقت."
+        :"فك حظر المشترك «"+who+"»؟ ستعود له خدماته حسب باقته وحالتها.",
+   block?"حظر المشترك":"فك الحظر",block))return;
+ cloud().updateSubscriber(uid,{blocked:!!block,blockedAt:block?new Date().toISOString():null,
+   status:block?"blocked":(sub.plan&&sub.plan!=="trial"?"active":"trial")})
+ .then(function(){toast(block?"حُظر المشترك «"+who+"» فعليًا":"فُك حظر المشترك «"+who+"» فعليًا");return loadAdmin();})
+ .catch(function(e){toast("تعذر تنفيذ الحظر: "+cloud().errAr(e));});};
 window.decideRequest=async function(id,approve){
  var req=(window._adminData&&window._adminData.reqs||[]).filter(function(r){return r.id===id;})[0];if(!req)return;
+ if(approve&&(!req.tenantId||!req.plan)){toast("تعذر الاعتماد: بيانات الطلب ناقصة (لا مشترك أو لا باقة)؛ أبلغ الدعم داخل المنصة");return;}
  if(!await netproConfirm(approve?"اعتماد سداد":"رفض طلب",
    approve?"اعتماد سداد "+(req.email||"")+" بمبلغ "+fmtPrice(Number(req.price)||0)+" ر.س وتفعيل باقة "+planAr(req.plan)+"؟ لا تعتمد إلا بعد استلام التحويل فعليًا."
           :"رفض طلب "+(req.email||"")+"؟ سيظهر للمشترك أن الطلب مرفوض.",
    approve?"اعتماد وتفعيل":"رفض الطلب",!approve))return;
- var job=cloud().updateRequest(id,{status:approve?"approved":"rejected",decidedAt:new Date().toISOString()});
+ var stage="تحديث حالة الطلب";
+ var invoiceNo=req.invoiceNo||("NP-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase());
+ var job=cloud().updateRequest(id,{status:approve?"approved":"rejected",decidedAt:new Date().toISOString(),
+   invoiceNo:approve?invoiceNo:(req.invoiceNo||null)});
  if(approve){var days=req.billingPeriod==="annual"?365:req.billingPeriod==="weekly"?7:30;
   var subRec=(window._adminData&&window._adminData.subs||[]).filter(function(x){return x.id===req.tenantId;})[0];
   var prevEnd=subRec?parseDateValue(subRec.endsAt||subRec.expiresAt):null;
   var startMs=req.startsAt&&parseDateValue(req.startsAt)?parseDateValue(req.startsAt).getTime()
     :(req.kind==="renew"&&prevEnd&&prevEnd.getTime()>Date.now()?prevEnd.getTime():Date.now());
   var endMs=req.endsAtPlanned&&parseDateValue(req.endsAtPlanned)?parseDateValue(req.endsAtPlanned).getTime():startMs+days*864e5;
-  job=job.then(function(){return cloud().updateSubscriber(req.tenantId,{plan:req.plan,status:"active",
-   startsAt:new Date(startMs).toISOString(),endsAt:new Date(endMs).toISOString()});})
-   .then(function(){return cloud().addLedger({type:"income",title:"اشتراك "+planAr(req.plan),amount:Number(req.price)||0,email:req.email||"",requestId:id}).catch(function(){return null;});});}
- job.then(function(){toast(approve?"اعتُمد السداد وفُعّلت الباقة فعليًا":"رُفض الطلب");return loadAdmin();})
- .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
+  job=job.then(function(){stage="تفعيل باقة المشترك";
+    // Upsert with identity fields: a missing subscriber profile doc used
+    // to fail approval entirely with a generic NP-DB-02.
+    return cloud().updateSubscriber(req.tenantId,{plan:req.plan,status:"active",blocked:false,
+     email:req.email||(subRec&&subRec.email)||"",name:req.customerName||(subRec&&subRec.name)||"",
+     startsAt:new Date(startMs).toISOString(),endsAt:new Date(endMs).toISOString()});})
+   .then(function(){stage="تسجيل الإيراد في السجل المالي";
+    return cloud().addLedger({type:"income",title:"اشتراك "+planAr(req.plan),amount:Number(req.price)||0,
+     email:req.email||"",requestId:id,invoiceNo:invoiceNo});});}
+ job.then(function(){toast(approve?"اعتُمد السداد وفُعّلت الباقة وسُجل الإيراد والفاتورة فعليًا":"رُفض الطلب");return loadAdmin();})
+ .catch(function(e){toast("تعذر التنفيذ عند خطوة «"+stage+"»: "+cloud().errAr(e));});};
 window.addExpense=function(){
  var t=$("expTitle").value.trim(),a=Number($("expAmount").value);
  if(!t||!(a>0)){toast("أكمل بند المصروف ومبلغًا أكبر من صفر");return;}
@@ -1498,6 +1532,7 @@ window.showAdminTab=function(tabId,btn){
 var PLAN_RANK={trial:0,basic:1,silver:2,vip:3};
 window.subState=function(sub){
  if(!sub)return {kind:"guest"};
+ if(sub.blocked===true||sub.status==="blocked")return {kind:"blocked"};
  var now=Date.now();
  var endD=parseDateValue(sub.status==="trial"?sub.trialEndsAt:(sub.endsAt||sub.expiresAt));
  var end=endD?endD.getTime():null;
@@ -1508,6 +1543,7 @@ window.subState=function(sub){
  return {kind:"guest"};};
 window.planChoiceVerdict=function(sub,plan){
  var st=subState(sub);
+ if(st.kind==="blocked")return {allowed:false,reason:"حسابك محظور من الإدارة؛ تواصل مع الدعم داخل المنصة لمعرفة السبب وفك الحظر."};
  if(st.kind!=="active")return {allowed:true}; // trial/grace/expired/guest: any plan
  var cur=PLAN_RANK[sub.plan]||0,want=PLAN_RANK[plan]||0;
  if(want<cur)return {allowed:false,reason:"لا يمكن النزول إلى باقة أقل أثناء سريان اشتراكك في "+planAr(sub.plan)+"؛ يمكنك تجديد باقتك الحالية أو الترقية لأعلى فقط، وبعد انتهاء الاشتراك تختار أي باقة."};
@@ -1543,11 +1579,15 @@ window.applyPlanRules=function(){
    msg="انتهى اشتراكك؛ أنت في فترة سماح قراءة فقط ("+st.graceDaysLeft+" يوم) دون تحكم بالميزات المدفوعة، وبياناتك محفوظة. جدّد أو اختر أي باقة لاستعادة التحكم.";
   else if(st.kind==="expired")
    msg="انتهى اشتراكك؛ رجع حسابك عاديًا مثل الزائر بالخدمات المجانية فقط دون أي ميزات مدفوعة، وبياناتك وحسابك محفوظة. اختر أي باقة للتجديد.";
+  else if(st.kind==="blocked")
+   msg="حسابك محظور من الإدارة؛ توقفت الميزات المدفوعة وخدمات التحكم، وبياناتك محفوظة. تواصل مع الدعم داخل المنصة.";
  }
- banner.className=msg?cls+(st.kind==="expired"?"bg-red-100 text-red-800":st.kind==="grace"?"bg-amber-100 text-amber-800":"bg-sky-100 text-sky-800"):"hidden";
+ banner.className=msg?cls+((st.kind==="expired"||st.kind==="blocked")?"bg-red-100 text-red-800":st.kind==="grace"?"bg-amber-100 text-amber-800":"bg-sky-100 text-sky-800"):"hidden";
  banner.textContent=msg;
  var g=$("userGreeting");
- if(g&&sub&&!admin&&(st.kind==="expired"||st.kind==="grace"))
+ if(g&&sub&&!admin&&st.kind==="blocked")
+  g.textContent="مرحبًا: "+(sub.name||"مشترك")+" — حسابك محظور، تواصل مع الدعم";
+ else if(g&&sub&&!admin&&(st.kind==="expired"||st.kind==="grace"))
   g.textContent="مرحبًا: "+(sub.name||"مشترك")+" — اشتراكك منتهٍ (خدمات مجانية فقط)";
 };
 document.addEventListener("DOMContentLoaded",function(){setTimeout(function(){if(window.applyPlanRules)applyPlanRules();},600);});

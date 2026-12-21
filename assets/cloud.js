@@ -34,6 +34,7 @@
     if (c === "auth/too-many-requests") return "محاولات كثيرة؛ انتظر قليلًا ثم أعد المحاولة.";
     if (c === "auth/network-request-failed") return "لا اتصال بالإنترنت؛ تحقق من الشبكة ثم أعد المحاولة.";
     if (c === "permission-denied") return "رفضت قاعدة البيانات العملية لعدم كفاية الصلاحية؛ تأكد أنك مسجل بالحساب الصحيح ثم حاول مرة أخرى.";
+    if (c === "not-found") return "لم يُوجد سجل المشترك في قاعدة البيانات؛ حدّث الصفحة وحاول مرة أخرى.";
     if (c === "unavailable") return "قاعدة البيانات غير متاحة مؤقتًا؛ أعد المحاولة بعد قليل.";
     var m=String((e&&e.message)||"");
     if(/permission|insufficient/i.test(m))return "رفضت قاعدة البيانات العملية لعدم كفاية الصلاحية؛ تأكد أنك مسجل بالحساب الصحيح ثم حاول مرة أخرى.";
@@ -85,8 +86,10 @@
       .set(Object.assign({}, profile, { createdAt: ts(), updatedAt: ts() })); },
     getSubscriber: function (uid) { return need() || db().doc("subscribers/" + uid).get()
       .then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }); },
+    // Upsert (merge): approving a request whose subscriber profile doc is
+    // missing must create it, not fail with not-found (NP-DB-02).
     updateSubscriber: function (uid, patch) { return need() || db().doc("subscribers/" + uid)
-      .update(Object.assign({}, patch, { updatedAt: ts() })); },
+      .set(Object.assign({}, patch, { updatedAt: ts() }), { merge: true }); },
     listSubscribers: function () { return need() || db().collection("subscribers").get().then(docs); },
     createRequest: function (req) { return need() || db().collection("subscriptionRequests")
       .add(Object.assign({}, req, { createdAt: ts() })).then(function (r) { return r.id; }); },
