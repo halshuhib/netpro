@@ -808,11 +808,20 @@ window.choosePlan=async function(plan){
  var verdict=window.planChoiceVerdict?planChoiceVerdict(sub,plan):null;
  if(verdict&&!verdict.allowed){toast(verdict.reason);if(window.applyPlanRules)applyPlanRules();return;}
  var periodAr=billingPeriod==="annual"?"سنوي":billingPeriod==="weekly"?"أسبوعي":"شهري";
+ var calc=window.planBillingCalc?planBillingCalc(sub,plan,billingPeriod,price):{kind:"new",credit:0,remainingDays:0,finalPrice:price};
+ price=calc.finalPrice;
+ var calcText=calc.kind==="renew"
+   ?" تجديد بنفس باقتك: يبدأ تفعيله من تاريخ انتهاء باقتك السابقة "+fmtDateOnly(calc.startsAt)+" وينتهي "+fmtDateOnly(calc.endsAt)+"، دون خسارة أي يوم."
+   :calc.kind==="upgrade"
+   ?" ترقية من "+planAr(sub.plan)+": متبقٍ من باقتك الحالية "+calc.remainingDays+" يوم قيمتها "+fmtPrice(calc.credit)+" ر.س تُخصم في الفاتورة. الحساب: "+fmtPrice(base)+" أساسي"+(d>0?" − "+fmtPrice(d)+" كود خصم":"")+" − "+fmtPrice(calc.credit)+" فرق أيام متبقية = "+fmtPrice(price)+" ر.س. تبدأ الترقية عند الاعتماد وتنتهي "+fmtDateOnly(calc.endsAt)+"."
+   :" يبدأ عند اعتماد الإدارة وينتهي "+fmtDateOnly(calc.endsAt)+".";
  if(!await netproConfirm("تأكيد طلب الاشتراك","إنشاء طلب اشتراك "+p.name+" ("+periodAr+") بسعر "+fmtPrice(price)+" ر.س"+
-   (d>0?" بعد خصم كود "+(coupon.code||coupon.id)+" (الأساسي "+fmtPrice(base)+" ر.س)":" بلا خصم")+
-   "؟ لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة.","إنشاء الطلب"))return;
+   (d>0?" بعد خصم كود "+(coupon.code||coupon.id)+" (الأساسي "+fmtPrice(base)+" ر.س)":" بلا خصم")+calcText+
+   " لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة.","إنشاء الطلب"))return;
  cloud().createRequest({tenantId:u.uid,email:u.email,plan:plan,billingPeriod:billingPeriod,
-  basePrice:base,discountAmount:d,price:price,
+  basePrice:base,discountAmount:d,price:price,kind:calc.kind,creditAmount:calc.credit,
+  remainingDays:calc.remainingDays,previousPlan:sub?sub.plan:null,
+  previousEndsAt:calc.previousEndsAt||null,startsAt:calc.startsAt,endsAtPlanned:calc.endsAt,
   coupon:d>0?(coupon.code||coupon.id):null,status:"pending_payment",autoRenew:false})
  .then(function(id){toast("أُنشئ طلب اشتراكك فعليًا برقم "+id+" بانتظار تأكيد التحويل");})
  .catch(function(e){toast("تعذر إنشاء الطلب: "+cloud().errAr(e));});};
@@ -1365,7 +1374,13 @@ window.renderFinance=function(subs,reqs,ledger){
    "</tbody></table></div>":"<p class='text-sm text-slate-500'>لا مشتركين بعد.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>الفواتير (من الطلبات المعتمدة)</h3>"+
   (approved.length?approved.map(function(r,i){var v=vatSplit(Number(r.price)||0);
-    return "<div class='border rounded-lg p-3 text-sm flex flex-wrap gap-3 justify-between'><span><strong>فاتورة NP-INV-"+(i+1)+"</strong> — "+esc(r.email||"")+" — "+esc(planAr(r.plan))+"</span><span>الأساسي "+fmtPrice(v.base)+" + ضريبة "+fmtPrice(v.vat)+" = <strong>"+fmtPrice(Number(r.price)||0)+" ر.س</strong></span></div>";}).join("")
+    return "<div class='border rounded-lg p-3 text-sm flex flex-wrap gap-3 justify-between'><span><strong>فاتورة NP-INV-"+(i+1)+"</strong> — "+esc(r.email||"")+" — "+esc(planAr(r.plan))+
+     (r.kind==="renew"?" (تجديد يبدأ "+esc(fmtDateOnly(r.startsAt))+" وينتهي "+esc(fmtDateOnly(r.endsAtPlanned))+")":
+      r.kind==="upgrade"?" (ترقية من "+esc(planAr(r.previousPlan))+"، متبقٍ "+(r.remainingDays||0)+" يوم)":"")+
+     "</span><span>الأساسي "+fmtPrice(Number(r.basePrice)||v.base)+
+     (Number(r.discountAmount)>0?" − كود خصم "+fmtPrice(Number(r.discountAmount)):"")+
+     (Number(r.creditAmount)>0?" − فرق أيام متبقية "+fmtPrice(Number(r.creditAmount)):"")+
+     " + ضريبة مستخرجة "+fmtPrice(v.vat)+" = <strong>"+fmtPrice(Number(r.price)||0)+" ر.س</strong></span></div>";}).join("")
    :"<p class='text-sm text-slate-500'>لا فواتير بعد؛ تُصدر تلقائيًا عند اعتماد طلب سداد. الضريبة بالرقم الضريبي الصحيح فقط، وفارغ يعني لا ضريبة.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>المصروفات</h3>"+
   "<div class='grid grid-cols-1 sm:grid-cols-3 gap-3'><input id='expTitle' placeholder='بند المصروف' class='px-3 py-2 rounded-lg border text-sm'>"+
@@ -1386,8 +1401,13 @@ window.decideRequest=async function(id,approve){
    approve?"اعتماد وتفعيل":"رفض الطلب",!approve))return;
  var job=cloud().updateRequest(id,{status:approve?"approved":"rejected",decidedAt:new Date().toISOString()});
  if(approve){var days=req.billingPeriod==="annual"?365:req.billingPeriod==="weekly"?7:30;
+  var subRec=(window._adminData&&window._adminData.subs||[]).filter(function(x){return x.id===req.tenantId;})[0];
+  var prevEnd=subRec?parseDateValue(subRec.endsAt||subRec.expiresAt):null;
+  var startMs=req.startsAt&&parseDateValue(req.startsAt)?parseDateValue(req.startsAt).getTime()
+    :(req.kind==="renew"&&prevEnd&&prevEnd.getTime()>Date.now()?prevEnd.getTime():Date.now());
+  var endMs=req.endsAtPlanned&&parseDateValue(req.endsAtPlanned)?parseDateValue(req.endsAtPlanned).getTime():startMs+days*864e5;
   job=job.then(function(){return cloud().updateSubscriber(req.tenantId,{plan:req.plan,status:"active",
-   endsAt:new Date(Date.now()+days*864e5).toISOString()});})
+   startsAt:new Date(startMs).toISOString(),endsAt:new Date(endMs).toISOString()});})
    .then(function(){return cloud().addLedger({type:"income",title:"اشتراك "+planAr(req.plan),amount:Number(req.price)||0,email:req.email||"",requestId:id}).catch(function(){return null;});});}
  job.then(function(){toast(approve?"اعتُمد السداد وفُعّلت الباقة فعليًا":"رُفض الطلب");return loadAdmin();})
  .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
@@ -1532,3 +1552,26 @@ window.applyPlanRules=function(){
   g.textContent="مرحبًا: "+(sub.name||"مشترك")+" — اشتراكك منتهٍ (خدمات مجانية فقط)";
 };
 document.addEventListener("DOMContentLoaded",function(){setTimeout(function(){if(window.applyPlanRules)applyPlanRules();},600);});
+
+// ===== v3.28.11: renewal from previous expiry + upgrade prorated credit =====
+window.planBillingCalc=function(sub,plan,period,priceAfterCoupon){
+ var days=period==="annual"?365:period==="weekly"?7:30;
+ var now=Date.now(),st=subState(sub);
+ var prevEndD=sub?parseDateValue(sub.endsAt||sub.expiresAt):null;
+ var prevEnd=prevEndD?prevEndD.getTime():null;
+ if(st.kind==="active"&&sub.plan===plan&&prevEnd&&prevEnd>now){
+  return {kind:"renew",credit:0,remainingDays:Math.ceil((prevEnd-now)/864e5),
+   previousEndsAt:new Date(prevEnd).toISOString(),
+   startsAt:new Date(prevEnd).toISOString(),
+   endsAt:new Date(prevEnd+days*864e5).toISOString(),finalPrice:priceAfterCoupon};}
+ if(st.kind==="active"&&prevEnd&&prevEnd>now&&(PLAN_RANK[plan]||0)>(PLAN_RANK[sub.plan]||0)){
+  var remaining=Math.ceil((prevEnd-now)/864e5);
+  var curMonthly=(planSettings.plans[sub.plan]||{}).monthly||0;
+  var credit=Math.round(Math.min(priceAfterCoupon,remaining*curMonthly/30)*100)/100;
+  return {kind:"upgrade",credit:credit,remainingDays:remaining,
+   previousEndsAt:new Date(prevEnd).toISOString(),
+   startsAt:new Date(now).toISOString(),
+   endsAt:new Date(now+days*864e5).toISOString(),
+   finalPrice:Math.round((priceAfterCoupon-credit)*100)/100};}
+ return {kind:"new",credit:0,remainingDays:0,previousEndsAt:prevEnd?new Date(prevEnd).toISOString():null,
+  startsAt:new Date(now).toISOString(),endsAt:new Date(now+days*864e5).toISOString(),finalPrice:priceAfterCoupon};};
