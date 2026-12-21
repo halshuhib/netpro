@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetPro | نظام إدارة الاشتراكات والمالية </title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Cairo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#1e1b4b',
+                        },
+                        navy: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f8fafc;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .fade-in { animation: fadeIn 0.25s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area {
+                position: absolute;
+                left: 0; top: 0; width: 100%;
+                background: white !important;
+                padding: 20px !important;
+                box-shadow: none !important;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased overflow-x-hidden">
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <div class="min-h-screen flex flex-col lg:flex-row">
+        
+        <!-- Mobile Header -->
+        <header class="lg:hidden bg-navy-900 text-white p-4 flex items-center justify-between sticky top-0 z-40 shadow-md">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center font-bold text-lg shadow">
+                    <i class="fa-solid fa-wifi"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight">NetPro المالية</h1>
+                    <p id="mobile-vat-label" class="text-[11px] text-amber-300">وضع غير ضريبي (0%)</p>
+                </div>
+            </div>
+            <button onclick="toggleSidebar()" class="p-2 rounded-lg bg-navy-800 hover:bg-slate-700 text-white">
+                <i class="fa-solid fa-bars text-xl"></i>
+            </button>
+        </header>
+
+        <!-- Sidebar Backdrop -->
+        <div id="sidebar-backdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-40 hidden lg:hidden"></div>
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="fixed lg:sticky top-0 right-0 h-screen w-72 bg-navy-900 text-slate-300 z-50 transform translate-x-full lg:translate-x-0 transition-transform duration-300 flex flex-col shadow-xl">
+            <div class="p-6 border-b border-slate-800 flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white text-xl shadow-lg">
+                    <i class="fa-solid fa-wifi"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-white text-lg leading-tight">NetPro <span class="text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded mr-1">المالية</span></h1>
+                    <p class="text-xs text-slate-400 mt-0.5">إدارة اشتراكات البوابة</p>
+                </div>
+            </div>
+
+            <!-- Live Portal Link -->
+            <div class="px-4 py-2.5 mx-4 mt-4 rounded-xl bg-slate-800/80 border border-slate-700/70 flex items-center justify-between text-xs">
+                <a href="https://halshuhib.github.io/netpro/?v=3311" target="_blank" class="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 font-semibold truncate">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    <span>بوابة NetPro المباشرة</span>
+                </a>
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            </div>
+
+            <!-- Navigation -->
+            <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all bg-emerald-600 text-white shadow">
+                    <i class="fa-solid fa-chart-pie w-5 text-center"></i>
+                    <span>لوحة التحكم</span>
+                </button>
+                <button onclick="switchTab('packages')" data-tab="packages" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-slate-800 hover:text-white">
+                    <i class="fa-solid fa-boxes-stacked w-5 text-center"></i>
+                    <span>باقات NetPro</span>
+                </button>
+                <button onclick="switchTab('subscriptions')" data-tab="subscriptions" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-slate-800 hover:text-white">
+                    <i class="fa-solid fa-users w-5 text-center"></i>
+                    <span>المشتركين والاشتراكات</span>
+                </button>
+                <button onclick="switchTab('invoices')" data-tab="invoices" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-slate-800 hover:text-white">
+                    <i class="fa-solid fa-money-bill-transfer w-5 text-center"></i>
+                    <span>الحوالات والفواتير</span>
+                    <span id="nav-pending-count" class="mr-auto text-[11px] bg-amber-500 text-navy-950 font-bold px-2 py-0.5 rounded-full hidden">0</span>
+                </button>
+                <button onclick="switchTab('financials')" data-tab="financials" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-slate-800 hover:text-white">
+                    <i class="fa-solid fa-book-open w-5 text-center"></i>
+                    <span>النظام المالي والقيود</span>
+                </button>
+                <button onclick="switchTab('reports')" data-tab="reports" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-slate-800 hover:text-white">
+                    <i class="fa-solid fa-file-contract w-5 text-center"></i>
+                    <span>التقارير والإقرار الضريبي</span>
+                </button>
+
+                <div class="pt-3 mt-3 border-t border-slate-800 space-y-1">
+                    <button onclick="switchTab('banks')" data-tab="banks" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-slate-800 hover:text-white">
+                        <i class="fa-solid fa-building-columns w-5 text-center"></i>
+                        <span>الحسابات البنكية والمحافظ</span>
+                    </button>
+                    <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:bg-slate-800 hover:text-white">
+                        <i class="fa-solid fa-gears w-5 text-center"></i>
+                        <span>إعدادات المنشأة والضريبة</span>
+                    </button>
+                </div>
+            </nav>
+
+            <!-- Sidebar Footer -->
+            <div class="p-4 border-t border-slate-800 text-xs text-slate-400">
+                <div id="sidebar-company-name" class="font-bold text-slate-100 truncate">بوابة NetPro للإنترنت</div>
+                <div id="sidebar-vat-status" class="mt-1 text-amber-400 font-semibold flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-info"></i> غير مسجل ضريبياً (0%)
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-full overflow-x-hidden">
+            
+            <!-- Global Top Bar -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <h2 id="page-title" class="text-2xl font-extrabold text-slate-900">لوحة التحكم</h2>
+                        <!-- SMART TAX MODE BADGE -->
+                        <span id="global-tax-badge" onclick="switchTab('settings')" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 shadow-sm hover:opacity-90 transition">
+                            <i class="fa-solid fa-toggle-off"></i>
+                            <span>وضع غير ضريبي (0%)</span>
+                        </span>
+                    </div>
+                    <p id="page-subtitle" class="text-sm text-slate-500 mt-1">متابعة اشتراكات بوابة NetPro، طلبات التحويل البنكي، والتقارير المالية.</p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="openNewOrderModal()" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>طلب اشتراك / فاتورة</span>
+                    </button>
+                    <button onclick="resetDemoData()" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-sm font-semibold px-3.5 py-2.5 rounded-xl transition" title="تصفير البيانات المحلية">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 1. DASHBOARD -->
+            <section id="tab-dashboard" class="tab-section fade-in space-y-6">
+                <!-- Smart Tax Banner -->
+                <div id="dashboard-tax-banner"></div>
+
+                <!-- KPIs -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold text-slate-500">إجمالي الإيرادات المؤكدة</span>
+                            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-wallet text-lg"></i></div>
+                        </div>
+                        <div id="kpi-revenue" class="text-2xl font-extrabold text-slate-900">0.00 ر.س</div>
+                        <div class="text-xs text-slate-500 mt-1">صافي المبيعات المحصلة</div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold text-slate-500">الاشتراكات النشطة</span>
+                            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i class="fa-solid fa-users text-lg"></i></div>
+                        </div>
+                        <div id="kpi-active-subs" class="text-2xl font-extrabold text-slate-900">0</div>
+                        <div class="text-xs text-emerald-600 font-semibold mt-1">مفعّلة على بوابة NetPro</div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold text-slate-500">حوالات بانتظار المراجعة</span>
+                            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-clock text-lg"></i></div>
+                        </div>
+                        <div id="kpi-pending-transfers" class="text-2xl font-extrabold text-amber-600">0</div>
+                        <div class="text-xs text-slate-500 mt-1">تحتاج تأكيد استلام الحوالة</div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <span id="kpi-vat-title" class="text-xs font-bold text-slate-500">الضريبة المحصلة (0%)</span>
+                            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-percent text-lg"></i></div>
+                        </div>
+                        <div id="kpi-vat-amount" class="text-2xl font-extrabold text-indigo-700">0.00 ر.س</div>
+                        <div id="kpi-vat-sub" class="text-xs text-slate-500 mt-1">غير مسجل ضريبياً حالياً</div>
+                    </div>
+                </div>
+
+                <!-- Charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <h3 class="font-bold text-slate-800 mb-4">التحصيل حسب وسائل الدفع (البنوك والمحافظ)</h3>
+                        <div class="h-64 relative">
+                            <canvas id="paymentMethodChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <h3 class="font-bold text-slate-800 mb-4">توزيع المشتركين على الباقات</h3>
+                        <div class="h-64 relative flex items-center justify-center">
+                            <canvas id="packageChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pending Transfers Quick Action -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                        <h3 class="font-bold text-slate-800">أحدث طلبات الحوالات والفواتير</h3>
+                        <button onclick="switchTab('invoices')" class="text-xs font-bold text-emerald-600 hover:underline">عرض الكل <i class="fa-solid fa-chevron-left mr-1"></i></button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-right">
+                            <thead class="bg-slate-50 text-slate-500 text-xs">
+                                <tr>
+                                    <th class="px-5 py-3 font-bold">رقم الفاتورة</th>
+                                    <th class="px-5 py-3 font-bold">العميل</th>
+                                    <th class="px-5 py-3 font-bold">الباقة</th>
+                                    <th class="px-5 py-3 font-bold">الحساب / المحفظة</th>
+                                    <th class="px-5 py-3 font-bold">الإجمالي</th>
+                                    <th class="px-5 py-3 font-bold">الحالة</th>
+                                    <th class="px-5 py-3 font-bold text-center">إجراء</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dashboard-recent-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. PACKAGES (NetPro) -->
+            <section id="tab-packages" class="tab-section hidden fade-in space-y-6">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="font-bold text-slate-900">باقات بوابة NetPro</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">السعر شامل الضريبة؛ عند إدخال رقم ضريبي صحيح تُستخرج 15% منه، وبدونه لا ضريبة إطلاقًا.</p>
+                    </div>
+                    <button onclick="openPackageModal()" class="inline-flex items-center justify-center gap-2 bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>إضافة باقة مخصصة</span>
+                    </button>
+                </div>
+                <div id="packages-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"></div>
+            </section>
+
+            <!-- 3. SUBSCRIPTIONS -->
+            <section id="tab-subscriptions" class="tab-section hidden fade-in space-y-6">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                    <div class="flex flex-col sm:flex-row gap-3 flex-1">
+                        <div class="relative flex-1 max-w-md">
+                            <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-3 text-slate-400"></i>
+                            <input type="text" id="sub-search" oninput="renderSubscriptions()" placeholder="بحث باسم المشترك أو رقم الجوال..." class="w-full pr-10 pl-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <select id="sub-filter-status" onchange="renderSubscriptions()" class="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="all">جميع الحالات</option>
+                            <option value="active">نشط</option>
+                            <option value="pending">بانتظار تأكيد التحويل</option>
+                            <option value="expired">منتهي</option>
+                        </select>
+                    </div>
+                    <button onclick="openNewOrderModal()" class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>مشترك جديد</span>
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-right">
+                            <thead class="bg-slate-50 text-slate-500 text-xs">
+                                <tr>
+                                    <th class="px-5 py-3.5 font-bold">المشترك</th>
+                                    <th class="px-5 py-3.5 font-bold">رقم الجوال / اسم المستخدم</th>
+                                    <th class="px-5 py-3.5 font-bold">الباقة</th>
+                                    <th class="px-5 py-3.5 font-bold">تاريخ الانتهاء</th>
+                                    <th class="px-5 py-3.5 font-bold">حالة الاشتراك</th>
+                                    <th class="px-5 py-3.5 font-bold text-center">إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="subscriptions-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. TRANSFERS & INVOICES -->
+            <section id="tab-invoices" class="tab-section hidden fade-in space-y-6">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                    <div class="flex flex-wrap gap-2">
+                        <select id="inv-filter-status" onchange="renderInvoices()" class="px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="all">جميع حالات الحوالات</option>
+                            <option value="waiting">بانتظار التحويل</option>
+                            <option value="reviewing">قيد المراجعة</option>
+                            <option value="paid">مؤكد ومدفوع</option>
+                            <option value="rejected">مرفوض</option>
+                        </select>
+                    </div>
+                    <button onclick="openNewOrderModal()" class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2 rounded-xl transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>تسجيل طلب / حوالة جديدة</span>
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-right">
+                            <thead class="bg-slate-50 text-slate-500 text-xs">
+                                <tr>
+                                    <th class="px-5 py-3.5 font-bold">رقم الفاتورة</th>
+                                    <th class="px-5 py-3.5 font-bold">العميل / المحول</th>
+                                    <th class="px-5 py-3.5 font-bold">وسيلة التحويل</th>
+                                    <th class="px-5 py-3.5 font-bold">رقم المرجع</th>
+                                    <th class="px-5 py-3.5 font-bold">الإجمالي</th>
+                                    <th class="px-5 py-3.5 font-bold">الضريبة</th>
+                                    <th class="px-5 py-3.5 font-bold">الحالة</th>
+                                    <th class="px-5 py-3.5 font-bold text-center">إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="invoices-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. FINANCIALS & JOURNAL ENTRIES -->
+            <section id="tab-financials" class="tab-section hidden fade-in space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <span class="text-xs font-bold text-slate-500">إجمالي إيرادات الاشتراكات (حـ/ 4010)</span>
+                        <div id="fin-rev" class="text-2xl font-extrabold text-slate-900 mt-2">0.00 ر.س</div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <span class="text-xs font-bold text-slate-500">الرصيد المحصل (بنوك + محافظ)</span>
+                        <div id="fin-cash" class="text-2xl font-extrabold text-emerald-700 mt-2">0.00 ر.س</div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <span class="text-xs font-bold text-slate-500">ضريبة القيمة المضافة المستحقة (حـ/ 2150)</span>
+                        <div id="fin-vat" class="text-2xl font-extrabold text-indigo-700 mt-2">0.00 ر.س</div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="p-5 border-b border-slate-100">
+                        <h3 class="font-bold text-slate-800">دفتر القيود المحاسبية التلقائية</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">يتولد قيد مزدوج تلقائياً عند الضغط على "تأكيد استلام الحوالة وتفعيل الاشتراك".</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-right">
+                            <thead class="bg-slate-50 text-slate-500 text-xs">
+                                <tr>
+                                    <th class="px-5 py-3 font-bold">رقم القيد</th>
+                                    <th class="px-5 py-3 font-bold">التاريخ</th>
+                                    <th class="px-5 py-3 font-bold">البيان / المرجع</th>
+                                    <th class="px-5 py-3 font-bold">الحساب</th>
+                                    <th class="px-5 py-3 font-bold">مدين</th>
+                                    <th class="px-5 py-3 font-bold">دائن</th>
+                                </tr>
+                            </thead>
+                            <tbody id="journal-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 6. REPORTS & VAT RETURN -->
+            <section id="tab-reports" class="tab-section hidden fade-in space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-lg">التقارير المالية وملخص الإقرار الضريبي</h3>
+                        <p class="text-xs text-slate-500">تحليل التحصيل حسب الحسابات البنكية والمحافظ، وملخص ضريبة القيمة المضافة.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="exportCSV()" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-bold px-4 py-2 rounded-xl transition">
+                            <i class="fa-solid fa-file-csv text-emerald-600"></i> تصدير CSV
+                        </button>
+                        <button onclick="printSection('vat-summary-card')" class="inline-flex items-center gap-2 bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold px-4 py-2 rounded-xl transition">
+                            <i class="fa-solid fa-print"></i> طباعة الإقرار
+                        </button>
+                    </div>
+                </div>
+
+                <!-- VAT Summary Card -->
+                <div id="vat-summary-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="bg-navy-900 text-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h4 class="font-bold text-base">ملخص الإقرار الضريبي لضريبة القيمة المضافة </h4>
+                            <p id="report-vat-meta" class="text-xs text-slate-300 mt-0.5"></p>
+                        </div>
+                        <span id="report-vat-badge" class="text-xs font-bold px-3 py-1 rounded-full self-start sm:self-center"></span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-right">
+                            <thead class="bg-slate-50 text-slate-600 text-xs">
+                                <tr>
+                                    <th class="px-5 py-3 font-bold">البند</th>
+                                    <th class="px-5 py-3 font-bold">إجمالي المبيعات (ر.س)</th>
+                                    <th class="px-5 py-3 font-bold">مبلغ الضريبة (ر.س)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <tr>
+                                    <td class="px-5 py-4 font-semibold">المبيعات المحصلة الخاضعة للضريبة (15%)</td>
+                                    <td id="rep-taxable-sales" class="px-5 py-4 font-mono font-bold">0.00</td>
+                                    <td id="rep-taxable-vat" class="px-5 py-4 font-mono font-bold text-emerald-700">0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-5 py-4 font-semibold">المبيعات غير الخاضعة / خارج نطاق الضريبة (0%)</td>
+                                    <td id="rep-exempt-sales" class="px-5 py-4 font-mono font-bold">0.00</td>
+                                    <td class="px-5 py-4 font-mono text-slate-400">0.00</td>
+                                </tr>
+                                <tr class="bg-emerald-50/70 font-extrabold text-base">
+                                    <td class="px-5 py-4 text-navy-900">صافي الضريبة المستحقة للهيئة</td>
+                                    <td id="rep-total-sales" class="px-5 py-4 font-mono text-navy-900">0.00</td>
+                                    <td id="rep-total-vat" class="px-5 py-4 font-mono text-emerald-700">0.00 ر.س</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Revenue by Bank / Wallet -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="p-5 border-b border-slate-100">
+                        <h3 class="font-bold text-slate-800">تقرير التحصيل حسب الحساب البنكي / المحفظة الرقمية</h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-right">
+                            <thead class="bg-slate-50 text-slate-500 text-xs">
+                                <tr>
+                                    <th class="px-5 py-3 font-bold">الوسيلة / الحساب</th>
+                                    <th class="px-5 py-3 font-bold">النوع</th>
+                                    <th class="px-5 py-3 font-bold">عدد الحوالات المؤكدة</th>
+                                    <th class="px-5 py-3 font-bold">إجمالي المبلغ المحصل</th>
+                                </tr>
+                            </thead>
+                            <tbody id="report-by-bank" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 7. BANK ACCOUNTS & DIGITAL WALLETS -->
+            <section id="tab-banks" class="tab-section hidden fade-in space-y-6">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="font-bold text-slate-900">الحسابات البنكية والمحافظ الرقمية</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">تظهر الحسابات المفعّلة تلقائياً في طلبات الاشتراك وتذييل الفواتير لتسهيل التحويل اليدوي للمشترك.</p>
+                    </div>
+                    <button onclick="openBankModal()" class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>إضافة حساب بنكي أو محفظة</span>
+                    </button>
+                </div>
+
+                <div id="banks-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+            </section>
+
+            <!-- 8. SETTINGS (COMPANY, SMART TAX, NETPRO PORTAL) -->
+            <section id="tab-settings" class="tab-section hidden fade-in space-y-6">
+                <form onsubmit="saveSettings(event)" class="space-y-6">
+                    <!-- Smart Tax Mode Card -->
+                    <div class="bg-white rounded-2xl p-6 border-2 border-slate-200 shadow-sm">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-xl"><i class="fa-solid fa-shield-halved"></i></div>
+                                <div>
+                                    <h3 class="font-extrabold text-slate-900">وضع الضريبة الذكي </h3>
+                                    <p class="text-xs text-slate-500">اترك الرقم الضريبي فارغاً للعمل بوضع 0% ضريبة، أو أدخل 15 رقماً لتفعيل ضريبة القيمة المضافة 15% ورمز QR فوراً.</p>
+                                </div>
+                            </div>
+                            <span id="settings-tax-indicator" class="text-xs font-bold px-3 py-1.5 rounded-full"></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">الرقم الضريبي (15 رقم — اختياري حالياً)</label>
+                                <input type="text" id="set-vat-number" maxlength="15" oninput="previewSettingsTaxMode()" placeholder="اتركه فارغاً لوضع (غير مسجل ضريبياً 0%)" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" dir="ltr">
+                                <p id="vat-validation-hint" class="text-[11px] text-slate-500 mt-1"></p>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">بادئة ترقيم الفواتير</label>
+                                <input type="text" id="set-inv-prefix" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" dir="ltr">
+                            </div>
+                            <div class="md:col-span-2 flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                                <div>
+                                    <div class="text-sm font-bold text-slate-800">إظهار ملاحظة "المنشأة غير مسجلة في ضريبة القيمة المضافة"</div>
+                                    <div class="text-xs text-slate-500">تظهر في الفاتورة فقط عندما يكون الوضع الضريبي غير مفعل (0%).</div>
+                                </div>
+                                <input type="checkbox" id="set-show-nonvat-note" class="w-5 h-5 accent-emerald-600">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Company Info -->
+                    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                        <h3 class="font-bold text-slate-900 mb-4 pb-3 border-b border-slate-100">بيانات المنشأة (البائع)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم المنشأة / البوابة</label>
+                                <input type="text" id="set-company-name" required class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">السجل التجاري (اختياري)</label>
+                                <input type="text" id="set-cr-number" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" dir="ltr">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">العنوان / المدينة</label>
+                                <input type="text" id="set-address" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- NetPro Portal Integration & JSON Backup -->
+                    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                        <h3 class="font-bold text-slate-900 mb-2">الربط مع بوابة NetPro والنسخ الاحتياطي</h3>
+                        <p class="text-xs text-slate-500 mb-4">الرابط الرسمي للبوابة: <a href="https://halshuhib.github.io/netpro/?v=3311" target="_blank" class="text-emerald-600 font-mono underline" dir="ltr">https://halshuhib.github.io/netpro/?v=3311</a></p>
+                        <div class="flex flex-wrap gap-3">
+                            <button type="button" onclick="exportJSON()" class="inline-flex items-center gap-2 bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
+                                <i class="fa-solid fa-download"></i> تصدير البيانات (JSON)
+                            </button>
+                            <label class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold px-4 py-2.5 rounded-xl cursor-pointer transition">
+                                <i class="fa-solid fa-upload"></i> استيراد بيانات (JSON)
+                                <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button type="submit" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-8 py-3 rounded-xl shadow-md transition">
+                            <i class="fa-solid fa-floppy-disk"></i> حفظ الإعدادات وتطبيقها فوراً
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL: New Order / Subscription / Bank Transfer -->
+    <div id="modal-order" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden my-auto fade-in">
+            <div class="p-5 bg-navy-900 text-white flex items-center justify-between">
+                <h3 class="font-bold text-lg">طلب اشتراك جديد / تسجيل حوالة</h3>
+                <button onclick="closeModal('modal-order')" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <form onsubmit="saveNewOrder(event)" class="p-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">اسم المشترك</label>
+                        <input type="text" id="ord-name" required placeholder="محمد العتيبي" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">رقم الجوال / اسم المستخدم في البوابة</label>
+                        <input type="text" id="ord-phone" required placeholder="05XXXXXXXX" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" dir="ltr">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">اختر الباقة</label>
+                        <select id="ord-pkg" required onchange="updateOrderPricePreview()" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">حساب الاستقبال (بنك / محفظة)</label>
+                        <select id="ord-bank" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                    </div>
+                </div>
+
+                <!-- Dynamic Tax Preview Box -->
+                <div id="ord-price-preview" class="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs flex flex-wrap justify-between items-center gap-2"></div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">اسم المحوّل (اختياري)</label>
+                        <input type="text" id="ord-sender" placeholder="الاسم كما يظهر في الإيصال" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">رقم المرجع / العملية (اختياري)</label>
+                        <input type="text" id="ord-ref" placeholder="مثال: 9948271625" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" dir="ltr">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">تاريخ التحويل</label>
+                        <input type="date" id="ord-date" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">حالة الطلب</label>
+                        <select id="ord-status" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="reviewing">قيد المراجعة (تم إرسال الحوالة)</option>
+                            <option value="waiting">بانتظار التحويل</option>
+                            <option value="paid">مؤكد ومدفوع (تفعيل فوري)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-order')" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">إلغاء</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl">حفظ الطلب وإصدار الفاتورة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Add/Edit Package -->
+    <div id="modal-package" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden fade-in">
+            <div class="p-5 bg-navy-900 text-white flex items-center justify-between">
+                <h3 id="modal-pkg-title" class="font-bold text-lg">إضافة باقة</h3>
+                <button onclick="closeModal('modal-package')" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <form onsubmit="savePackage(event)" class="p-5 space-y-4">
+                <input type="hidden" id="pkg-id">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">اسم الباقة</label>
+                    <input type="text" id="pkg-name" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">السعر الأساسي (ر.س)</label>
+                        <input type="number" id="pkg-price" step="0.01" min="0" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">المدة</label>
+                        <select id="pkg-cycle" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="شهري">شهري</option>
+                            <option value="ربع سنوي">ربع سنوي</option>
+                            <option value="سنوي">سنوي</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">المميزات (ميزة في كل سطر)</label>
+                    <textarea id="pkg-features" rows="3" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-package')" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">إلغاء</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Add/Edit Bank or Digital Wallet -->
+    <div id="modal-bank" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden fade-in">
+            <div class="p-5 bg-navy-900 text-white flex items-center justify-between">
+                <h3 id="modal-bank-title" class="font-bold text-lg">إضافة حساب بنكي / محفظة</h3>
+                <button onclick="closeModal('modal-bank')" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <form onsubmit="saveBank(event)" class="p-5 space-y-4">
+                <input type="hidden" id="bank-id">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">النوع</label>
+                    <select id="bank-type" onchange="toggleBankFields()" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <option value="bank">حساب بنكي</option>
+                        <option value="wallet">محفظة رقمية (STC Pay / UrPay / Barq...)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1" id="bank-provider-label">اسم البنك</label>
+                    <input type="text" id="bank-provider" required placeholder="مثال: مصرف الراجحي / STC Pay" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">اسم المستفيد / صاحب الحساب</label>
+                    <input type="text" id="bank-holder" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1" id="bank-acc-label">رقم الحساب</label>
+                    <input type="text" id="bank-acc" required class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" dir="ltr">
+                </div>
+                <div id="bank-iban-wrapper">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">رقم الآيبان (IBAN)</label>
+                    <input type="text" id="bank-iban" placeholder="SA00 0000 0000 0000 0000 0000" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" dir="ltr">
+                </div>
+                <div class="flex items-center gap-4 text-sm">
+                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="bank-active" checked class="accent-emerald-600 w-4 h-4"> مفعّل</label>
+                    <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="bank-default" class="accent-emerald-600 w-4 h-4"> تعيين كحساب افتراضي</label>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-bank')" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">إلغاء</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Invoice Preview -->
+    <div id="modal-invoice-preview" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden my-auto fade-in">
+            <div class="p-4 bg-navy-900 text-white flex items-center justify-between no-print">
+                <h3 class="font-bold text-base flex items-center gap-2"><i class="fa-solid fa-file-invoice text-emerald-400"></i> معاينة الفاتورة / الإيصال</h3>
+                <div class="flex items-center gap-2">
+                    <button onclick="printSection('invoice-print-content')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg"><i class="fa-solid fa-print ml-1"></i>طباعة</button>
+                    <button onclick="closeModal('modal-invoice-preview')" class="text-slate-300 hover:text-white px-2"><i class="fa-solid fa-xmark text-xl"></i></button>
+                </div>
+            </div>
+            <div id="invoice-print-content" class="p-6 sm:p-8 bg-white text-slate-800"></div>
+        </div>
+    </div>
+
+    <!-- Print Container -->
+    <div id="print-area" class="hidden"></div>
+
+    <script>
+        // ============================================================
+        // 1. DEFAULT STATE & SMART TAX HELPER
+        // ============================================================
+        const STORAGE_KEY = 'netpro_zatca_finance_v2';
+
+        const DEFAULT_STATE = {
+            settings: {
+                companyName: 'بوابة NetPro لخدمات الإنترنت',
+                vatNumber: '', // EMPTY BY DEFAULT => 0% NON-TAX MODE
+                crNumber: '',
+                address: 'المملكة العربية السعودية',
+                invPrefix: 'NP-2026-',
+                showNonVatNote: true
+            },
+            banks: [],
+            packages: [
+                { id: 'pkg-basic', name: 'الباقة الأساسية', price: 29, cycle: 'شهري', features: ['وصول كامل لبوابة NetPro', 'سرعة قياسية مستقرة', 'دعم فني عبر الواتساب'] },
+                { id: 'pkg-silver', name: 'الباقة الفضية', price: 59, cycle: 'شهري', features: ['سرعة مضاعفة وأولوية اتصال', 'جهازين متصلين بنفس الحساب', 'دعم فني سريع'] },
+                { id: 'pkg-gold', name: 'الباقة الذهبية VIP', price: 99, cycle: 'شهري', features: ['أعلى سرعة بدون قيود', 'حتى 4 أجهزة متصلة', 'دعم فني VIP على مدار الساعة'] }
+            ],
+            subscribers: [],
+            invoices: [],
+            journals: []
+        };
+
+        let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || JSON.parse(JSON.stringify(DEFAULT_STATE));
+        let payChart = null, pkgChart = null;
+
+        function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); if(typeof publishPaymentAccountsToPortal==='function')publishPaymentAccountsToPortal(); }
+        function isTaxEnabled() { return /^3\d{13}3$/.test((state.settings.vatNumber || '').trim()); }
+        function getVatRate() { return isTaxEnabled() ? 0.15 : 0; }
+        function fmtSAR(n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ر.س'; }
+
+        function resetDemoData() {
+            state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+            saveState();
+            renderAll();
+            showToast('تمت تصفير البيانات المحلية', 'info');
+        }
+
+        // هيئة الزكاة والضريبة والجمارك TLV Base64 QR
+        function generateZatcaQRBase64(sellerName, vatNumber, timestamp, totalWithVat, vatAmount) {
+            const encoder = new TextEncoder();
+            const tlv = (tag, value) => {
+                const vb = encoder.encode(String(value));
+                const arr = new Uint8Array(2 + vb.length);
+                arr[0] = tag; arr[1] = vb.length; arr.set(vb, 2);
+                return arr;
+            };
+            const parts = [tlv(1, sellerName), tlv(2, vatNumber), tlv(3, timestamp), tlv(4, Number(totalWithVat).toFixed(2)), tlv(5, Number(vatAmount).toFixed(2))];
+            const totalLen = parts.reduce((s, a) => s + a.length, 0);
+            const combined = new Uint8Array(totalLen);
+            let off = 0; parts.forEach(a => { combined.set(a, off); off += a.length; });
+            let bin = ''; combined.forEach(b => bin += String.fromCharCode(b));
+            return btoa(bin);
+        }
+
+        // ============================================================
+        // 2. NAVIGATION, MODALS, TOAST, COPY
+        // ============================================================
+        const TAB_INFO = {
+            dashboard: ['لوحة التحكم', 'متابعة اشتراكات بوابة NetPro، طلبات التحويل البنكي، والتقارير المالية.'],
+            packages: ['باقات NetPro', 'إدارة باقات البوابة (الأساسية، الفضية، الذهبية VIP) والباقات المخصصة.'],
+            subscriptions: ['المشتركين والاشتراكات', 'متابعة تواريخ الانتهاء وحالة تفعيل كل مشترك.'],
+            invoices: ['طلبات الحوالات والفواتير', 'مراجعة التحويلات البنكية وتأكيدها لإصدار الفاتورة وتفعيل الاشتراك.'],
+            financials: ['النظام المالي والقيود', 'قيود اليومية المزدوجة التلقائية عند تأكيد الحوالات.'],
+            reports: ['التقارير والإقرار الضريبي', 'تقرير التحصيل حسب البنك/المحفظة وملخص ضريبة القيمة المضافة.'],
+            banks: ['الحسابات البنكية والمحافظ الرقمية', 'إدارة حسابات الاستقبال التي تظهر للمشتركين عند التحويل.'],
+            settings: ['إعدادات المنشأة والضريبة ', 'تفعيل/تعطيل الضريبة تلقائياً عبر الرقم الضريبي والربط مع NetPro.']
+        };
+
+        function switchTab(id) {
+            document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`tab-${id}`).classList.remove('hidden');
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === id) {
+                    btn.classList.add('bg-emerald-600', 'text-white', 'shadow');
+                    btn.classList.remove('hover:bg-slate-800', 'hover:text-white');
+                } else {
+                    btn.classList.remove('bg-emerald-600', 'text-white', 'shadow');
+                    btn.classList.add('hover:bg-slate-800', 'hover:text-white');
+                }
+            });
+            document.getElementById('page-title').textContent = TAB_INFO[id][0];
+            document.getElementById('page-subtitle').textContent = TAB_INFO[id][1];
+            const sb = document.getElementById('sidebar');
+            if (!sb.classList.contains('translate-x-full') && window.innerWidth < 1024) toggleSidebar();
+            if (id === 'dashboard') setTimeout(renderCharts, 50);
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('translate-x-full');
+            document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+        }
+        function openModal(id) { const m = document.getElementById(id); m.classList.remove('hidden'); m.classList.add('flex'); }
+        function closeModal(id) { const m = document.getElementById(id); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+        function showToast(msg, type = 'success') {
+            const c = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-navy-900';
+            el.className = `${bg} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold flex items-center gap-2 pointer-events-auto fade-in`;
+            el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info'}"></i><span>${msg}</span>`;
+            c.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        function copyText(text, label = 'النص') {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            showToast(`تم نسخ ${label} بنجاح`, 'info');
+        }
+
+        function printSection(id) {
+            const area = document.getElementById('print-area');
+            area.innerHTML = document.getElementById(id).innerHTML;
+            area.classList.remove('hidden');
+            window.print();
+            area.classList.add('hidden');
+        }
+
+        // ============================================================
+        // 3. RENDER ALL
+        // ============================================================
+        function renderAll() {
+            renderTaxBadges();
+            renderDashboard();
+            renderPackages();
+            renderSubscriptions();
+            renderInvoices();
+            renderFinancials();
+            renderReports();
+            renderBanks();
+            renderSettings();
+        }
+
+        function renderTaxBadges() {
+            const taxOn = isTaxEnabled();
+            const badge = document.getElementById('global-tax-badge');
+            const sbStatus = document.getElementById('sidebar-vat-status');
+            const mobLabel = document.getElementById('mobile-vat-label');
+            document.getElementById('sidebar-company-name').textContent = state.settings.companyName;
+
+            if (taxOn) {
+                badge.className = 'cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-sm hover:opacity-90 transition';
+                badge.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>ضريبة القيمة المضافة مفعلة (15%)</span>';
+                sbStatus.className = 'mt-1 text-emerald-400 font-semibold flex items-center gap-1.5';
+                sbStatus.innerHTML = `<i class="fa-solid fa-check-double"></i> مسجل ضريبياً (15%)`;
+                mobLabel.className = 'text-[11px] text-emerald-400 font-bold';
+                mobLabel.textContent = 'ضريبة مفعلة (15%)';
+            } else {
+                badge.className = 'cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 shadow-sm hover:opacity-90 transition';
+                badge.innerHTML = '<i class="fa-solid fa-toggle-off"></i><span>وضع غير ضريبي (0%)</span>';
+                sbStatus.className = 'mt-1 text-amber-400 font-semibold flex items-center gap-1.5';
+                sbStatus.innerHTML = `<i class="fa-solid fa-circle-info"></i> غير مسجل ضريبياً (0%)`;
+                mobLabel.className = 'text-[11px] text-amber-300';
+                mobLabel.textContent = 'وضع غير ضريبي (0%)';
+            }
+
+            const pendingCount = state.invoices.filter(i => i.status === 'reviewing' || i.status === 'waiting').length;
+            const navBadge = document.getElementById('nav-pending-count');
+            if (pendingCount > 0) {
+                navBadge.textContent = pendingCount;
+                navBadge.classList.remove('hidden');
+            } else {
+                navBadge.classList.add('hidden');
+            }
+        }
+
+        // --- DASHBOARD ---
+        function renderDashboard() {
+            const taxOn = isTaxEnabled();
+            const paidInvs = state.invoices.filter(i => i.status === 'paid');
+            const totalRev = paidInvs.reduce((s, i) => s + i.amount, 0);
+            const totalVat = paidInvs.reduce((s, i) => s + i.vat, 0);
+            const pendingCount = state.invoices.filter(i => i.status === 'reviewing' || i.status === 'waiting').length;
+            const activeSubs = state.subscribers.filter(s => s.status === 'active').length;
+
+            document.getElementById('kpi-revenue').textContent = fmtSAR(totalRev);
+            document.getElementById('kpi-active-subs').textContent = activeSubs;
+            document.getElementById('kpi-pending-transfers').textContent = pendingCount;
+            document.getElementById('kpi-vat-title').textContent = taxOn ? 'الضريبة المحصلة (15%)' : 'الضريبة المحصلة (0%)';
+            document.getElementById('kpi-vat-amount').textContent = fmtSAR(totalVat);
+            document.getElementById('kpi-vat-sub').textContent = taxOn ? 'جاهزة للإقرار الضريبي' : 'غير مسجل ضريبياً حالياً';
+
+            document.getElementById('dashboard-tax-banner').innerHTML = taxOn
+                ? `<div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                     <div class="flex items-center gap-3">
+                       <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center"><i class="fa-solid fa-shield-halved"></i></div>
+                       <div><div class="text-sm font-extrabold text-emerald-900">النظام يعمل في الوضع الضريبي الكامل (هيئة الزكاة والضريبة والجمارك 15%)</div><div class="text-xs text-emerald-700">الرقم الضريبي: <span class="font-mono font-bold">${state.settings.vatNumber}</span> — تُصدر الفواتير مع رمز QR بصيغة TLV Base64.</div></div>
+                     </div>
+                   </div>`
+                : `<div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                     <div class="flex items-center gap-3">
+                       <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-receipt"></i></div>
+                       <div><div class="text-sm font-extrabold text-amber-900">الوضع الحالي: غير مسجل ضريبياً (0% ضريبة)</div><div class="text-xs text-amber-800">تُصدر الفواتير باسم "فاتورة مبيعات / إيصال سداد". بمجرد إضافة الرقم الضريبي في الإعدادات سيتفعل نظام 15% ورمز QR تلقائياً.</div></div>
+                     </div>
+                     <button onclick="switchTab('settings')" class="text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl whitespace-nowrap">إضافة الرقم الضريبي</button>
+                   </div>`;
+
+            const tbody = document.getElementById('dashboard-recent-body');
+            tbody.innerHTML = state.invoices.slice(0, 5).map(inv => {
+                const bank = state.banks.find(b => b.id === inv.bankId);
+                return `<tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3 font-mono font-bold text-navy-900">${inv.id}</td>
+                    <td class="px-5 py-3 font-semibold">${inv.customerName}</td>
+                    <td class="px-5 py-3">${inv.pkgName}</td>
+                    <td class="px-5 py-3 text-xs">${bank ? bank.provider : '-'}</td>
+                    <td class="px-5 py-3 font-bold">${fmtSAR(inv.total)}</td>
+                    <td class="px-5 py-3">${getStatusBadge(inv.status)}</td>
+                    <td class="px-5 py-3 text-center">
+                        ${inv.status !== 'paid' && inv.status !== 'rejected'
+                            ? `<button onclick="confirmTransfer('${inv.id}')" class="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">تأكيد</button>`
+                            : `<button onclick="previewInvoice('${inv.id}')" class="text-xs font-bold text-indigo-600 hover:underline">عرض</button>`}
+                    </td>
+                </tr>`;
+            }).join('');
+            renderCharts();
+        }
+
+        function renderCharts() {
+            const pCanvas = document.getElementById('paymentMethodChart');
+            const pkCanvas = document.getElementById('packageChart');
+            if (!pCanvas || !pkCanvas) return;
+            if (payChart) payChart.destroy();
+            if (pkgChart) pkgChart.destroy();
+
+            const bankLabels = state.banks.map(b => b.provider);
+            const bankTotals = state.banks.map(b => state.invoices.filter(i => i.status === 'paid' && i.bankId === b.id).reduce((s, i) => s + i.total, 0));
+            payChart = new Chart(pCanvas, {
+                type: 'bar',
+                data: { labels: bankLabels, datasets: [{ label: 'إجمالي التحصيل (ر.س)', data: bankTotals, backgroundColor: '#059669', borderRadius: 8 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+            });
+
+            const pkgLabels = state.packages.map(p => p.name);
+            const pkgCounts = state.packages.map(p => state.subscribers.filter(s => s.pkgId === p.id).length);
+            pkgChart = new Chart(pkCanvas, {
+                type: 'doughnut',
+                data: { labels: pkgLabels, datasets: [{ data: pkgCounts, backgroundColor: ['#0f172a', '#059669', '#4f46e5', '#f59e0b'], borderWidth: 2, borderColor: '#fff' }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { family: 'Cairo' } } } } }
+            });
+        }
+
+        // --- PACKAGES ---
+        function renderPackages() {
+            const taxOn = isTaxEnabled();
+            const rate = getVatRate();
+            document.getElementById('packages-grid').innerHTML = state.packages.map(pkg => {
+                const total = pkg.price; const vat = rate? total*15/115 : 0;
+                const count = state.subscribers.filter(s => s.pkgId === pkg.id).length;
+                return `<div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 flex flex-col">
+                    <div class="flex items-start justify-between mb-3">
+                        <div>
+                            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">${pkg.cycle}</span>
+                            <h4 class="text-xl font-extrabold text-navy-900 mt-2">${pkg.name}</h4>
+                        </div>
+                        <span class="text-xs font-bold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">${count} مشترك</span>
+                    </div>
+                    <div class="mb-4 pb-4 border-b border-slate-100">
+                        <div class="text-3xl font-extrabold text-emerald-700">${total.toFixed(2)} <span class="text-sm font-semibold text-slate-500">ر.س</span></div>
+                        <div class="text-xs text-slate-500 mt-1">${taxOn ? `شامل الضريبة، المستخرجة منه: ${vat.toFixed(2)} ر.س` : 'غير شامل ضريبة (0% حالياً)'}</div>
+                    </div>
+                    <ul class="space-y-2 text-sm text-slate-600 mb-5 flex-1">
+                        ${(pkg.features || []).map(f => `<li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-600"></i><span>${f}</span></li>`).join('')}
+                    </ul>
+                    <div class="flex gap-2">
+                        <button onclick="openPackageModal('${pkg.id}')" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold py-2 rounded-xl">تعديل</button>
+                        <button onclick="deletePackage('${pkg.id}')" class="px-3.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function openPackageModal(id = null) {
+            document.getElementById('pkg-id').value = id || '';
+            if (id) {
+                const p = state.packages.find(x => x.id === id);
+                document.getElementById('modal-pkg-title').textContent = 'تعديل الباقة';
+                document.getElementById('pkg-name').value = p.name;
+                document.getElementById('pkg-price').value = p.price;
+                document.getElementById('pkg-cycle').value = p.cycle;
+                document.getElementById('pkg-features').value = (p.features || []).join('\n');
+            } else {
+                document.getElementById('modal-pkg-title').textContent = 'إضافة باقة جديدة';
+                document.getElementById('pkg-name').value = '';
+                document.getElementById('pkg-price').value = '';
+                document.getElementById('pkg-cycle').value = 'شهري';
+                document.getElementById('pkg-features').value = '';
+            }
+            openModal('modal-package');
+        }
+
+        function savePackage(e) {
+            e.preventDefault();
+            const id = document.getElementById('pkg-id').value;
+            const data = {
+                id: id || 'pkg-' + Date.now(),
+                name: document.getElementById('pkg-name').value.trim(),
+                price: parseFloat(document.getElementById('pkg-price').value),
+                cycle: document.getElementById('pkg-cycle').value,
+                features: document.getElementById('pkg-features').value.split('\n').map(s => s.trim()).filter(Boolean)
+            };
+            if (id) {
+                const idx = state.packages.findIndex(x => x.id === id);
+                if (idx > -1) state.packages[idx] = data;
+            } else state.packages.push(data);
+            saveState(); closeModal('modal-package'); renderAll(); showToast('تم حفظ الباقة بنجاح');
+        }
+
+        function deletePackage(id) {
+            if (state.subscribers.some(s => s.pkgId === id)) return showToast('لا يمكن حذف باقة مرتبطة بمشتركين', 'error');
+            state.packages = state.packages.filter(x => x.id !== id);
+            saveState(); renderAll(); showToast('تم حذف الباقة', 'info');
+        }
+
+        // --- SUBSCRIPTIONS ---
+        function renderSubscriptions() {
+            const q = (document.getElementById('sub-search').value || '').toLowerCase();
+            const fSt = document.getElementById('sub-filter-status').value;
+            const list = state.subscribers.filter(s => (s.name.toLowerCase().includes(q) || s.phone.includes(q)) && (fSt === 'all' || s.status === fSt));
+            const badges = {
+                active: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700">نشط ومفعّل</span>',
+                pending: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-700">بانتظار تأكيد الحوالة</span>',
+                expired: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-rose-50 text-rose-700">منتهي</span>'
+            };
+            document.getElementById('subscriptions-table-body').innerHTML = list.map(s => {
+                const pkg = state.packages.find(p => p.id === s.pkgId) || { name: '-' };
+                return `<tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3.5 font-bold text-slate-900">${s.name}</td>
+                    <td class="px-5 py-3.5 font-mono text-xs" dir="ltr">${s.phone}</td>
+                    <td class="px-5 py-3.5 font-semibold text-navy-900">${pkg.name}</td>
+                    <td class="px-5 py-3.5 font-mono text-xs">${s.endDate}</td>
+                    <td class="px-5 py-3.5">${badges[s.status] || s.status}</td>
+                    <td class="px-5 py-3.5 text-center">
+                        <button onclick="openNewOrderModal('${s.id}')" class="text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg">تجديد</button>
+                    </td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-400">لا توجد نتائج</td></tr>';
+        }
+
+        // --- ORDERS, TRANSFERS & INVOICES ---
+        function getStatusBadge(st) {
+            const map = {
+                paid: '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700"><i class="fa-solid fa-check-circle"></i> مؤكد ومدفوع</span>',
+                reviewing: '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-50 text-amber-700"><i class="fa-solid fa-magnifying-glass"></i> قيد المراجعة</span>',
+                waiting: '<span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-slate-100 text-slate-700">بانتظار التحويل</span>',
+                rejected: '<span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-rose-50 text-rose-700">مرفوض</span>'
+            };
+            return map[st] || st;
+        }
+
+        function renderInvoices() {
+            const fSt = document.getElementById('inv-filter-status').value;
+            const list = state.invoices.filter(i => fSt === 'all' || i.status === fSt);
+            document.getElementById('invoices-table-body').innerHTML = list.map(inv => {
+                const bank = state.banks.find(b => b.id === inv.bankId);
+                return `<tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3.5 font-mono font-bold text-navy-900">${inv.id}</td>
+                    <td class="px-5 py-3.5">
+                        <div class="font-bold">${inv.customerName}</div>
+                        <div class="text-xs text-slate-500">المحول: ${inv.senderName || '-'}</div>
+                    </td>
+                    <td class="px-5 py-3.5 text-xs font-semibold">${bank ? `${bank.provider} (${bank.type === 'bank' ? 'بنك' : 'محفظة'})` : '-'}</td>
+                    <td class="px-5 py-3.5 font-mono text-xs" dir="ltr">${inv.refNum || '—'}</td>
+                    <td class="px-5 py-3.5 font-mono font-bold text-navy-900">${fmtSAR(inv.total)}</td>
+                    <td class="px-5 py-3.5 font-mono text-xs ${inv.vat > 0 ? 'text-emerald-700 font-bold' : 'text-slate-400'}">${inv.vat > 0 ? fmtSAR(inv.vat) : '0%'}</td>
+                    <td class="px-5 py-3.5">${getStatusBadge(inv.status)}</td>
+                    <td class="px-5 py-3.5 text-center">
+                        <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                            ${(inv.status === 'reviewing' || inv.status === 'waiting') ? `<button onclick="confirmTransfer('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="تأكيد استلام الحوالة وتفعيل الاشتراك">تأكيد الحوالة</button>` : ''}
+                            <button onclick="previewInvoice('${inv.id}')" class="px-2.5 py-1.5 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded-lg"><i class="fa-solid fa-print"></i></button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="8" class="text-center py-8 text-slate-400">لا توجد فواتير أو حوالات</td></tr>';
+        }
+
+        function openNewOrderModal(existingSubId = null) {
+            const pkgSel = document.getElementById('ord-pkg');
+            pkgSel.innerHTML = state.packages.map(p => `<option value="${p.id}">${p.name} - ${p.price} ر.س (${p.cycle})</option>`).join('');
+            const activeBanks = state.banks.filter(b => b.active);
+            const bankSel = document.getElementById('ord-bank');
+            bankSel.innerHTML = activeBanks.map(b => `<option value="${b.id}" ${b.isDefault ? 'selected' : ''}>${b.provider} (${b.type === 'bank' ? 'بنك' : 'محفظة'})</option>`).join('');
+
+            if (existingSubId) {
+                const s = state.subscribers.find(x => x.id === existingSubId);
+                document.getElementById('ord-name').value = s.name;
+                document.getElementById('ord-phone').value = s.phone;
+                pkgSel.value = s.pkgId;
+            } else {
+                document.getElementById('ord-name').value = '';
+                document.getElementById('ord-phone').value = '';
+            }
+            document.getElementById('ord-sender').value = '';
+            document.getElementById('ord-ref').value = '';
+            document.getElementById('ord-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('ord-status').value = 'reviewing';
+            updateOrderPricePreview();
+            openModal('modal-order');
+        }
+
+        function updateOrderPricePreview() {
+            const pkg = state.packages.find(p => p.id === document.getElementById('ord-pkg').value);
+            if (!pkg) return;
+            const rate = getVatRate();
+            const vat = Number((rate? pkg.price*15/115:0).toFixed(2));
+            const total = Number(pkg.price.toFixed(2));
+            document.getElementById('ord-price-preview').innerHTML = isTaxEnabled()
+                ? `<span>الأساسي: <strong>${pkg.price.toFixed(2)} ر.س</strong></span><span>الضريبة (15%): <strong>${vat.toFixed(2)} ر.س</strong></span><span class="text-emerald-800 font-extrabold text-sm">الإجمالي: ${total.toFixed(2)} ر.س</span>`
+                : `<span>وضع غير ضريبي (0%): <strong>لا توجد ضريبة مضافة</strong></span><span class="text-emerald-800 font-extrabold text-sm">الإجمالي: ${total.toFixed(2)} ر.س</span>`;
+        }
+
+        function saveNewOrder(e) {
+            e.preventDefault();
+            const name = document.getElementById('ord-name').value.trim();
+            const phone = document.getElementById('ord-phone').value.trim();
+            const pkgId = document.getElementById('ord-pkg').value;
+            const bankId = document.getElementById('ord-bank').value;
+            const senderName = document.getElementById('ord-sender').value.trim();
+            const refNum = document.getElementById('ord-ref').value.trim();
+            const transferDate = document.getElementById('ord-date').value;
+            const status = document.getElementById('ord-status').value;
+
+            const pkg = state.packages.find(p => p.id === pkgId);
+            const rate = getVatRate();
+            const vat = Number((rate? pkg.price*15/115:0).toFixed(2));
+            const total = Number(pkg.price.toFixed(2));
+
+            const end = new Date();
+            end.setMonth(end.getMonth() + (pkg.cycle === 'سنوي' ? 12 : pkg.cycle === 'ربع سنوي' ? 3 : 1));
+            const subId = 'sub-' + Date.now();
+            state.subscribers.unshift({
+                id: subId, name, phone, pkgId,
+                status: status === 'paid' ? 'active' : 'pending',
+                endDate: end.toISOString().split('T')[0]
+            });
+
+            const invId = `${state.settings.invPrefix}${String(state.invoices.length + 1).padStart(4, '0')}`;
+            const inv = {
+                id: invId, subId, customerName: name, phone, pkgName: pkg.name, bankId,
+                senderName, refNum, transferDate,
+                amount: pkg.price, vatRate: rate, vat, total,
+                status, date: new Date().toISOString()
+            };
+            state.invoices.unshift(inv);
+
+            if (status === 'paid') createJournalForInvoice(inv);
+
+            saveState(); closeModal('modal-order'); renderAll();
+            showToast(status === 'paid' ? 'تم تسجيل الطلب وتأكيد السداد وتوليد القيد المحاسبي' : 'تم تسجيل طلب الحوالة وهو الآن بانتظار التأكيد');
+        }
+
+        function confirmTransfer(invId) {
+            const inv = state.invoices.find(i => i.id === invId);
+            if (!inv) return;
+            inv.status = 'paid';
+            const sub = state.subscribers.find(s => s.id === inv.subId);
+            if (sub) sub.status = 'active';
+            createJournalForInvoice(inv);
+            saveState(); renderAll();
+            if(typeof notifyPortalSubscriptionActivated==='function')notifyPortalSubscriptionActivated(inv);
+            showToast(`تم تأكيد استلام الحوالة للفاتورة ${inv.id} وتفعيل الاشتراك وتوليد القيد!`);
+        }
+
+        function createJournalForInvoice(inv) {
+            const bank = state.banks.find(b => b.id === inv.bankId);
+            const bankAccName = bank ? `${bank.type === 'bank' ? 'بنك' : 'محفظة'}: ${bank.provider}` : 'البنك / المحفظة';
+            const lines = [
+                { acc: bankAccName, debit: inv.total, credit: 0 },
+                { acc: 'إيرادات اشتراكات NetPro', debit: 0, credit: Number((inv.total-(inv.vat||0)).toFixed(2)) }
+            ];
+            if (inv.vat > 0) lines.push({ acc: 'ضريبة القيمة المضافة المستحقة (15%)', debit: 0, credit: inv.vat });
+
+            state.journals.unshift({
+                id: 'JRN-' + (1001 + state.journals.length),
+                date: new Date().toISOString().split('T')[0],
+                ref: `${inv.id} - ${inv.customerName} (${bank ? bank.provider : ''})`,
+                lines
+            });
+        }
+
+        function previewInvoice(invId) {
+            const inv = state.invoices.find(i => i.id === invId);
+            if (!inv) return;
+            const bank = state.banks.find(b => b.id === inv.bankId);
+            const taxInv = inv.vat > 0 || isTaxEnabled();
+            const invTitle = taxInv ? 'فاتورة ضريبية مبسطة' : 'فاتورة مبيعات / إيصال سداد';
+            const qrData = taxInv && isTaxEnabled()
+                ? generateZatcaQRBase64(state.settings.companyName, state.settings.vatNumber, inv.date, inv.total, inv.vat)
+                : null;
+
+            const content = document.getElementById('invoice-print-content');
+            content.innerHTML = `
+                <div class="flex flex-col sm:flex-row justify-between items-start gap-4 border-b-2 border-navy-900 pb-5 mb-5">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-navy-900">${state.settings.companyName}</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">${state.settings.address || ''}</p>
+                        ${isTaxEnabled() ? `<div class="text-xs mt-2 font-bold">الرقم الضريبي: <span class="font-mono" dir="ltr">${state.settings.vatNumber}</span></div>` : ''}
+                        ${state.settings.crNumber ? `<div class="text-xs text-slate-600">السجل التجاري: <span class="font-mono" dir="ltr">${state.settings.crNumber}</span></div>` : ''}
+                    </div>
+                    <div class="text-left">
+                        <span class="inline-block px-3 py-1 rounded-lg text-sm font-extrabold ${taxInv ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-800'}">${invTitle}</span>
+                        <div class="text-sm font-mono font-bold mt-2"># ${inv.id}</div>
+                        <div class="text-xs text-slate-500" dir="ltr">${inv.date.replace('T', ' ').substring(0, 16)}</div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 rounded-xl p-4 mb-5 text-sm border border-slate-200">
+                    <div>
+                        <div class="text-xs text-slate-500 font-bold mb-1">بيانات المشترك</div>
+                        <div class="font-bold">${inv.customerName}</div>
+                        <div class="text-xs font-mono text-slate-600" dir="ltr">${inv.phone}</div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-bold mb-1">حالة السداد والتحويل</div>
+                        <div>${getStatusBadge(inv.status)}</div>
+                        ${inv.refNum ? `<div class="text-xs mt-1">مرجع الحوالة: <span class="font-mono font-semibold">${inv.refNum}</span></div>` : ''}
+                    </div>
+                </div>
+
+                <table class="w-full text-sm text-right border border-slate-200 rounded-xl overflow-hidden mb-5">
+                    <thead class="bg-navy-900 text-white text-xs">
+                        <tr>
+                            <th class="p-3">الباقة / الوصف</th>
+                            <th class="p-3">السعر</th>
+                            <th class="p-3">الضريبة</th>
+                            <th class="p-3">الإجمالي</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-t border-slate-200">
+                            <td class="p-3 font-bold">اشتراك ${inv.pkgName}</td>
+                            <td class="p-3 font-mono">${inv.amount.toFixed(2)} ر.س</td>
+                            <td class="p-3 font-mono">${inv.vat > 0 ? inv.vat.toFixed(2) + ' ر.س (15%)' : '0.00 ر.س (0%)'}</td>
+                            <td class="p-3 font-mono font-bold">${inv.total.toFixed(2)} ر.س</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="flex flex-col sm:flex-row justify-between items-center gap-5 pt-4 border-t border-slate-200">
+                    <div>
+                        ${qrData ? `<div class="flex items-center gap-3"><div id="inv-qr-box" class="p-2 border border-slate-200 rounded-xl bg-white"></div><div class="text-[11px] text-slate-500 max-w-[180px]"><strong>رمز QR </strong><br>مشفر بصيغة TLV Base64.</div></div>`
+                                 : (state.settings.showNonVatNote ? `<div class="text-xs bg-amber-50 text-amber-800 border border-amber-200 px-3 py-2 rounded-xl font-semibold"><i class="fa-solid fa-circle-info ml-1"></i>ملاحظة: المنشأة غير مسجلة في ضريبة القيمة المضافة حالياً (0%).</div>` : '')}
+                    </div>
+                    <div class="w-full sm:w-64 space-y-1.5 text-sm">
+                        <div class="flex justify-between"><span>المبلغ الأساسي:</span><span class="font-mono">${inv.amount.toFixed(2)} ر.س</span></div>
+                        <div class="flex justify-between"><span>الضريبة (${inv.vat > 0 ? '15%' : '0%'}):</span><span class="font-mono">${inv.vat.toFixed(2)} ر.س</span></div>
+                        <div class="flex justify-between font-extrabold text-base text-navy-900 pt-2 border-t border-slate-200">
+                            <span>الإجمالي النهائي:</span><span class="font-mono text-emerald-700">${inv.total.toFixed(2)} ر.س</span>
+                        </div>
+                    </div>
+                </div>
+
+                ${bank ? `<div class="mt-6 pt-4 border-t border-dashed border-slate-300 text-xs text-slate-600 bg-slate-50 p-3.5 rounded-xl">
+                    <div class="font-bold text-navy-900 mb-1"><i class="fa-solid fa-building-columns ml-1"></i> بيانات حساب استقبال الدفع (${bank.provider})</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        <div>المستفيد: <strong>${bank.holder}</strong></div>
+                        <div>${bank.type === 'bank' ? 'رقم الحساب' : 'رقم المحفظة'}: <span class="font-mono font-bold" dir="ltr">${bank.accNumber}</span></div>
+                        ${bank.iban ? `<div class="sm:col-span-2">الآيبان (IBAN): <span class="font-mono font-bold" dir="ltr">${bank.iban}</span></div>` : ''}
+                    </div>
+                </div>` : ''}
+            `;
+
+            openModal('modal-invoice-preview');
+            if (qrData) {
+                setTimeout(() => {
+                    const box = document.getElementById('inv-qr-box');
+                    box.innerHTML = '';
+                    new QRCode(box, { text: qrData, width: 96, height: 96, correctLevel: QRCode.CorrectLevel.M });
+                }, 50);
+            }
+        }
+
+        // --- FINANCIALS ---
+        function renderFinancials() {
+            const paid = state.invoices.filter(i => i.status === 'paid');
+            document.getElementById('fin-rev').textContent = fmtSAR(paid.reduce((s, i) => s + i.amount, 0));
+            document.getElementById('fin-cash').textContent = fmtSAR(paid.reduce((s, i) => s + i.total, 0));
+            document.getElementById('fin-vat').textContent = fmtSAR(paid.reduce((s, i) => s + i.vat, 0));
+
+            document.getElementById('journal-table-body').innerHTML = state.journals.map(j =>
+                j.lines.map((l, idx) => `<tr class="hover:bg-slate-50 ${idx === 0 ? 'border-t-2 border-slate-200' : ''}">
+                    <td class="px-5 py-2.5 font-mono text-xs font-bold">${idx === 0 ? j.id : ''}</td>
+                    <td class="px-5 py-2.5 text-xs text-slate-500">${idx === 0 ? j.date : ''}</td>
+                    <td class="px-5 py-2.5 text-xs font-semibold text-slate-700">${idx === 0 ? j.ref : ''}</td>
+                    <td class="px-5 py-2.5 text-sm ${l.credit > 0 ? 'pr-8 text-slate-600' : 'font-bold text-slate-900'}">${l.acc}</td>
+                    <td class="px-5 py-2.5 font-mono text-sm ${l.debit > 0 ? 'text-emerald-700 font-bold' : 'text-slate-300'}">${l.debit > 0 ? l.debit.toFixed(2) : '—'}</td>
+                    <td class="px-5 py-2.5 font-mono text-sm ${l.credit > 0 ? 'text-navy-900 font-bold' : 'text-slate-300'}">${l.credit > 0 ? l.credit.toFixed(2) : '—'}</td>
+                </tr>`).join('')
+            ).join('');
+        }
+
+        // --- REPORTS ---
+        function renderReports() {
+            const taxOn = isTaxEnabled();
+            const paid = state.invoices.filter(i => i.status === 'paid');
+            const taxableSales = paid.filter(i => i.vat > 0).reduce((s, i) => s + i.amount, 0);
+            const taxableVat = paid.filter(i => i.vat > 0).reduce((s, i) => s + i.vat, 0);
+            const exemptSales = paid.filter(i => i.vat === 0).reduce((s, i) => s + i.amount, 0);
+
+            document.getElementById('report-vat-meta').textContent = taxOn
+                ? `${state.settings.companyName} | الرقم الضريبي: ${state.settings.vatNumber}`
+                : `${state.settings.companyName} | غير مسجل ضريبياً حالياً (0%)`;
+            const badge = document.getElementById('report-vat-badge');
+            badge.className = `text-xs font-bold px-3 py-1 rounded-full self-start sm:self-center ${taxOn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
+            badge.textContent = taxOn ? 'الضريبة مفعلة (15%)' : 'غير مفعل (0%)';
+
+            document.getElementById('rep-taxable-sales').textContent = taxableSales.toFixed(2);
+            document.getElementById('rep-taxable-vat').textContent = taxableVat.toFixed(2);
+            document.getElementById('rep-exempt-sales').textContent = exemptSales.toFixed(2);
+            document.getElementById('rep-total-sales').textContent = (taxableSales + exemptSales).toFixed(2);
+            document.getElementById('rep-total-vat').textContent = fmtSAR(taxableVat);
+
+            document.getElementById('report-by-bank').innerHTML = state.banks.map(b => {
+                const invs = paid.filter(i => i.bankId === b.id);
+                const sum = invs.reduce((s, i) => s + i.total, 0);
+                return `<tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3.5 font-bold">${b.provider}</td>
+                    <td class="px-5 py-3.5 text-xs">${b.type === 'bank' ? 'حساب بنكي' : 'محفظة رقمية'}</td>
+                    <td class="px-5 py-3.5">${invs.length}</td>
+                    <td class="px-5 py-3.5 font-mono font-bold text-emerald-700">${fmtSAR(sum)}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function exportCSV() {
+            let csv = '\uFEFFرقم الفاتورة,العميل,الباقة,السعر,الضريبة,الإجمالي,الحالة\n';
+            state.invoices.forEach(i => csv += `${i.id},${i.customerName},${i.pkgName},${i.amount},${i.vat},${i.total},${i.status}\n`);
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+            a.download = `netpro_report_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            showToast('تم تصدير التقرير بصيغة CSV');
+        }
+
+        // --- BANKS & WALLETS ---
+        function renderBanks() {
+            document.getElementById('banks-grid').innerHTML = state.banks.map(b => `
+                <div class="bg-white rounded-2xl border ${b.isDefault ? 'border-emerald-500 ring-1 ring-emerald-500' : 'border-slate-200/80'} shadow-sm p-5 flex flex-col">
+                    <div class="flex items-start justify-between mb-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 rounded-xl ${b.type === 'bank' ? 'bg-navy-900 text-white' : 'bg-indigo-600 text-white'} flex items-center justify-center text-lg">
+                                <i class="fa-solid ${b.type === 'bank' ? 'fa-building-columns' : 'fa-mobile-screen-button'}"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-extrabold text-slate-900">${b.provider}</h4>
+                                <span class="text-[11px] font-semibold text-slate-500">${b.type === 'bank' ? 'حساب بنكي' : 'محفظة رقمية'}</span>
+                            </div>
+                        </div>
+                        <div class="flex flex-col items-end gap-1">
+                            ${b.isDefault ? '<span class="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">افتراضي</span>' : ''}
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${b.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${b.active ? 'مفعّل' : 'معطّل'}</span>
+                        </div>
+                    </div>
+                    <div class="text-xs text-slate-600 space-y-2 my-3 bg-slate-50 p-3 rounded-xl border border-slate-100 flex-1">
+                        <div>المستفيد: <strong class="text-slate-900">${b.holder}</strong></div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span>${b.type === 'bank' ? 'الحساب' : 'الرقم'}: <strong class="font-mono text-slate-900" dir="ltr">${b.accNumber}</strong></span>
+                            <button onclick="copyText('${b.accNumber}', 'رقم الحساب')" class="text-emerald-600 hover:text-emerald-700 font-bold"><i class="fa-regular fa-copy"></i></button>
+                        </div>
+                        ${b.iban ? `<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                            <span class="truncate">IBAN: <strong class="font-mono text-slate-900" dir="ltr">${b.iban}</strong></span>
+                            <button onclick="copyText('${b.iban}', 'الآيبان')" class="text-emerald-600 hover:text-emerald-700 font-bold shrink-0"><i class="fa-regular fa-copy"></i></button>
+                        </div>` : ''}
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="openBankModal('${b.id}')" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold py-2 rounded-xl">تعديل</button>
+                        <button onclick="toggleBankActive('${b.id}')" class="px-3 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-bold rounded-xl">${b.active ? 'تعطيل' : 'تفعيل'}</button>
+                        <button onclick="deleteBank('${b.id}')" class="px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs rounded-xl"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openBankModal(id = null) {
+            document.getElementById('bank-id').value = id || '';
+            if (id) {
+                const b = state.banks.find(x => x.id === id);
+                document.getElementById('modal-bank-title').textContent = 'تعديل الحساب / المحفظة';
+                document.getElementById('bank-type').value = b.type;
+                document.getElementById('bank-provider').value = b.provider;
+                document.getElementById('bank-holder').value = b.holder;
+                document.getElementById('bank-acc').value = b.accNumber;
+                document.getElementById('bank-iban').value = b.iban || '';
+                document.getElementById('bank-active').checked = b.active;
+                document.getElementById('bank-default').checked = b.isDefault;
+            } else {
+                document.getElementById('modal-bank-title').textContent = 'إضافة حساب بنكي أو محفظة';
+                document.getElementById('bank-type').value = 'bank';
+                document.getElementById('bank-provider').value = '';
+                document.getElementById('bank-holder').value = state.settings.companyName;
+                document.getElementById('bank-acc').value = '';
+                document.getElementById('bank-iban').value = '';
+                document.getElementById('bank-active').checked = true;
+                document.getElementById('bank-default').checked = false;
+            }
+            toggleBankFields();
+            openModal('modal-bank');
+        }
+
+        function toggleBankFields() {
+            const isBank = document.getElementById('bank-type').value === 'bank';
+            document.getElementById('bank-provider-label').textContent = isBank ? 'اسم البنك' : 'اسم المحفظة الرقمية';
+            document.getElementById('bank-acc-label').textContent = isBank ? 'رقم الحساب' : 'رقم الجوال / معرف المحفظة';
+            document.getElementById('bank-iban-wrapper').classList.toggle('hidden', !isBank);
+        }
+
+        function saveBank(e) {
+            e.preventDefault();
+            const id = document.getElementById('bank-id').value;
+            const isDef = document.getElementById('bank-default').checked;
+            if (isDef) state.banks.forEach(b => b.isDefault = false);
+            const data = {
+                id: id || 'bnk-' + Date.now(),
+                type: document.getElementById('bank-type').value,
+                provider: document.getElementById('bank-provider').value.trim(),
+                holder: document.getElementById('bank-holder').value.trim(),
+                accNumber: document.getElementById('bank-acc').value.trim(),
+                iban: document.getElementById('bank-type').value === 'bank' ? document.getElementById('bank-iban').value.trim() : '',
+                active: document.getElementById('bank-active').checked,
+                isDefault: isDef
+            };
+            if (id) {
+                const idx = state.banks.findIndex(x => x.id === id);
+                if (idx > -1) state.banks[idx] = data;
+            } else state.banks.push(data);
+            saveState(); closeModal('modal-bank'); renderAll(); showToast('تم حفظ بيانات الحساب بنجاح');
+        }
+
+        function toggleBankActive(id) {
+            const b = state.banks.find(x => x.id === id);
+            if (!b) return;
+            b.active = !b.active;
+            saveState(); renderAll(); showToast(b.active ? 'تم تفعيل الحساب' : 'تم تعطيل الحساب', 'info');
+        }
+
+        function deleteBank(id) {
+            state.banks = state.banks.filter(x => x.id !== id);
+            saveState(); renderAll(); showToast('تم حذف الحساب', 'info');
+        }
+
+        // --- SETTINGS ---
+        function renderSettings() {
+            document.getElementById('set-company-name').value = state.settings.companyName;
+            document.getElementById('set-vat-number').value = state.settings.vatNumber || '';
+            document.getElementById('set-cr-number').value = state.settings.crNumber || '';
+            document.getElementById('set-address').value = state.settings.address || '';
+            document.getElementById('set-inv-prefix').value = state.settings.invPrefix || 'NP-2026-';
+            document.getElementById('set-show-nonvat-note').checked = state.settings.showNonVatNote !== false;
+            previewSettingsTaxMode();
+        }
+
+        function previewSettingsTaxMode() {
+            const val = document.getElementById('set-vat-number').value.trim();
+            const ind = document.getElementById('settings-tax-indicator');
+            const hint = document.getElementById('vat-validation-hint');
+            if (/^3\d{13}3$/.test(val)) {
+                ind.className = 'text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
+                ind.innerHTML = '<i class="fa-solid fa-check-circle ml-1"></i> سيتفعل الوضع الضريبي (15%)';
+                hint.className = 'text-[11px] text-emerald-700 font-semibold mt-1';
+                hint.textContent = 'رقم ضريبي صحيح (15 رقم) — جاهز للتفعيل عند الحفظ.';
+            } else if (val.length === 0) {
+                ind.className = 'text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300';
+                ind.innerHTML = '<i class="fa-solid fa-toggle-off ml-1"></i> وضع غير ضريبي (0%)';
+                hint.className = 'text-[11px] text-slate-500 mt-1';
+                hint.textContent = 'الحقل فارغ — ستُصدر الفواتير كإيصالات سداد بدون ضريبة (0%).';
+            } else {
+                ind.className = 'text-xs font-bold px-3 py-1.5 rounded-full bg-rose-100 text-rose-800';
+                ind.textContent = 'الرقم الضريبي غير مكتمل';
+                hint.className = 'text-[11px] text-rose-600 font-semibold mt-1';
+                hint.textContent = 'يجب أن يتكون الرقم الضريبي من 15 رقماً بالضبط.';
+            }
+        }
+
+        function saveSettings(e) {
+            e.preventDefault();
+            const vatVal = document.getElementById('set-vat-number').value.trim();
+            if (vatVal.length > 0 && !/^3\d{13}3$/.test(vatVal)) {
+                return showToast('يرجى إدخال رقم ضريبي مكون من 15 رقماً أو ترك الحقل فارغاً', 'error');
+            }
+            state.settings = {
+                companyName: document.getElementById('set-company-name').value.trim(),
+                vatNumber: vatVal,
+                crNumber: document.getElementById('set-cr-number').value.trim(),
+                address: document.getElementById('set-address').value.trim(),
+                invPrefix: document.getElementById('set-inv-prefix').value.trim() || 'NP-2026-',
+                showNonVatNote: document.getElementById('set-show-nonvat-note').checked
+            };
+            saveState(); renderAll();
+            showToast(vatVal ? 'تم حفظ الإعدادات وتفعيل ضريبة القيمة المضافة 15% ورمز QR!' : 'تم حفظ الإعدادات (النظام الآن في الوضع غير الضريبي 0%)');
+        }
+
+        function exportJSON() {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+            a.download = `netpro_finance_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            showToast('تم تصدير النسخة الاحتياطية بنجاح');
+        }
+
+        function importJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    if (parsed.settings && parsed.packages) {
+                        state = parsed;
+                        saveState(); renderAll();
+                        showToast('تم استيراد البيانات بنجاح');
+                    } else showToast('ملف JSON غير صالح', 'error');
+                } catch { showToast('تعذر قراءة الملف', 'error'); }
+            };
+            reader.readAsText(file);
+        }
+
+        window.addEventListener('DOMContentLoaded', renderAll);
+    </script>
+
+<script>
+// جسر NetPro: مفاتيح مشتركة مع البوابة
+const SHARED_KEYS={ORDERS:'netpro_pending_orders',ACCOUNTS:'netpro_finance_accounts',ACTIVE_SUBS:'netpro_active_subscriptions'};
+function publishPaymentAccountsToPortal(){try{localStorage.setItem(SHARED_KEYS.ACCOUNTS,JSON.stringify((state.banks||[]).map(b=>({id:b.id,type:b.type,provider:b.provider,holder:b.holder,accNumber:b.accNumber,iban:b.iban,active:b.active!==false}))));}catch(e){}}
+window.importExternalOrders=function(orders){
+  let changed=false;
+  (orders||[]).forEach(o=>{
+    if(state.invoices.some(i=>i.portalOrderId===o.id))return;
+    state.invoices.unshift({id:o.id,portalOrderId:o.id,customerName:o.customerName||'--',phone:o.phone||'',pkgName:o.packageName||'--',
+      bankId:'',senderName:o.customerName||'',refNum:o.transferRef||'',transferDate:o.date||'',
+      amount:Number(o.amount)||0,vatRate:getVatRate(),vat:isTaxEnabled()?Number(((Number(o.amount)||0)*15/115).toFixed(2)):0,
+      total:Number(o.amount)||0,status:o.status==='confirmed'?'paid':'reviewing',date:new Date().toISOString(),
+      discountCode:o.discountCode||''});
+    changed=true;
+  });
+  if(changed){saveState();if(typeof renderAll==='function')renderAll();}
+};
+function syncOrdersFromPortal(){try{window.importExternalOrders(JSON.parse(localStorage.getItem(SHARED_KEYS.ORDERS)||'[]'));}catch(e){}}
+function notifyPortalSubscriptionActivated(order){
+  try{
+    const subs=JSON.parse(localStorage.getItem(SHARED_KEYS.ACTIVE_SUBS)||'[]');
+    const rec={orderId:order.portalOrderId||order.id,customerName:order.customerName,phone:order.phone,packageName:order.pkgName,activatedAt:new Date().toISOString()};
+    subs.unshift(rec);localStorage.setItem(SHARED_KEYS.ACTIVE_SUBS,JSON.stringify(subs));
+    const orders=JSON.parse(localStorage.getItem(SHARED_KEYS.ORDERS)||'[]').map(o=>o.id===rec.orderId?{...o,status:'confirmed'}:o);
+    localStorage.setItem(SHARED_KEYS.ORDERS,JSON.stringify(orders));
+    if(window.parent&&window.parent!==window)window.parent.postMessage({type:'NETPRO_SUBSCRIPTION_ACTIVATED',payload:rec},location.origin);
+  }catch(e){}
+}
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_NEW_ORDER')syncOrdersFromPortal();});
+window.addEventListener('storage',e=>{if(e.key===SHARED_KEYS.ORDERS)syncOrdersFromPortal();});
+document.addEventListener('DOMContentLoaded',()=>{syncOrdersFromPortal();publishPaymentAccountsToPortal();});
+</script>
+</body>
+</html>

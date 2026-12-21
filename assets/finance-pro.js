@@ -1,4 +1,4 @@
-// NetPro v3.28.21 — uploaded financial system, adapted to NetPro.
+// NetPro v3.28.22 — uploaded financial system, adapted to NetPro.
 // Source covered: dashboard alerts/KPIs, packages/subscribers context,
 // invoice register + credit notes, receivables/deferred revenue,
 // VAT-return simulation, revenue by package, invoice prefix/payment

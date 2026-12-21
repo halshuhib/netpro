@@ -1855,6 +1855,7 @@ window.choosePlan=async function(plan){
     invoiceNo:invoiceNo,vatAmount:v.vat,taxNumber:v.tax||null,
     status:"pending",autoRenew:false});
    close();
+   if(window.sendOrderToFinance)sendOrderToFinance({id:id,customerName:(sub&&sub.name)||u.email,phone:(sub&&sub.phone)||"",packageId:plan,packageName:p.name,amount:c.total,discountCode:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",bankName:"تحويل بنكي / محفظة رقمية"});
    toast("أُنشئ طلب اشتراكك فعليًا بانتظار تأكيد التحويل، وهذه فاتورتك");
    showInvoice({invoiceNo:invoiceNo,issuedAt:new Date(),customerName:(sub&&sub.name)||u.email,
     email:u.email,planName:p.name,periodAr:period==="annual"?"سنوي":period==="weekly"?"أسبوعي":"شهري",
@@ -2097,4 +2098,30 @@ document.addEventListener("DOMContentLoaded",function(){
   if(id==="s10")renderAllServices($("allServicesSearch")?$("allServicesSearch").value:"");
   return r;};});
 
+
+// ===== v3.28.22: جسر النظام المالي finance.html =====
+var NETPRO_ORDERS_KEY='netpro_pending_orders',NETPRO_ACCOUNTS_KEY='netpro_finance_accounts',NETPRO_ACTIVE_SUBS_KEY='netpro_active_subscriptions';
+window.openFinanceSection=function(btn){
+ if(currentRole!=="admin"){toast("النظام المالي لمدير النظام فقط");return;}
+ showScreen("s13",btn||document.querySelector(".nav-btn[data-screen='s13']"));};
+window.getActivePaymentAccounts=function(){
+ try{return JSON.parse(localStorage.getItem(NETPRO_ACCOUNTS_KEY)||'[]').filter(function(a){return a.active!==false});}
+ catch(e){return[];}};
+window.sendOrderToFinance=function(o){
+ try{
+  var orders=JSON.parse(localStorage.getItem(NETPRO_ORDERS_KEY)||'[]');
+  var order={id:o.id||('ORD-'+Date.now()),date:new Date().toISOString().split('T')[0],
+   customerName:(o.customerName||'').trim(),phone:(o.phone||'').trim(),packageId:o.packageId||'',
+   packageName:o.packageName||'',amount:Number(o.amount)||0,discountCode:(o.discountCode||'').trim(),
+   bankName:o.bankName||'تحويل بنكي',transferRef:(o.transferRef||'').trim()||'بانتظار المرجع',status:'pending'};
+  orders=orders.filter(function(x){return x.id!==order.id});orders.unshift(order);
+  localStorage.setItem(NETPRO_ORDERS_KEY,JSON.stringify(orders));
+  var f=document.getElementById('finance-iframe');
+  if(f&&f.contentWindow)f.contentWindow.postMessage({type:'NETPRO_NEW_ORDER',payload:order},location.origin);
+  return order;
+ }catch(e){return null;}};
+window.addEventListener('message',function(e){
+ if(e.origin!==location.origin||!e.data||e.data.type!=='NETPRO_SUBSCRIPTION_ACTIVATED')return;
+ toast("فُعّل اشتراك "+(e.data.payload.customerName||'')+" في النظام المالي؛ حدّثت البوابة حالته");
+ if(window.loadAdmin)loadAdmin();});
 })();

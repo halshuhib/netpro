@@ -1,0 +1,21 @@
+const fs=require('fs'),assert=require('assert');
+const idx=fs.readFileSync('index.html','utf8'),fin=fs.readFileSync('finance.html','utf8'),hd=fs.readFileSync('assets/hussein-design.js','utf8');
+// QA1 عرض iframe وزر
+assert(idx.includes('النظام المالي والاشتراكات'));
+assert(idx.includes('finance.html?v=3312'));
+assert(idx.includes('id="finance-iframe"'));
+// QA2 مفاتيح مشتركة
+['netpro_pending_orders','netpro_finance_accounts','netpro_active_subscriptions'].forEach(k=>{
+  assert(hd.includes(k),k+' portal');assert(fin.includes(k),k+' finance');});
+assert(hd.includes('sendOrderToFinance')&&hd.includes('NETPRO_NEW_ORDER'));
+assert(fin.includes('importExternalOrders')&&fin.includes('NETPRO_SUBSCRIPTION_ACTIVATED'));
+assert(fin.includes('publishPaymentAccountsToPortal'));
+// QA3 ضريبة: فارغ 0، صحيح يبدأ وينتهي 3، استخراج شامل
+assert(fin.includes('/^3\\d{13}3$/'));
+assert(fin.includes('15/115'));
+assert(!fin.includes('pkg.price + vat'));
+// لا بيانات وهمية ولا ادعاء اعتماد
+assert(!fin.includes('فهد الدوسري')&&!fin.includes('48200001234567'));
+assert(!fin.includes('ZATCA'));
+assert(idx.includes('v3.28.22'));
+console.log('finance-bridge QA PASS');

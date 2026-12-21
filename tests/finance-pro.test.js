@@ -1,9 +1,9 @@
-// v3.28.21 uploaded financial system adapted to NetPro
+// v3.28.22 uploaded financial system adapted to NetPro
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8');
 const pro=fs.readFileSync('assets/finance-pro.js','utf8');
 const plus=fs.readFileSync('assets/finance-plus.js','utf8');
-assert(html.includes('v3.28.21')&&html.includes('finance-pro.js?v=32821'));
+assert(html.includes('v3.28.22')&&html.includes('finance-pro.js?v=32822'));
 for(const x of ['المدفوعات المحصلة','الذمم المدينة','الإيرادات المؤجلة','معدل التجديد',
  'سجل الفواتير والإشعارات','إصدار إشعار دائن موثق','محاكاة الإقرار الضريبي',
  'الإيرادات حسب الباقة','ترقيم الفواتير وطرق الدفع','تنبيهات الاشتراكات'])
