@@ -162,9 +162,10 @@
   </aside>
 
   <!-- Toast Notification (Instead of alert) -->
-  <div id="toast" class="fixed bottom-5 left-5 z-50 hidden bg-slate-900 text-white dark:bg-sky-600 px-4 py-3 rounded-xl shadow-lg text-sm font-bold flex items-center gap-2 max-w-sm">
-    <span>✓</span>
-    <span id="toastMsg">تم تنفيذ الإجراء بنجاح</span>
+  <div id="toast" class="fixed bottom-5 left-5 z-50 hidden bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-2 border-sky-400 px-4 py-3 rounded-2xl shadow-2xl text-sm font-bold flex items-center gap-3 max-w-sm">
+    <span class="text-sky-600 text-lg">✓</span>
+    <span id="toastMsg" class="flex-1">تم تنفيذ الإجراء بنجاح</span>
+    <button type="button" aria-label="إغلاق" onclick="document.getElementById('toast').classList.add('hidden')" class="w-7 h-7 rounded-full bg-sky-100 dark:bg-slate-800 font-black">✕</button>
   </div>
 
   <!-- Main Workspace -->
@@ -182,7 +183,7 @@
           <span id="liveDate">--/--/----</span>
         </span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.28.3
+          الإصدار v3.28.4
           <span id="connDot" title="حالة اتصال المودم" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;vertical-align:middle"></span>
           <span id="connTimer" title="مدة اتصال المودم">غير متصل</span>
           <span id="speedBadge" title="آخر فحص سرعة حقيقي">⚡ السرعة: --</span>
@@ -190,7 +191,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.3</a>
+        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.4</a>
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
           <span id="podcastLabel">تشغيل بودكاست تك الخليج</span>
@@ -1056,7 +1057,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.28.3 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.28.4 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1216,14 +1217,21 @@
 
     let toastTimer;
     function showToast(msg) {
+      const text = String(msg || '');
+      const isError = /تعذر|فشل|خطأ|رفض|غير متوفر|يرجى|أدخل|تحقق|ممتلئة|عذراً/.test(text);
+      if (isError && window.netproAlert) {
+        let next = 'الخطوة التالية: راجع البيانات وحاول مرة أخرى، وإن تكرر الخطأ أرسل لقطة من هذه الرسالة للدعم داخل المنصة.';
+        if (/Firestore|قواعد/.test(text)) next = 'الخطوة التالية: تأكد أنك مسجل دخولك بالحساب الصحيح ثم حاول مرة أخرى، وإن تكرر الرفض أبلغ الإدارة من البريد الداخلي.';
+        window.netproAlert('تنبيه من NetPro', text + '\n\n' + next);
+        return;
+      }
       const toast = document.getElementById('toast');
-      document.getElementById('toastMsg').textContent = msg;
+      document.getElementById('toastMsg').textContent = text;
       toast.classList.remove('hidden');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        toast.classList.add('hidden');
-      }, 3000);
+      toastTimer = setTimeout(() => { toast.classList.add('hidden'); }, 4000);
     }
+    window.showToast = showToast;
 
     // --- Auto-Rotating Top Ad Banner Carousel Logic ---
     let adItems = [
@@ -1666,7 +1674,7 @@
 <script src="assets/cloud.js?v=3275"></script>
 <script src="assets/hussein-design.js?v=3279"></script>
 <script>
-(function(){var PAGE="3.28.3";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+(function(){var PAGE="3.28.4";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
 async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;
 for(var port=8765;port<=8784;port++){try{var r=await fetch('http://127.0.0.1:'+port+'/api/health',{signal:AbortSignal.timeout(700)});if(!r.ok)continue;var d=await r.json();var v=d.version||d.agentVersion||'';if(v&&cmp(v,PAGE)>=0){btn.style.display='none';return}if(v){btn.textContent='⬇️ تحديث الوسيط إلى v'+PAGE;btn.style.display='';return}}catch(e){}}
 btn.style.display='';}
