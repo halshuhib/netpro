@@ -5,7 +5,7 @@ const fs=require('fs'),assert=require('assert');
 const hd=fs.readFileSync('assets/hussein-design.js','utf8');
 const fin=fs.readFileSync('finance.html','utf8');
 const idx=fs.readFileSync('index.html','utf8');
-assert(idx.includes('v3.28.32')&&idx.includes('finance.html?v=3322'),'version');
+assert(idx.includes('v3.28.33')&&idx.includes('finance.html?v=3323'),'version');
 assert(hd.includes('window.activatePaidRequest'),'one activation path');
 assert(hd.includes('updateSubscriber(req.tenantId,{plan:req.plan,status:"active"'),'moves subscriber to plan');
 assert(hd.includes('NETPRO_SUBSCRIPTION_ACTIVATED')&&hd.includes('activatePaidRequest(req)'),'finance confirm activates cloud');
@@ -23,7 +23,7 @@ console.log('finance-subscribers-sync QA PASS');
 assert(fin.includes('resolveBank')&&fin.includes('Restore banks BEFORE importing'),'bank binding');
 console.log('collection-by-account QA PASS');
 
-// v3.28.32 finance subscribers sync is request/response with named cause
+// v3.28.33 finance subscribers sync is request/response with named cause
 assert(hd.includes('NETPRO_REQUEST_SUBSCRIBERS')&&hd.includes('pushFinanceSubscribers'),'portal answers sync request');
 assert(hd.includes('netpro_cloud_subscribers_meta'),'sync meta with count/error');
 assert(fin.includes('requestSubscribersSync')&&fin.includes('تحديث / مزامنة من السحابة'),'sync button');

@@ -3,20 +3,46 @@
 "use strict";
 var base="http://127.0.0.1:8765",token=null,audio=null,state=null,coupon=null;
 function $(id){return document.getElementById(id)}
-function esc(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+// v3.28.33: real records arrive with mixed field types (numeric phone,
+// Timestamp dates, map/array/empty fields). Display helpers must never
+// throw or print [object Object]; an invalid value reads "--".
+function npText(v,fb){try{
+ if(v==null)return fb==null?"":fb;
+ if(typeof v==="string")return v.trim()?v:(fb==null?"":fb);
+ if(typeof v==="number"||typeof v==="boolean")return String(v);
+ if(Array.isArray(v)){var j=v.map(function(x){return npText(x,"")}).filter(Boolean).join("، ");
+  return j||(fb==null?"":fb);}
+ return fb==null?"":fb;}catch(e){return fb==null?"":fb;}}
+function npRecord(v){return v&&typeof v==="object"&&!Array.isArray(v)&&!(v instanceof Date)?v:null;}
+function npList(v){return Array.isArray(v)?v.map(npRecord).filter(Boolean):[];}
+function npNum(v){try{
+ if(typeof v==="number")return isFinite(v)?v:0;
+ var n=Number(String(npText(v,"")).replace(/[٠-٩]/g,function(c){return "٠١٢٣٤٥٦٧٨٩".indexOf(c);})
+  .replace(/[^0-9.\-]/g,""));
+ return isFinite(n)?n:0;}catch(e){return 0;}}
+function esc(x){return npText(x,"").replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 
 // تحويل آمن لأي قيمة تاريخ (نص/رقم/ختم قاعدة البيانات) دون افتراض أنها نص
-function parseDateValue(v){
+function parseDateValue(v){try{
  if(v==null||v==="")return null;
  if(v instanceof Date)return isNaN(v)?null:v;
  if(typeof v==="object"){
   if(typeof v.toDate==="function"){var d=v.toDate();return d&&!isNaN(d)?d:null;}
-  if(typeof v.toMillis==="function"){var m=v.toMillis();return isFinite(m)?new Date(m):null;}
+  if(typeof v.toMillis==="function"){var m=v.toMillis();
+   if(isFinite(m)){var dm=new Date(m);return isNaN(dm)?null:dm;}return null;}
   var sec=v.seconds!=null?v.seconds:v._seconds;
-  if(sec!=null&&isFinite(+sec))return new Date(+sec*1000);
+  if(sec!=null&&isFinite(+sec)){var ds=new Date(+sec*1000);return isNaN(ds)?null:ds;}
   return null;}
- if(typeof v==="number"){if(!isFinite(v))return null;return new Date(v<1e12?v*1000:v);}
- var d2=new Date(String(v));return isNaN(d2)?null:d2;}
+ if(typeof v==="number"){if(!isFinite(v)||!v)return null;
+  var dn=new Date(Math.abs(v)<1e12?v*1000:v);return isNaN(dn)?null:dn;}
+ if(typeof v!=="string")return null;
+ var d2=new Date(v.trim());return isNaN(d2)?null:d2;}catch(e){return null;}}
+// v3.28.33: planAr must exist in the top scope. Its later declaration
+// sat in a narrower scope, so subscriber management + admin counters
+// threw "planAr is not defined" and the whole section failed to render
+// (NP-DB-02 on Hussein's screen) while finance rendered fine.
+function planAr(p){var k=npText(p,"");return {trial:"تجربة 14 يومًا",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"}[k]||k||"--";}
+window.planAr=planAr;
 function fmtDateOnly(v){var d=parseDateValue(v);if(!d)return "--";
  var pad=function(n){return (n<10?"0":"")+n};
  return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
@@ -741,7 +767,7 @@ function loadAccount(u){
     var st=r.status==="approved"||r.status==="paid"?"معتمدة — مفعّلة":r.status==="rejected"?"⛔ ملغاة":"بانتظار تأكيد التحويل واعتماد الإدارة";
     return "<div class='border rounded-lg p-3 mt-2'><strong>"+esc(planAr(r.plan))+" — "+
      esc(r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري")+"</strong> — "+st+
-     "<br>رقم الفاتورة: <span dir='ltr'>"+esc(r.invoiceNo||"--")+"</span> — المبلغ: "+fmtPrice(Number(r.price)||0)+" ر.س"+
+     "<br>رقم الفاتورة: <span dir='ltr'>"+esc(r.invoiceNo||"--")+"</span> — المبلغ: "+fmtPrice(npNum(r.price))+" ر.س"+
      (r.paymentProvider?" — وسيلة الدفع: "+esc(r.paymentProvider):"")+
      "<br>تاريخ الطلب: "+esc(fmtDateOnly(r.createdAt))+
      (r.startsAt?" — بداية الاشتراك: "+esc(fmtDateOnly(r.startsAt)):"")+
@@ -1077,34 +1103,52 @@ function loadAdmin(){
    function(e){return{name:src[0],value:[],error:e};});}))
  .then(function(results){
   var failed=results.filter(function(r){return r.error;});
-  var allSubs=results[0].value,reqs=results[1].value,tickets=results[2].value,
-      models=results[3].value,ledger=results[4].value;
+  // v3.28.33: normalize at the boundary. One malformed record (numeric
+  // phone, Timestamp date, map/array/empty field, non-object entry) must
+  // never take down subscriber management or the admin counters.
+  var allSubs=npList(results[0].value),reqs=npList(results[1].value),
+      tickets=npList(results[2].value),models=npList(results[3].value),
+      ledger=npList(results[4].value);
   window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};
+  var _incFields={},_incCount=0;
+  allSubs.forEach(function(x){var miss=[];
+   if(!npText(x.name,""))miss.push("الاسم");
+   if(!npText(x.email,""))miss.push("البريد");
+   if(!npText(x.phone||x.mobile,""))miss.push("الجوال");
+   if(!npText(x.plan,""))miss.push("الباقة");
+   if(!npText(x.status,""))miss.push("الحالة");
+   if(!parseDateValue(x.endsAt||x.trialEndsAt))miss.push("تاريخ الانتهاء");
+   if(miss.length){_incCount++;miss.forEach(function(f){_incFields[f]=1;});}});
+  window._adminIncomplete={count:_incCount,fields:Object.keys(_incFields)};
   var renderErrors=[];
   [["تذاكر الدعم",function(){renderTickets(tickets);}],
    ["الإدارة المالية",function(){renderFinance(allSubs,reqs,ledger);}],
    ["إدارة المشتركين",function(){if(window.renderSubscriberManager)renderSubscriberManager();}]]
   .forEach(function(r){try{r[1]();}catch(e){renderErrors.push(r[0]);}});
   try{
-  var subs=allSubs.filter(function(x){var e=String(x.email||"").toLowerCase();
-   return e&&e!==cloud().OWNER_EMAIL&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone);});
+  var subs=allSubs.filter(function(x){var e=npText(x.email,"").trim().toLowerCase();
+   return e&&e!==cloud().OWNER_EMAIL&&e.indexOf("test")<0&&e.indexOf("demo")<0&&
+    (npText(x.name,"")||npText(x.phone||x.mobile,""));});
   document.querySelectorAll("#s8 .text-3xl,#s9 .text-3xl").forEach(function(el,i){
    var vals=[subs.length,reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending"}).length,models.length,
     subs.filter(function(x){return x.archived}).length,subs.filter(function(x){return x.plan&&x.plan!=="trial"}).length,
     subs.filter(function(x){return x.plan==="vip"}).length,"--"];
    if(vals[i]!=null)el.textContent=vals[i];});
   var sel=$("mailTo");if(sel)sel.innerHTML="<option value=''>اختر مشتركًا…</option>"+subs.map(function(x){
-   return "<option value='"+esc(x.id)+"' data-email='"+esc(x.email||"")+"'>"+esc(x.name||x.email||x.id)+"</option>";}).join("");
+   try{return "<option value='"+esc(x.id)+"' data-email='"+esc(x.email)+"'>"+
+    esc(npText(x.name,"")||npText(x.email,"")||npText(x.id,"")||"--")+"</option>";}
+   catch(e){return "";}}).join("");
   if($("financeInfo"))$("financeInfo").textContent="طلبات بانتظار تأكيد التحويل: "+
    reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending"}).length+" — مشتركون: "+subs.length;
   var body=$("paidSubsBody");
   if(body)body.innerHTML=subs.length?subs.map(function(x){
-   var blk=x.blocked===true||x.status==="blocked";
-   return "<tr data-pkg='"+esc(x.plan||"")+"'><td class='p-3.5 font-bold'>"+esc(x.name||"--")+(blk?" <span class='px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-black'>محظور</span>":"")+
-   "<div class='text-xs font-normal text-slate-500' dir='ltr'>"+esc(x.email||"--")+"</div></td><td class='p-3.5'>"+esc(x.phone||x.mobile||"--")+
+   try{var blk=x.blocked===true||x.status==="blocked";
+   return "<tr data-pkg='"+esc(npText(x.plan,""))+"'><td class='p-3.5 font-bold'>"+esc(npText(x.name,"")||"--")+(blk?" <span class='px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-black'>محظور</span>":"")+
+   "<div class='text-xs font-normal text-slate-500' dir='ltr'>"+esc(npText(x.email,"")||"--")+"</div></td><td class='p-3.5'>"+esc(npText(x.phone||x.mobile,"")||"--")+
    "</td><td class='p-3.5'>"+esc(planAr(x.plan))+"</td><td class='p-3.5'>"+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+
-   "</td><td class='p-3.5'>"+esc(blk?"محظور":x.status||"--")+"</td>"+
-   "<td class='p-3.5'><button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-3 py-1 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(blk?"فك الحظر":"حظر المشترك")+"</button></td></tr>";}).join("")
+   "</td><td class='p-3.5'>"+esc(blk?"محظور":subStatusAr(x,false))+"</td>"+
+   "<td class='p-3.5'>"+(npText(x.id,"")?"<button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-3 py-1 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(blk?"فك الحظر":"حظر المشترك")+"</button>":"--")+"</td></tr>";}
+   catch(e){return "<tr><td colspan='6' class='p-3.5'>سجل ناقص الصيغة — يُعرض بقية المشتركين طبيعيًا.</td></tr>";}}).join("")
    :"<tr><td colspan='6' class='p-3.5'>لا مشتركين حقيقيين بعد.</td></tr>";
   }catch(e){renderErrors.push("عدادات الإدارة");npDiag("loadAdminCounters",e);}
   if(failed.length){
@@ -1113,35 +1157,50 @@ function loadAdmin(){
      " (رمز السبب: "+String((r.error&&r.error.code)||"unknown").replace(/^firestore\//,"")+")";}).join("؛ ")+
     " ما نجح من بيانات الإدارة ظاهر أمامك. الخطوة التالية: تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم اضغط تحديث البيانات؛ وإن تكرر الرفض فالقواعد المنشورة في قاعدة البيانات تحتاج تحديثًا من الإدارة.");
   }else if(renderErrors.length){
-   toast("وصلت بيانات الإدارة، لكن تعذر عرض قسم "+renderErrors.join(" و")+
-    " بسبب صيغة أحد السجلات؛ بقية الأقسام تعمل، وأبلغ الدعم باسم القسم.");
+   // v3.28.33: a record-format hiccup is an inline note inside the
+   // section, never a blocking popup; the rest of admin keeps working.
+   npDiag("loadAdminRender",new Error(renderErrors.join(",")));
+   var _note=$("subMgrNotice");
+   if(_note){_note.textContent="تنبيه داخل القسم: تعذر عرض جزء من "+
+    renderErrors.join(" و")+" بسبب صيغة سجل؛ بقية المشتركين والعدادات ظاهرة وتعمل.";
+    _note.classList.remove("hidden");}
   }
   // v3.28.31: cloud requests reach finance.html on the admin device too,
   // not only orders created in this same browser.
   try{var localOrders=JSON.parse(localStorage.getItem("netpro_pending_orders")||"[]");
    var byId={};localOrders.forEach(function(o){byId[o.id]=o;});
-   reqs.forEach(function(r){byId[r.id]={id:r.id,date:fmtDateOnly(r.createdAt),
-    customerName:r.customerName||r.email||"",phone:r.phone||"",packageId:r.plan||"",
-    packageName:planAr(r.plan),amount:Number(r.price)||0,discountCode:r.coupon||"",
-    bankName:r.paymentProvider||"تحويل بنكي / محفظة رقمية",paymentProvider:r.paymentProvider||"",paymentAccountId:r.paymentAccountId||"",transferRef:r.invoiceNo||"بانتظار المرجع",
+   reqs.forEach(function(r){if(!npText(r.id,""))return;
+    byId[r.id]={id:npText(r.id,""),date:fmtDateOnly(r.createdAt),
+    customerName:npText(r.customerName,"")||npText(r.email,""),phone:npText(r.phone,""),
+    packageId:npText(r.plan,""),packageName:planAr(r.plan),amount:npNum(r.price),
+    discountCode:npText(r.coupon,""),
+    bankName:npText(r.paymentProvider,"")||"تحويل بنكي / محفظة رقمية",
+    paymentProvider:npText(r.paymentProvider,""),paymentAccountId:npText(r.paymentAccountId,""),
+    transferRef:npText(r.invoiceNo,"")||"بانتظار المرجع",
     status:(r.status==="approved"||r.status==="paid")?"confirmed":r.status==="rejected"?"rejected":"pending"};});
    localStorage.setItem("netpro_pending_orders",JSON.stringify(Object.values(byId)));
    // v3.28.31: subscribers list in finance.html reads the SAME cloud
    // source as the subscriber account — never an empty local list.
    var cloudSubs={};
-   allSubs.forEach(function(x){if(String(x.email||"").toLowerCase()===cloud().OWNER_EMAIL)return;
-    cloudSubs[x.id]={id:x.id,name:x.name||x.email||"--",phone:x.phone||x.mobile||x.email||"",
-     email:x.email||"",plan:x.plan||"trial",status:x.blocked?"blocked":(x.status||"trial"),
-     startsAt:x.startsAt||null,endsAt:x.endsAt||x.trialEndsAt||null};});
+   var _iso=function(v){var d=parseDateValue(v);return d?d.toISOString():null;};
+   allSubs.forEach(function(x){if(npText(x.email,"").trim().toLowerCase()===cloud().OWNER_EMAIL)return;
+    if(!npText(x.id,""))return;
+    cloudSubs[x.id]={id:npText(x.id,""),name:npText(x.name,"")||npText(x.email,"")||"--",
+     phone:npText(x.phone||x.mobile,"")||npText(x.email,""),email:npText(x.email,""),
+     plan:npText(x.plan,"")||"trial",status:x.blocked?"blocked":(npText(x.status,"")||"trial"),
+     startsAt:_iso(x.startsAt),endsAt:_iso(x.endsAt||x.trialEndsAt)};});
    reqs.forEach(function(r){if(r.status!=="approved"&&r.status!=="paid")return;
-    var cur=cloudSubs[r.tenantId]||{id:r.tenantId,name:r.customerName||r.email||"--",
-     phone:r.phone||r.email||"",email:r.email||""};
-    cur.plan=r.plan;cur.status="active";cur.startsAt=r.startsAt||cur.startsAt||null;
-    cur.endsAt=r.endsAtPlanned||cur.endsAt||null;cloudSubs[r.tenantId]=cur;});
+    if(!npText(r.tenantId,""))return;
+    var cur=cloudSubs[r.tenantId]||{id:npText(r.tenantId,""),
+     name:npText(r.customerName,"")||npText(r.email,"")||"--",
+     phone:npText(r.phone,"")||npText(r.email,""),email:npText(r.email,"")};
+    cur.plan=npText(r.plan,"")||cur.plan||"trial";cur.status="active";
+    cur.startsAt=_iso(r.startsAt)||cur.startsAt||null;
+    cur.endsAt=_iso(r.endsAtPlanned)||cur.endsAt||null;cloudSubs[r.tenantId]=cur;});
    // v3.28.32: paid plan with a future end date is active even if an old
    // status field still says trial/pending.
    Object.values(cloudSubs).forEach(function(c){
-    var end=c.endsAt?new Date(c.endsAt).getTime():0;
+    var _ed=parseDateValue(c.endsAt),end=_ed?_ed.getTime():0;
     if(c.status!=="blocked"&&c.plan&&c.plan!=="trial"&&end>Date.now())c.status="active";});
    var subList=Object.values(cloudSubs);
    var subErr=results[0].error||null;
@@ -1597,7 +1656,7 @@ renderPlanManager();applyAnnouncedCoupon();
 
 
 // ===== v3.28.7: greeting, support tickets inbox, detailed finance =====
-function planAr(p){return {trial:"تجربة 14 يومًا",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"}[p]||p||"--";}
+function planAr(p){var k=npText(p,"");return {trial:"تجربة 14 يومًا",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"}[k]||k||"--";}
 window.updateGreeting=function(u){
  var g=$("userGreeting");if(!g)return;
  if(!u){g.textContent="مرحبًا: زائر";return;}
@@ -1618,12 +1677,12 @@ function injectTicketsTab(){
   "<div id='ticketsList' class='space-y-3'><p class='text-sm text-slate-500'>جارٍ جلب التذاكر…</p></div></div>";
  s8.appendChild(panel);}
 window.renderTickets=function(tickets){
- injectTicketsTab();
- var open=(tickets||[]).filter(function(t){return t.status!=="closed"&&t.status!=="archived";});
+ injectTicketsTab();tickets=npList(tickets);
+ var open=tickets.filter(function(t){return t.status!=="closed"&&t.status!=="archived";});
  var badge=$("ticketBadge");
  if(badge){badge.textContent=open.length;badge.classList.toggle("hidden",!open.length);}
  var host=$("ticketsList");if(!host)return;
- var list=(tickets||[]).slice().sort(function(a,b){return String(b.createdAt&&b.createdAt.seconds||b.createdAt||"").localeCompare(String(a.createdAt&&a.createdAt.seconds||a.createdAt||""));});
+ var list=tickets.slice().sort(function(a,b){return String(b.createdAt&&b.createdAt.seconds||b.createdAt||"").localeCompare(String(a.createdAt&&a.createdAt.seconds||a.createdAt||""));});
  host.innerHTML=list.length?list.map(function(t){
   var st=t.status==="archived"?"مؤرشفة":t.status==="closed"?"مغلقة":t.reply?"تم الرد":"مفتوحة";
   return "<div class='border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2'>"+
@@ -1659,15 +1718,15 @@ function vatSplit(total){var tax=finSettings().tax||"";if(!/^3\d{13}3$/.test(tax
  return{base:Math.round(total/1.15*100)/100,vat:Math.round((total-total/1.15)*100)/100};}
 window.renderFinance=function(subs,reqs,ledger){
  var host=$("financePanel");if(!host)return;
- subs=(subs||[]).filter(function(x){return String(x.email||"").toLowerCase()!=="halshuhiyb@gmail.com";});
- reqs=reqs||[];ledger=ledger||[];
+ subs=npList(subs).filter(function(x){return npText(x.email,"").trim().toLowerCase()!=="halshuhiyb@gmail.com";});
+ reqs=npList(reqs);ledger=npList(ledger);
  var approved=reqs.filter(function(r){return r.status==="approved"||r.status==="paid";});
  var pending=reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending";});
- var revenue=approved.reduce(function(a,r){return a+(Number(r.price)||0);},0);
- var expenses=ledger.filter(function(e){return e.type==="expense";}).reduce(function(a,e){return a+(Number(e.amount)||0);},0);
- var vat=approved.reduce(function(a,r){return a+vatSplit(Number(r.price)||0).vat;},0);
+ var revenue=approved.reduce(function(a,r){return a+(npNum(r.price));},0);
+ var expenses=ledger.filter(function(e){return e.type==="expense";}).reduce(function(a,e){return a+(npNum(e.amount));},0);
+ var vat=approved.reduce(function(a,r){return a+vatSplit(npNum(r.price)).vat;},0);
  function kpi(t,v,sub){return "<div class='bg-white dark:bg-slate-900 border rounded-xl p-5 shadow-sm'><div class='text-xs font-bold text-slate-500'>"+t+"</div><div class='text-2xl font-black mt-1'>"+v+"</div><div class='text-xs text-slate-400 mt-1'>"+sub+"</div></div>";}
- var paidBy={};approved.forEach(function(r){paidBy[r.tenantId]=(paidBy[r.tenantId]||0)+(Number(r.price)||0);});
+ var paidBy={};approved.forEach(function(r){paidBy[r.tenantId]=(paidBy[r.tenantId]||0)+(npNum(r.price));});
  host.innerHTML=
   "<div class='grid grid-cols-2 lg:grid-cols-4 gap-4'>"+
   kpi("إيرادات معتمدة",approved.length?fmtPrice(revenue)+" ر.س":"--","من "+approved.length+" طلبًا معتمدًا")+
@@ -1678,7 +1737,7 @@ window.renderFinance=function(subs,reqs,ledger){
   (reqs.length?"<div class='overflow-x-auto'><table class='w-full text-sm'><thead><tr class='text-slate-500'><th class='p-2 text-right'>المشترك</th><th class='p-2 text-right'>الباقة/المدة</th><th class='p-2 text-right'>المبلغ</th><th class='p-2 text-right'>الحالة</th><th class='p-2 text-right'>إجراء</th></tr></thead><tbody>"+
    reqs.map(function(r){var st=r.status==="approved"?"معتمد":r.status==="rejected"?"مرفوض":"بانتظار تأكيد التحويل";
     return "<tr class='border-t'><td class='p-2 font-bold'>"+esc(r.email||r.tenantId||"--")+"</td><td class='p-2'>"+esc(planAr(r.plan))+" / "+esc(r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري")+"</td>"+
-    "<td class='p-2'>"+fmtPrice(Number(r.price)||0)+" ر.س"+(r.coupon?" (كود "+esc(r.coupon)+")":"")+"</td><td class='p-2'>"+st+"</td><td class='p-2'>"+
+    "<td class='p-2'>"+fmtPrice(npNum(r.price))+" ر.س"+(r.coupon?" (كود "+esc(r.coupon)+")":"")+"</td><td class='p-2'>"+st+"</td><td class='p-2'>"+
     (r.status==="pending_payment"||r.status==="pending"
       ?"<button onclick=\"decideRequest('"+esc(r.id)+"',true)\" class='px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold'>اعتماد بعد الاستلام</button> <button onclick=\"decideRequest('"+esc(r.id)+"',false)\" class='px-3 py-1 rounded-lg border text-xs font-bold'>رفض بملاحظة</button>"
       :"--")+"</td></tr>";}).join("")+"</tbody></table></div>"
@@ -1693,25 +1752,25 @@ window.renderFinance=function(subs,reqs,ledger){
     "<td class='p-2'><button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-3 py-1 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(blk?"فك الحظر":"حظر المشترك")+"</button></td></tr>";}).join("")+
    "</tbody></table></div>":"<p class='text-sm text-slate-500'>لا مشتركين بعد.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>الفواتير (من الطلبات المعتمدة)</h3>"+
-  (approved.length?approved.map(function(r,i){var v=vatSplit(Number(r.price)||0);
+  (approved.length?approved.map(function(r,i){var v=vatSplit(npNum(r.price));
     return "<div class='border rounded-lg p-3 text-sm flex flex-wrap gap-3 justify-between'><span><strong>فاتورة NP-INV-"+(i+1)+"</strong> — "+esc(r.email||"")+" — "+esc(planAr(r.plan))+
      (r.kind==="renew"?" (تجديد يبدأ "+esc(fmtDateOnly(r.startsAt))+" وينتهي "+esc(fmtDateOnly(r.endsAtPlanned))+")":
       r.kind==="upgrade"?" (ترقية من "+esc(planAr(r.previousPlan))+"، متبقٍ "+(r.remainingDays||0)+" يوم)":"")+
      "</span><span>الأساسي "+fmtPrice(Number(r.basePrice)||v.base)+
      (Number(r.discountAmount)>0?" − كود خصم "+fmtPrice(Number(r.discountAmount)):"")+
      (Number(r.creditAmount)>0?" − فرق أيام متبقية "+fmtPrice(Number(r.creditAmount)):"")+
-     " + ضريبة مستخرجة "+fmtPrice(v.vat)+" = <strong>"+fmtPrice(Number(r.price)||0)+" ر.س</strong></span></div>";}).join("")
+     " + ضريبة مستخرجة "+fmtPrice(v.vat)+" = <strong>"+fmtPrice(npNum(r.price))+" ر.س</strong></span></div>";}).join("")
    :"<p class='text-sm text-slate-500'>لا فواتير معتمدة بعد؛ تُصدر تلقائيًا عند اعتماد طلب سداد. الضريبة بالرقم الضريبي الصحيح فقط، وفارغ يعني لا ضريبة.</p>")+
   (reqs.filter(function(r){return r.status==="rejected";}).length?
    "<h4 class='font-bold mt-3'>فواتير ملغاة (موسومة — لا تُحذف ولا تُحتسب إيرادًا)</h4>"+
    reqs.filter(function(r){return r.status==="rejected";}).map(function(r){
-    return "<div class='border border-red-300 rounded-lg p-3 text-sm'><strong style='color:#e11d48'>⛔ ملغاة</strong> — فاتورة <span dir='ltr'>"+esc(r.invoiceNo||"--")+"</span> — "+esc(r.email||"")+" — "+esc(planAr(r.plan))+" — "+fmtPrice(Number(r.price)||0)+" ر.س<br>السبب: "+esc(r.cancelReason||"إلغاء الطلب")+" — التاريخ: "+esc(fmtDateOnly(r.cancelledAt||r.decidedAt))+" — بواسطة: "+esc(r.cancelledBy||"الإدارة")+"</div>";}).join(""):"")+"</div>"+
+    return "<div class='border border-red-300 rounded-lg p-3 text-sm'><strong style='color:#e11d48'>⛔ ملغاة</strong> — فاتورة <span dir='ltr'>"+esc(r.invoiceNo||"--")+"</span> — "+esc(r.email||"")+" — "+esc(planAr(r.plan))+" — "+fmtPrice(npNum(r.price))+" ر.س<br>السبب: "+esc(r.cancelReason||"إلغاء الطلب")+" — التاريخ: "+esc(fmtDateOnly(r.cancelledAt||r.decidedAt))+" — بواسطة: "+esc(r.cancelledBy||"الإدارة")+"</div>";}).join(""):"")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>المصروفات</h3>"+
   "<div class='grid grid-cols-1 sm:grid-cols-3 gap-3'><input id='expTitle' placeholder='بند المصروف' class='px-3 py-2 rounded-lg border text-sm'>"+
   "<input id='expAmount' type='number' min='0' step='0.01' placeholder='المبلغ ر.س' class='px-3 py-2 rounded-lg border text-sm'>"+
   "<button onclick='addExpense()' class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>تسجيل مصروف</button></div>"+
   (ledger.filter(function(e){return e.type==="expense";}).length
-    ?ledger.filter(function(e){return e.type==="expense";}).map(function(e){return "<div class='border rounded-lg p-3 text-sm flex justify-between'><span>"+esc(e.title||"مصروف")+" — "+esc(fmtDateOnly(e.createdAt))+"</span><strong>"+fmtPrice(Number(e.amount)||0)+" ر.س</strong></div>";}).join("")
+    ?ledger.filter(function(e){return e.type==="expense";}).map(function(e){return "<div class='border rounded-lg p-3 text-sm flex justify-between'><span>"+esc(e.title||"مصروف")+" — "+esc(fmtDateOnly(e.createdAt))+"</span><strong>"+fmtPrice(npNum(e.amount))+" ر.س</strong></div>";}).join("")
     :"<p class='text-sm text-slate-500'>لا مصروفات مسجلة بعد.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm flex flex-wrap gap-3 items-center'><h3 class='font-bold text-lg flex-1'>تقارير وتصدير</h3>"+
   "<button onclick='exportFinanceCsv()' class='px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm'>تصدير تقرير مالي CSV</button>"+
@@ -1738,9 +1797,9 @@ window.printMyInvoice=function(id){
  showInvoice({invoiceNo:r.invoiceNo||"--",issuedAt:parseDateValue(r.decidedAt||r.createdAt)||new Date(),
   customerName:r.customerName||sub.name||r.email||"",email:r.email||"",
   planName:planAr(r.plan),periodAr:r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري",
-  basePrice:Number(r.basePrice)||Number(r.price)||0,discountAmount:Number(r.discountAmount)||0,
+  basePrice:Number(r.basePrice)||npNum(r.price),discountAmount:Number(r.discountAmount)||0,
   coupon:r.coupon||"",creditAmount:Number(r.creditAmount)||0,remainingDays:r.remainingDays||0,
-  total:Number(r.price)||0,status:r.status,paymentProvider:r.paymentProvider||null,
+  total:npNum(r.price),status:r.status,paymentProvider:r.paymentProvider||null,
   cancelReason:r.cancelReason||"",cancelledAt:r.cancelledAt||r.decidedAt||null,cancelledBy:r.cancelledBy||""});};
 // v3.28.31: ONE activation path. Approving payment anywhere (portal
 // finance tab or finance.html «تأكيد الحوالة») must move the subscriber
@@ -2372,6 +2431,7 @@ window.injectSubscriberManager=function(){
   "<div><h3 class='text-xl font-black'>👥 إدارة المشتركين</h3>"+
   "<p class='text-sm text-slate-500'>كل المشتركين في مكان واحد: بريد وجوال وباقة وحالة، مع اعتماد وحظر وفك حظر وتواصل. لا حذف؛ أرشفة واستعادة فقط.</p></div>"+
   "<button onclick='loadAdmin()' class='px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm'>تحديث القائمة</button></div>"+
+  "<div id='subMgrNotice' class='hidden rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-sm font-bold'></div>"+
   "<div id='subMgrKpis' class='grid grid-cols-2 lg:grid-cols-5 gap-3'></div>"+
   "<div class='flex flex-wrap gap-2'>"+
   "<input id='subMgrSearch' oninput='renderSubscriberManager()' placeholder='بحث بالاسم أو البريد أو الجوال…' class='flex-1 min-w-52 px-3 py-2.5 rounded-lg border text-sm'>"+
@@ -2381,60 +2441,76 @@ window.injectSubscriberManager=function(){
   "<div id='subMgrBody'><p class='text-sm font-bold'>جارٍ جلب المشتركين الحقيقيين…</p></div></div>";
  var bar=$("adminTabBar");
  if(bar&&bar.parentNode===s8)s8.insertBefore(panel,bar.nextSibling);else s8.appendChild(panel);};
-function subStatusAr(x,pending){
+function subStatusAr(x,pending){x=npRecord(x)||{};
  if(x.archived)return "مؤرشف";
  if(x.blocked===true||x.status==="blocked")return "محظور";
  if(pending)return "بانتظار الاعتماد";
- return {active:"نشط",trial:"تجربة",expired:"منتهٍ"}[x.status]||x.status||"--";}
+ var end=parseDateValue(x.endsAt||x.trialEndsAt);
+ if(npText(x.plan,"")&&x.plan!=="trial"&&end&&end.getTime()>Date.now())return "نشط";
+ return {active:"نشط",trial:"تجربة",expired:"منتهٍ",pending:"بانتظار الاعتماد"}[npText(x.status,"")]||
+  npText(x.status,"")||"--";}
+function subIsActive(x){return subStatusAr(x,false)==="نشط"&&!x.archived&&
+ !(x.blocked===true||x.status==="blocked");}
 window.renderSubscriberManager=function(){
  injectSubscriberManager();
  var host=$("subMgrBody");if(!host)return;
  var d=window._adminData||{subs:[],reqs:[]};
- var subs=(d.subs||[]).filter(function(x){
-  return String(x.email||"").toLowerCase()!=="halshuhiyb@gmail.com";});
+ var subs=npList(d.subs).filter(function(x){
+  return npText(x.email,"").trim().toLowerCase()!=="halshuhiyb@gmail.com";});
  var pendingBy={};
- (d.reqs||[]).filter(function(r){return r.status==="pending"||r.status==="pending_payment";})
-  .forEach(function(r){pendingBy[r.tenantId]=r;});
- var q=($("subMgrSearch")?$("subMgrSearch").value:"").trim().toLowerCase();
- var f=$("subMgrFilter")?$("subMgrFilter").value:"all";
+ npList(d.reqs).filter(function(r){return r.status==="pending"||r.status==="pending_payment";})
+  .forEach(function(r){if(npText(r.tenantId,""))pendingBy[r.tenantId]=r;});
+ var q=npText($("subMgrSearch")?$("subMgrSearch").value:"","").trim().toLowerCase();
+ var f=npText($("subMgrFilter")?$("subMgrFilter").value:"all","all")||"all";
+ var notice=$("subMgrNotice"),inc=window._adminIncomplete;
+ if(notice&&inc&&inc.count){
+  notice.textContent="تنبيه داخل القسم: "+inc.count+" سجل مشترك ناقص الحقول ("+
+   inc.fields.join("، ")+")؛ يُعرض الناقص «--» وبقية المشتركين والعدادات تعمل طبيعيًا.";
+  notice.classList.remove("hidden");}
+ else if(notice&&!notice.textContent)notice.classList.add("hidden");
  var kpis=$("subMgrKpis");
  if(kpis){var k=function(t,v){return "<div class='border rounded-xl p-3 text-center'><div class='text-xs font-bold text-slate-500'>"+t+"</div><div class='text-2xl font-black'>"+v+"</div></div>";};
   kpis.innerHTML=k("كل المشتركين",subs.length)+
-   k("نشطون",subs.filter(function(x){return x.status==="active"&&!x.blocked&&!x.archived;}).length)+
+   k("نشطون",subs.filter(subIsActive).length)+
    k("تجربة",subs.filter(function(x){return x.status==="trial"&&!x.archived;}).length)+
    k("بانتظار الاعتماد",Object.keys(pendingBy).length)+
    k("محظورون",subs.filter(function(x){return x.blocked===true||x.status==="blocked";}).length);}
- var list=subs.filter(function(x){
+ var list=subs.filter(function(x){try{
   var pend=!!pendingBy[x.id];
   if(f==="pending"&&!pend)return false;
   if(f==="blocked"&&!(x.blocked===true||x.status==="blocked"))return false;
   if(f==="archived"&&!x.archived)return false;
-  if((f==="active"||f==="trial")&&x.status!==f)return false;
-  return !q||((x.name||"")+" "+(x.email||"")+" "+(x.phone||x.mobile||"")).toLowerCase().indexOf(q)>=0;});
+  if(f==="active"&&!subIsActive(x))return false;
+  if(f==="trial"&&x.status!=="trial")return false;
+  return !q||(npText(x.name,"")+" "+npText(x.email,"")+" "+
+   npText(x.phone||x.mobile,"")).toLowerCase().indexOf(q)>=0;
+ }catch(e){return true;}});
  if(!list.length){host.innerHTML="<p class='font-bold text-sm'>لا مشتركين مطابقين؛ لا بيانات وهمية.</p>";return;}
  host.innerHTML="<div class='overflow-x-auto'><table class='w-full text-sm text-right'><thead><tr class='text-slate-500 border-b'>"+
   "<th class='p-2.5'>المشترك</th><th class='p-2.5'>البريد الإلكتروني</th><th class='p-2.5'>الجوال</th>"+
   "<th class='p-2.5'>الباقة</th><th class='p-2.5'>الحالة / الانتهاء</th><th class='p-2.5'>إجراءات</th></tr></thead><tbody>"+
-  list.map(function(x){
+  list.map(function(x){try{
    var blk=x.blocked===true||x.status==="blocked",pend=pendingBy[x.id];
-   var phone=String(x.phone||x.mobile||"").replace(/\D/g,"");
+   var phone=npText(x.phone||x.mobile,"").replace(/\D/g,"");
    var wa=phone?("https://wa.me/"+(phone.indexOf("966")===0?phone:"966"+phone.replace(/^0/,""))):"";
-   return "<tr class='border-b align-top'><td class='p-2.5 font-black'>"+esc(x.name||"--")+
+   var hasId=!!npText(x.id,"");
+   return "<tr class='border-b align-top'><td class='p-2.5 font-black'>"+esc(npText(x.name,"")||"--")+
     (blk?" <span class='px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-black'>محظور</span>":"")+
     (x.archived?" <span class='px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-xs font-black'>مؤرشف</span>":"")+"</td>"+
-    "<td class='p-2.5' dir='ltr'>"+esc(x.email||"--")+"</td>"+
-    "<td class='p-2.5' dir='ltr'>"+esc(x.phone||x.mobile||"--")+"</td>"+
+    "<td class='p-2.5' dir='ltr'>"+esc(npText(x.email,"")||"--")+"</td>"+
+    "<td class='p-2.5' dir='ltr'>"+esc(npText(x.phone||x.mobile,"")||"--")+"</td>"+
     "<td class='p-2.5 font-bold'>"+esc(planAr(x.plan))+"</td>"+
     "<td class='p-2.5'>"+esc(subStatusAr(x,!!pend))+"<div class='text-xs text-slate-500'>ينتهي: "+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+"</div></td>"+
     "<td class='p-2.5'><div class='flex flex-wrap gap-1.5'>"+
-    (pend?"<button onclick=\"decideRequest('"+esc(pend.id)+"',true)\" class='px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-black'>اعتماد بعد الاستلام</button>"+
+    (pend&&npText(pend.id,"")?"<button onclick=\"decideRequest('"+esc(pend.id)+"',true)\" class='px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-black'>اعتماد بعد الاستلام</button>"+
           "<button onclick=\"decideRequest('"+esc(pend.id)+"',false)\" class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>رفض</button>":"")+
-    "<button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-2.5 py-1.5 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-black'>"+(blk?"فك الحظر":"حظر المشترك")+"</button>"+
-    "<button onclick=\"contactSubscriber('"+esc(x.id)+"','"+esc(x.email||"")+"')\" class='px-2.5 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-black'>بريد داخلي</button>"+
-    (x.email?"<a href='mailto:"+esc(x.email)+"' class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>بريد إلكتروني</a>":"")+
+    (hasId?"<button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-2.5 py-1.5 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-black'>"+(blk?"فك الحظر":"حظر المشترك")+"</button>":"")+
+    (hasId?"<button onclick=\"contactSubscriber('"+esc(x.id)+"','"+esc(npText(x.email,""))+"')\" class='px-2.5 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-black'>بريد داخلي</button>":"")+
+    (npText(x.email,"")?"<a href='mailto:"+esc(npText(x.email,""))+"' class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>بريد إلكتروني</a>":"")+
     (wa?"<a href='"+wa+"' target='_blank' rel='noopener' class='px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-black'>واتساب</a>":"")+
-    "<button onclick=\"adminArchive('"+esc(x.id)+"',"+(x.archived?"false":"true")+")\" class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>"+(x.archived?"استعادة":"أرشفة")+"</button>"+
-    "</div></td></tr>";}).join("")+"</tbody></table></div>";};
+    (hasId?"<button onclick=\"adminArchive('"+esc(x.id)+"',"+(x.archived?"false":"true")+")\" class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>"+(x.archived?"استعادة":"أرشفة")+"</button>":"--")+
+    "</div></td></tr>";
+  }catch(e){return "<tr class='border-b'><td colspan='6' class='p-2.5 font-bold'>سجل ناقص الصيغة — بقية المشتركين ظاهرون طبيعيًا.</td></tr>";}}).join("")+"</tbody></table></div>";};
 window.contactSubscriber=function(uid,email){
  showAdminTab("tab-mail",document.querySelectorAll(".admin-tab-btn")[4]);
  setTimeout(function(){var sel=$("mailTo");if(!sel)return;

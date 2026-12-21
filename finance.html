@@ -184,10 +184,6 @@
                     <p id="page-subtitle" class="text-sm text-slate-500 mt-1">متابعة اشتراكات بوابة NetPro، طلبات التحويل البنكي، والتقارير المالية.</p>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
-                    <button onclick="openNewOrderModal()" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
-                        <i class="fa-solid fa-plus"></i>
-                        <span>طلب اشتراك / فاتورة</span>
-                    </button>
                     <button onclick="resetDemoData()" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-sm font-semibold px-3.5 py-2.5 rounded-xl transition" title="تصفير البيانات المحلية">
                         <i class="fa-solid fa-rotate-left"></i>
                     </button>
@@ -312,10 +308,6 @@
                     <button id="subs-sync-btn" onclick="requestSubscribersSync(this)" class="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
                         <i class="fa-solid fa-rotate"></i>
                         <span>تحديث / مزامنة من السحابة</span>
-                    </button>
-                    <button onclick="openNewOrderModal()" class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
-                        <i class="fa-solid fa-user-plus"></i>
-                        <span>مشترك جديد</span>
                     </button>
                     </div>
                 </div>
@@ -793,6 +785,39 @@
         };
 
         let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || JSON.parse(JSON.stringify(DEFAULT_STATE));
+        // v3.28.33: tolerate malformed local/cloud records (numeric phone,
+        // Timestamp-shaped dates, map/array/empty fields) without crashing.
+        function finText(v,fb){try{if(v==null)return fb||'';
+            if(typeof v==='string')return v.trim()?v:(fb||'');
+            if(typeof v==='number'||typeof v==='boolean')return String(v);
+            if(Array.isArray(v))return v.map(x=>finText(x,'')).filter(Boolean).join('، ')||(fb||'');
+            return fb||'';}catch(e){return fb||'';}}
+        function finEsc(v){return finText(v,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+        function finDateText(v){try{
+            if(!v)return '--';
+            if(typeof v==='object'){const sec=v.seconds!=null?v.seconds:v._seconds;
+                if(sec!=null&&isFinite(+sec)){const d=new Date(+sec*1000);
+                    return isNaN(d)?'--':d.toISOString().slice(0,10);}return '--';}
+            if(typeof v==='number'){const d=new Date(Math.abs(v)<1e12?v*1000:v);
+                return isNaN(d)?'--':d.toISOString().slice(0,10);}
+            const t=finText(v,'');if(!t)return '--';
+            const d=new Date(t);return isNaN(d)?(/^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):'--'):d.toISOString().slice(0,10);
+        }catch(e){return '--';}}
+        (function normalizeState(){
+            if(!state||typeof state!=='object'||Array.isArray(state))
+                state=JSON.parse(JSON.stringify(DEFAULT_STATE));
+            ['banks','packages','subscribers','invoices','journals'].forEach(k=>{
+                state[k]=Array.isArray(state[k])?state[k].filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];
+            });
+            if(!state.settings||typeof state.settings!=='object')state.settings=JSON.parse(JSON.stringify(DEFAULT_STATE.settings));
+            state.subscribers.forEach(x=>{
+                x.name=finText(x.name,'')||finText(x.email,'')||'--';
+                x.phone=finText(x.phone,'')||finText(x.email,'');
+                x.status=finText(x.status,'pending')||'pending';
+                x.endDate=finDateText(x.endDate||x.endsAt);
+                x.planName=finText(x.planName,'');
+            });
+        })();
         let payChart = null, pkgChart = null;
 
         function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); if(typeof publishPaymentAccountsToPortal==='function')publishPaymentAccountsToPortal(); }
@@ -1130,7 +1155,9 @@
         function renderSubscriptions() {
             const q = (document.getElementById('sub-search').value || '').toLowerCase();
             const fSt = document.getElementById('sub-filter-status').value;
-            const list = state.subscribers.filter(s => ((s.name||'').toLowerCase().includes(q) || (s.phone||'').includes(q)) && (fSt === 'all' || s.status === fSt));
+            const list = state.subscribers.filter(s => s && typeof s==='object' &&
+                ((finText(s.name,'').toLowerCase().includes(q) || finText(s.phone,'').includes(q)) &&
+                 (fSt === 'all' || finText(s.status,'') === fSt)));
             const badges = {
                 active: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-700">نشط ومفعّل</span>',
                 pending: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-700">بانتظار تأكيد الحوالة</span>',
@@ -1138,17 +1165,20 @@
                 expired: '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-rose-50 text-rose-700">منتهي</span>'
             };
             document.getElementById('subscriptions-table-body').innerHTML = list.map(s => {
-                const pkg = state.packages.find(p => p.id === s.pkgId) || { name: s.planName || '-' };
+              try{
+                const pkg = state.packages.find(p => p && p.id === s.pkgId) || { name: finText(s.planName,'') || '--' };
+                const st=finText(s.status,'pending')||'pending';
                 return `<tr class="hover:bg-slate-50">
-                    <td class="px-5 py-3.5 font-bold text-slate-900">${s.name}</td>
-                    <td class="px-5 py-3.5 font-mono text-xs" dir="ltr">${s.phone}</td>
-                    <td class="px-5 py-3.5 font-semibold text-navy-900">${s.planName || pkg.name}${s.source ? ' <span class="text-xs text-slate-400">(' + s.source + ')</span>' : ''}</td>
-                    <td class="px-5 py-3.5 font-mono text-xs">${s.endDate}</td>
-                    <td class="px-5 py-3.5">${badges[s.status] || s.status}</td>
+                    <td class="px-5 py-3.5 font-bold text-slate-900">${finEsc(s.name)||'--'}</td>
+                    <td class="px-5 py-3.5 font-mono text-xs" dir="ltr">${finEsc(s.phone)||'--'}</td>
+                    <td class="px-5 py-3.5 font-semibold text-navy-900">${finEsc(s.planName)||finEsc(pkg.name)||'--'}${s.source ? ' <span class="text-xs text-slate-400">(' + finEsc(s.source) + ')</span>' : ''}</td>
+                    <td class="px-5 py-3.5 font-mono text-xs">${finEsc(finDateText(s.endDate||s.endsAt))}</td>
+                    <td class="px-5 py-3.5">${badges[st] || finEsc(st) || '--'}</td>
                     <td class="px-5 py-3.5 text-center">
-                        <button onclick="openNewOrderModal('${s.id}')" class="text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg">تجديد</button>
+                        ${finText(s.id,'')?`<button onclick="openNewOrderModal('${finEsc(s.id)}')" class="text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg">تجديد</button>`:'--'}
                     </td>
                 </tr>`;
+              }catch(e){return '<tr><td colspan="6" class="px-5 py-3.5 font-bold">سجل ناقص الصيغة — بقية المشتركين ظاهرون طبيعيًا.</td></tr>';}
             }).join('') || '<tr><td colspan="6" class="text-center py-8 text-slate-500 font-bold">' + subsEmptyReason() + '</td></tr>';
         }
 
@@ -1744,16 +1774,20 @@ function requestSubscribersSync(btn){
 }
 function syncSubscribersFromPortal(){
  try{
-  const cloudSubs=JSON.parse(localStorage.getItem('netpro_cloud_subscribers')||'[]');
+  const _raw=JSON.parse(localStorage.getItem('netpro_cloud_subscribers')||'[]');
+  const cloudSubs=Array.isArray(_raw)?_raw.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];
   if(!cloudSubs.length){if(typeof renderAll==='function')renderAll();return;}
   const pkgMap={basic:'pkg-basic',silver:'pkg-silver',vip:'pkg-gold',trial:'pkg-basic'};
   let changed=false;
   cloudSubs.forEach(cs=>{
-    const rec={id:cs.id,cloudUid:cs.id,name:cs.name||cs.email||'--',
-      phone:cs.phone||cs.email||'',pkgId:pkgMap[cs.plan]||'pkg-basic',
-      planName:cs.plan==='silver'?'الباقة الفضية':cs.plan==='vip'?'الذهبية VIP':cs.plan==='basic'?'الباقة الأساسية':'تجربة مجانية',
-      status:cs.status==='active'?'active':cs.status==='blocked'?'expired':cs.status==='trial'?'trial':'pending',
-      endDate:(cs.endsAt||'').toString().slice(0,10)||'--',source:'سحابة NetPro'};
+    if(!finText(cs.id,''))return;
+    const plan=finText(cs.plan,''),status=finText(cs.status,'');
+    const rec={id:finText(cs.id,''),cloudUid:finText(cs.id,''),
+      name:finText(cs.name,'')||finText(cs.email,'')||'--',
+      phone:finText(cs.phone,'')||finText(cs.email,''),pkgId:pkgMap[plan]||'pkg-basic',
+      planName:plan==='silver'?'الباقة الفضية':plan==='vip'?'الذهبية VIP':plan==='basic'?'الباقة الأساسية':plan==='trial'?'تجربة مجانية':(plan||'--'),
+      status:status==='active'?'active':status==='blocked'?'expired':status==='trial'?'trial':'pending',
+      endDate:finDateText(cs.endsAt),source:'سحابة NetPro'};
     const i=state.subscribers.findIndex(x=>x.id===cs.id||x.cloudUid===cs.id);
     if(i>=0){if(JSON.stringify(state.subscribers[i])!==JSON.stringify(Object.assign({},state.subscribers[i],rec))){Object.assign(state.subscribers[i],rec);changed=true;}}
     else{state.subscribers.unshift(rec);changed=true;}
