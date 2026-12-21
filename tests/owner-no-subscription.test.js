@@ -1,4 +1,4 @@
-// v3.28.27 (NP-PAY-03 screenshot): Administrator is not a subscriber.
+// v3.28.28 (NP-PAY-03 screenshot): Administrator is not a subscriber.
 // loadAccount must branch on owner BEFORE any getSubscriber call, publish
 // payment accounts independently of admin load, and isolate every source
 // so one failure is named correctly instead of "تعذر جلب اشتراكك".
@@ -36,7 +36,7 @@ assert(hd.includes("Object.assign({},doc.finance||{},data)"),
   "saving finance settings must preserve published accounts");
 assert(cloud.includes('replace(/^firestore\\//, "")'),
   "errAr must strip firestore/ code prefix");
-assert(idx.includes("v3.28.27") && idx.includes("finance.html?v=3317"),
+assert(idx.includes("v3.28.28") && idx.includes("finance.html?v=3318"),
   "version/cache bump missing");
 console.log("OWNER NO-SUBSCRIPTION TESTS PASSED: owner skips subscription fetch, sources isolated, publish independent");
 
@@ -69,3 +69,17 @@ assert(hd.includes("name='ord-pay'") && hd.includes("paymentProvider:paySel"),
 assert(hd.includes("isDefault:!!a.isDefault"),
   "cloud publish must carry isDefault");
 console.log("TWO-WALLET TESTS PASSED: default Barq first+labelled, STCPay present, choice recorded");
+
+// Single pricing authority: portal admin publishes planSettings to cloud,
+// finance.html reads it read-only and cannot edit packages.
+const fin = fs.readFileSync("finance.html", "utf8");
+assert(cloud.includes("publishPlanSettings"), "cloud publish missing");
+assert(hd.includes("syncPlanSettingsFromCloud") && hd.includes("publicPlanSettings"),
+  "portal pricing sync missing");
+assert(!hd.includes("coupons:planSettings.coupons"),
+  "coupon codes must never be published publicly");
+assert(fin.includes("syncPackagesFromPortal") && fin.includes("قراءة فقط"),
+  "finance must read portal pricing read-only");
+assert(!fin.includes("onclick=\"openPackageModal(") && !fin.includes("onclick=\"deletePackage("),
+  "finance package edit/delete buttons must be gone");
+console.log("SINGLE PRICING AUTHORITY TESTS PASSED: portal edits, finance reads");

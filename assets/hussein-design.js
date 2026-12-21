@@ -675,6 +675,7 @@ function loadAccount(u){
   if($("kpiPlanNote"))$("kpiPlanNote").textContent="مدير النظام — لا باقة ولا تجديد";
   // Publish payment accounts immediately and independently of admin load.
   try{if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();}catch(e){}
+  try{syncPlanSettingsFromCloud();}catch(e){}
   try{loadMail();}catch(e){}
   return Promise.resolve().then(function(){return loadAdmin();})
    .catch(function(e){toast("تعذر تحميل بيانات الإدارة: "+cloud().errAr(e)+
@@ -771,8 +772,37 @@ function normalizePlanSettings(st){if(!st.services)st.services=JSON.parse(JSON.s
   st.plans[id].weekly=d.weekly;st.plans[id].monthly=d.monthly;st.plans[id].annual=d.annual;});
  return st;}
 var planSettings=normalizePlanSettings(loadPlanSettings());
+// v3.28.28: ONE editing authority for plan pricing/policies: portal admin,
+// published to platform/pricing.planSettings (public read, owner write).
+// Coupons are never published (codes stay private; validated via coupons/).
+// finance.html reads this source read-only and cannot edit packages.
+function publicPlanSettings(){return{version:planSettings.version||2,
+ updatedAt:planSettings.updatedAt,plans:planSettings.plans,services:planSettings.services};}
+function publishPlanSettingsToCloud(){
+ try{var u=cloud().currentUser();if(!u||!cloud().isOwner(u))return Promise.resolve(false);
+  return cloud().publishPlanSettings(publicPlanSettings()).then(function(){return true;})
+   .catch(function(e){toast("حُفظ التسعير على هذا الجهاز؛ تعذر نشره سحابيًا: "+cloud().errAr(e)+
+    " الخطوة التالية: تأكد أنك مسجل بحساب المدير ثم احفظ مرة أخرى.");return false;});
+ }catch(e){return Promise.resolve(false);}}
 function savePlanSettings(){planSettings.updatedAt=new Date().toISOString();
- localStorage.setItem("netpro-plan-settings-v1",JSON.stringify(planSettings));}
+ localStorage.setItem("netpro-plan-settings-v1",JSON.stringify(planSettings));
+ publishPlanSettingsToCloud();}
+function syncPlanSettingsFromCloud(){
+ try{return cloud().getPricing().then(function(p){
+  var remote=p&&p.planSettings;
+  if(remote&&remote.plans){
+   var localAt=planSettings.updatedAt||"",remoteAt=remote.updatedAt||"";
+   if(!localAt||remoteAt>localAt){
+    var coupons=planSettings.coupons;
+    planSettings=normalizePlanSettings(Object.assign({},remote,{coupons:coupons}));
+    localStorage.setItem("netpro-plan-settings-v1",JSON.stringify(planSettings));
+    if(window.renderPlanCards)renderPlanCards();
+    return true;}
+   return false;}
+  // No cloud source yet: owner seeds it from portal admin settings.
+  return publishPlanSettingsToCloud();
+ }).catch(function(){return false;});}catch(e){return Promise.resolve(false);}}
+window.syncPlanSettingsFromCloud=syncPlanSettingsFromCloud;
 function fmtPrice(n){return (Math.round(n*100)/100).toLocaleString("ar-SA-u-nu-latn",{maximumFractionDigits:2});}
 function couponDiscountFor(planId,basePrice){
  if(!coupon||billingPeriod!=="annual")return 0;
@@ -1790,7 +1820,7 @@ function finPublic(){var local={};try{local=JSON.parse(localStorage.getItem("net
  return Object.assign({},window._finPublic||{},local);}
 function loadFinPublic(){try{return cloud().getPricing().then(function(p){
  if(p&&p.finance){window._finPublic=p.finance;}}).catch(function(){});}catch(e){return Promise.resolve();}}
-document.addEventListener("DOMContentLoaded",function(){setTimeout(loadFinPublic,800);
+document.addEventListener("DOMContentLoaded",function(){setTimeout(loadFinPublic,800);setTimeout(function(){syncPlanSettingsFromCloud();},900);
  // publish finance settings (seller/tax/payment) to public pricing doc on save
  var iv=setInterval(function(){var b=$("finSave");if(!b)return;clearInterval(iv);
   if(!$("finName")){var lab=document.createElement("label");

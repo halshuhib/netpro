@@ -90,6 +90,10 @@
     // preserving pricing and finance identity fields. Owner-only by rules.
     publishPaymentAccounts: function (accounts) { return need() || db().doc("platform/pricing")
       .set({ finance: { accounts: accounts }, updatedAt: ts() }, { merge: true }); },
+    // Single source of plan pricing/policies: platform/pricing.planSettings,
+    // written only by the owner from portal admin; finance.html reads it.
+    publishPlanSettings: function (settings) { return need() || db().doc("platform/pricing")
+      .set({ planSettings: settings, updatedAt: ts() }, { merge: true }); },
     ensureOwnerRecord: function () { return need() || db().doc("platform/owner").set({
       email: OWNER_EMAIL, role: "platform_owner", primary: true, updatedAt: ts() }, { merge: true }); },
     createSubscriber: function (uid, profile) { return need() || db().doc("subscribers/" + uid)

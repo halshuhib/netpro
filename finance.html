@@ -285,11 +285,9 @@
                     <div>
                         <h3 class="font-bold text-slate-900">باقات بوابة NetPro</h3>
                         <p class="text-xs text-slate-500 mt-0.5">السعر شامل الضريبة؛ عند إدخال رقم ضريبي صحيح تُستخرج 15% منه، وبدونه لا ضريبة إطلاقًا.</p>
+                        <p class="text-xs font-bold text-amber-700 mt-1">جهة التحرير الوحيدة المعتمدة: إدارة البوابة السحابية (إدارة الباقات). هنا قراءة فقط للفوترة، ولا تُحرَّر الأسعار أو السياسات من النظام المالي.</p>
                     </div>
-                    <button onclick="openPackageModal()" class="inline-flex items-center justify-center gap-2 bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold px-4 py-2.5 rounded-xl transition">
-                        <i class="fa-solid fa-plus"></i>
-                        <span>إضافة باقة مخصصة</span>
-                    </button>
+                    <span class="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-4 py-2.5 rounded-xl">قراءة فقط — عدّل من إدارة البوابة ← إدارة الباقات</span>
                 </div>
                 <div id="packages-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"></div>
             </section>
@@ -1000,6 +998,33 @@
         }
 
         // --- PACKAGES ---
+        // Single pricing authority: portal admin -> platform/pricing.planSettings.
+        // Finance reads it (public read) for invoicing; never edits packages.
+        function fsVal(v){if(!v)return null;
+            if('stringValue' in v)return v.stringValue;
+            if('integerValue' in v)return Number(v.integerValue);
+            if('doubleValue' in v)return v.doubleValue;
+            if('booleanValue' in v)return v.booleanValue;
+            if('nullValue' in v)return null;
+            if('arrayValue' in v)return (v.arrayValue.values||[]).map(fsVal);
+            if('mapValue' in v){const o={};const f=v.mapValue.fields||{};Object.keys(f).forEach(k=>o[k]=fsVal(f[k]));return o;}
+            return null;}
+        async function syncPackagesFromPortal(){
+            try{
+                const r=await fetch('https://firestore.googleapis.com/v1/projects/netpro-a4814/databases/(default)/documents/platform/pricing');
+                if(!r.ok)return;
+                const doc=await r.json();
+                const ps=fsVal((doc.fields||{}).planSettings);
+                if(!ps||!ps.plans)return;
+                const idMap={basic:'pkg-basic',silver:'pkg-silver',vip:'pkg-gold'};
+                const adopted=['basic','silver','vip'].filter(id=>ps.plans[id]).map(id=>{
+                    const prev=state.packages.find(x=>x.id===idMap[id])||{};
+                    return {id:idMap[id],name:ps.plans[id].name||prev.name||id,
+                        price:Number(ps.plans[id].monthly)||0,cycle:'شهري',
+                        features:prev.features||[]};});
+                if(adopted.length){state.packages=adopted;renderPackages();}
+            }catch(e){/* keep last known; editing still portal-only */}
+        }
         function renderPackages() {
             const taxOn = isTaxEnabled();
             const rate = getVatRate();
@@ -1021,15 +1046,12 @@
                     <ul class="space-y-2 text-sm text-slate-600 mb-5 flex-1">
                         ${(pkg.features || []).map(f => `<li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-600"></i><span>${f}</span></li>`).join('')}
                     </ul>
-                    <div class="flex gap-2">
-                        <button onclick="openPackageModal('${pkg.id}')" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold py-2 rounded-xl">تعديل</button>
-                        <button onclick="deletePackage('${pkg.id}')" class="px-3.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl"><i class="fa-solid fa-trash"></i></button>
-                    </div>
+                    <div class="text-xs font-bold text-slate-400 text-center py-1">مصدرها إدارة البوابة السحابية — قراءة فقط هنا</div>
                 </div>`;
             }).join('');
         }
 
-        function openPackageModal(id = null) {
+        function openPackageModal(id = null) { showToast('تحرير الباقات من جهة واحدة فقط: إدارة البوابة ← إدارة الباقات. النظام المالي يقرأ الأسعار للفوترة ولا يحررها.', 'info'); return;
             document.getElementById('pkg-id').value = id || '';
             if (id) {
                 const p = state.packages.find(x => x.id === id);
@@ -1049,7 +1071,7 @@
         }
 
         function savePackage(e) {
-            e.preventDefault();
+            e.preventDefault(); showToast('تحرير الباقات من إدارة البوابة فقط.', 'info'); return;
             const id = document.getElementById('pkg-id').value;
             const data = {
                 id: id || 'pkg-' + Date.now(),
@@ -1065,7 +1087,7 @@
             saveState(); closeModal('modal-package'); renderAll(); showToast('تم حفظ الباقة بنجاح');
         }
 
-        function deletePackage(id) {
+        function deletePackage(id) { showToast('حذف/تحرير الباقات من إدارة البوابة فقط.', 'info'); return;
             if (state.subscribers.some(s => s.pkgId === id)) return showToast('لا يمكن حذف باقة مرتبطة بمشتركين', 'error');
             state.packages = state.packages.filter(x => x.id !== id);
             saveState(); renderAll(); showToast('تم حذف الباقة', 'info');
@@ -1573,7 +1595,7 @@
             reader.readAsText(file);
         }
 
-        window.addEventListener('DOMContentLoaded', renderAll);
+        window.addEventListener('DOMContentLoaded', ()=>{renderAll();syncPackagesFromPortal();});
     </script>
 
 <script>
