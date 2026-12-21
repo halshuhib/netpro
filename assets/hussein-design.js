@@ -66,12 +66,20 @@ function renderState(){
  if($("kpiDevices"))$("kpiDevices").textContent=String(devices.length);
  var hist=dash.speedHistory||[],last=hist[hist.length-1];
  if(last&&$("kpiPing")){$("kpiPing").textContent=(last.ping==null?"--":last.ping+" ms");
-  $("kpiSpeed").textContent="تنزيل "+last.down+" / رفع "+last.up+" Mbps";}
+  $("kpiSpeed").textContent="تنزيل "+last.down+" / رفع "+last.up+" Mbps";
+  if($("speedBadge"))$("speedBadge").textContent="⚡ "+last.down+"↓ / "+last.up+"↑ Mbps";}
+ // Group same-name interfaces (Wi-Fi + cable) into one row
+ var grouped={},order=[];
+ devices.forEach(function(d){var k=(d.name||d.mac).toLowerCase();
+  if(!grouped[k]){grouped[k]=Object.assign({},d,{ifaces:[]});order.push(k);}
+  grouped[k].ifaces.push((d.wired?"كيبل":"واي فاي")+" "+d.mac);
+  if(d.blocked)grouped[k].blocked=true;});
+ devices=order.map(function(k){return grouped[k]});
  var body=$("devicesBody");
  if(body){
   body.innerHTML=devices.length?devices.map(function(d){
    var sched=(state.schedules||[]).filter(function(r){return r.mac===d.mac}).map(function(r){return r.from+"–"+r.to}).join("، ")||"لا جدولة";
-   return "<tr><td class='p-3.5 font-bold'>"+esc(d.name)+"<div class='text-xs font-normal text-slate-500'>"+esc(d.type||"")+" "+esc(d.vendor||"")+"<br><span dir='ltr'>"+esc(d.mac)+"</span></div></td>"+
+   return "<tr><td class='p-3.5 font-bold'>"+esc(d.name)+"<div class='text-xs font-normal text-slate-500'>"+esc(d.type||"")+" "+esc(d.vendor||"")+ "<br>"+esc((d.ifaces||[]).join(" • "))+"</div></td>"+
    "<td class='p-3.5'><input data-name-mac='"+esc(d.mac)+"' value='"+esc(d.name==="--"?"":d.name)+"' placeholder='سمِّ الجهاز' class='px-2 py-1 rounded border text-xs w-28'> <select data-cat-mac='"+esc(d.mac)+"' class='px-2 py-1 rounded border text-xs'>"+
    ["غير مصنف","الأب","الأم","الابن","الابنة","ضيف","أجهزة ذكية"].map(function(c){return "<option"+(d.category===c?" selected":"")+">"+c+"</option>"}).join("")+
    "</select> <button onclick=\"saveDeviceName('"+esc(d.mac)+"')\" class='px-2 py-1 rounded bg-brand-700 text-white text-xs font-bold'>حفظ</button></td>"+
@@ -699,17 +707,8 @@ function connTick(){var d=$("connDot"),t=$("connTimer");if(!d||!t)return;
  if(connSince){d.style.background="#16a34a";t.textContent="متصل "+fmtDur(Date.now()/1000-connSince)}
  else{d.style.background="#dc2626";t.textContent="غير متصل"}}
 function connPoll(){pair().then(function(){return req("/api/health",null,4000)}).then(function(h){
- if(h.modemConnected&&h.modemSinceEpoch){connSince=h.modemSinceEpoch;connTick();return}
- // Older agent: fall back to real services state
- return req("/api/services/state",null,8000).then(function(j){
-  state=j;
-  if(j.modem||(state&&state.modem)){if(!connSince)connSince=Date.now()/1000;}
-  else connSince=null;
-  connTick();});
-}).catch(function(){
-  if(state&&state.modem){if(!connSince)connSince=Date.now()/1000;}
-  else connSince=null;
-  connTick()})}
+ connSince=(h.modemConnected&&h.modemSinceEpoch)?h.modemSinceEpoch:null;connTick();
+}).catch(function(){connSince=null;connTick()})}
 connPoll();setInterval(connPoll,10000);setInterval(connTick,1000);
 // Editable packages (admin): name+price saved locally, applied on load
 function planCards(){return Array.prototype.slice.call(document.querySelectorAll("#s6 .grid > div"))}
@@ -730,6 +729,34 @@ window.editPlans=function(){var saved=[];
  b.textContent="✏️ تحرير الباقات";b.className="px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm mb-4";
  b.onclick=window.editPlans;sec.insertBefore(b,sec.firstChild);applyPlans();})();
 
+
+ // Saudi finance settings: VAT by valid tax number, IBAN + 2 wallets
+ (function(){var host=document.getElementById("tab-finance");if(!host||document.getElementById("finSettings"))return;
+  var saved={};try{saved=JSON.parse(localStorage.getItem("netpro-finance")||"{}")}catch(e){}
+  var div=document.createElement("div");div.id="finSettings";
+  div.className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm mt-4";
+  div.innerHTML="<h3 class='text-lg font-bold mb-2'>إعدادات مالية سعودية — ضريبة ودفع</h3>"+
+   "<p class='text-sm text-slate-500 mb-4'>الرقم الضريبي فارغ = لا ضريبة إطلاقًا. رقم صحيح 15 رقمًا يبدأ وينتهي بـ3 = ضريبة قيمة مضافة 15% إجبارية، وسعر الاشتراك شاملها وتُستخرج منه في الفاتورة الضريبية المبسطة. الدفع تحويل بنكي أو محفظة رقمية برقم الجوال، والتفعيل باعتماد Administrator بعد الاستلام فقط. لا بيع ولا قبض قبل الحسم النظامي.</p>"+
+   "<div class='grid grid-cols-1 sm:grid-cols-2 gap-3'>"+
+   "<label class='text-sm font-bold'>الرقم الضريبي (اختياري)<input id='finTax' dir='ltr' maxlength='15' value='"+esc(saved.tax||"")+"' placeholder='3xxxxxxxxxxxxx3' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
+   "<label class='text-sm font-bold'>آيبان التحويل البنكي<input id='finIban' dir='ltr' value='"+esc(saved.iban||"")+"' placeholder='SA…' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
+   "<label class='text-sm font-bold'>محفظة رقمية 1 (اسمها + رقم الجوال)<input id='finW1' value='"+esc(saved.w1||"")+"' placeholder='مثال: برق 05xxxxxxxx' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
+   "<label class='text-sm font-bold'>محفظة رقمية 2 (اسمها + رقم الجوال)<input id='finW2' value='"+esc(saved.w2||"")+"' placeholder='مثال: STC Pay 05xxxxxxxx' class='mt-1 w-full px-3 py-2 rounded-lg border'></label></div>"+
+   "<div id='finPreview' class='mt-3 text-sm font-bold'></div>"+
+   "<button id='finSave' class='mt-3 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>حفظ الإعدادات المالية</button>";
+  host.appendChild(div);
+  function preview(){var tax=$("finTax").value.trim(),valid=/^3\d{13}3$/.test(tax);
+   $("finPreview").textContent=!tax?"الضريبة: غير مطبقة (لا رقم ضريبي) — مثال اشتراك 59 ر.س = 59.00 دون ضريبة.":
+    valid?"الضريبة: 15% شاملة — مثال اشتراك 59 ر.س شاملًا: الأساسي "+(59/1.15).toFixed(2)+" + ضريبة "+(59-59/1.15).toFixed(2)+" ر.س.":
+    "الرقم الضريبي غير صحيح: يلزم 15 رقمًا يبدأ وينتهي بـ3، ولن تُطبق ضريبة حتى يصح.";}
+  ["finTax"].forEach(function(id){$(id).addEventListener("input",preview)});preview();
+  $("finSave").onclick=function(){var tax=$("finTax").value.trim();
+   if(tax&&!/^3\d{13}3$/.test(tax)){toast("الرقم الضريبي غير صحيح؛ لم يُحفظ");return}
+   var iban=$("finIban").value.replace(/\s/g,"").toUpperCase();
+   if(iban&&!/^SA\d{22}$/.test(iban)){toast("الآيبان السعودي غير صحيح (SA + 22 رقمًا)؛ لم يُحفظ");return}
+   localStorage.setItem("netpro-finance",JSON.stringify({tax:tax,iban:iban,w1:$("finW1").value.trim(),w2:$("finW2").value.trim()}));
+   toast("حُفظت الإعدادات المالية");preview();};
+ })();
  try{var firstAuth=true;cloud().onAuth(function(u){applyRole(u,firstAuth);firstAuth=false;if(u)loadAccount(u);});}catch(e){applyRole(null);}
  // wifi save button wiring without changing design
  var qrBtn=document.querySelector("button[onclick='generateQR()']");

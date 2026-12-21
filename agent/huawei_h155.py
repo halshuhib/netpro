@@ -299,7 +299,11 @@ class HuaweiH155:
                 "rollback":"أعد الضغط على الزر المعاكس للعودة للحالة السابقة."}
     def set_all_wifi(self,enabled):
         if not self.authenticated: self.login()
-        indexes=[x["index"] for x in self._ssids()]
+        rows=self._ssids()
+        if any(x["ssid"].lower().endswith("_5g") and x["enabled"] for x in rows):
+            rows=[x for x in rows if not (not x["guest"] and not x["enabled"]
+                  and x["ssid"].upper().startswith("H155"))]
+        indexes=[x["index"] for x in rows]
         if not indexes: raise ModemError("لا شبكات واي فاي في المودم.","no_wifi",409)
         return self.update_network(indexes,None,None,bool(enabled))
     def devices(self):
@@ -422,13 +426,21 @@ class HuaweiH155:
                 # Applying a MAC filter restarts Wi-Fi briefly; wait and
                 # re-login instead of rolling back (a second restart).
                 now=None; last=None
-                for attempt in range(6):
-                    time.sleep(5)
+                # Wait for the modem to answer TCP again (network restart),
+                # then ONE login attempt instead of hammering login.
+                import socket as _sock
+                deadline=time.time()+60
+                while time.time()<deadline:
                     try:
-                        self.authenticated=False; self.login()
-                        now=self.mac_filter()["blocked"]; break
-                    except Exception as e: last=e
-                if now is None: raise ModemError("طُبّق الحظر لكن تعذر التحقق بعد إعادة تشغيل الواي فاي: "+str(last))
+                        with _sock.create_connection((self.address,80),timeout=2): break
+                    except OSError:
+                        time.sleep(2)
+                time.sleep(2)
+                try:
+                    self.authenticated=False; self.login()
+                    now=self.mac_filter()["blocked"]
+                except Exception as e: last=e
+                if now is None: raise ModemError("طُبّق الحظر على المودم ولم يُتحقق منه بعد عودة الشبكة؛ حدّث الأجهزة للتحقق: "+str(last),"applied_unverified")
                 if (mac in now)!=bool(blocked): raise ModemError("لم يتحقق الحظر من المودم.")
             except Exception as exc:
                 # No rollback: a second write restarts the network again.

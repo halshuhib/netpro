@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.25.0";
+  var VERSION = "3.27.0";
 
   // Saudi modem database (owner-supplied list, sanitized 2026-12-20):
   // login shape + gateways + family + honest adapter state only.  No default
@@ -339,19 +339,7 @@
   ];
   function emptyServices(){ return { mode:null, alerts:[], speedHistory:[], guest:{ssid:"",expiresAt:null,schedule:{enabled:false,days:[0,1,2,3,4,5,6],on:"10:00",off:"23:00",overrideUntil:null}},
     rebootSchedule:{enabled:false,day:5,time:"04:00"}, coverage:[], tickets:[], usage:[], temperatureC:null, signalDbm:null, internet:null }; }
-  function demoServices(){
-    var now=Date.now(), hist=[];
-    for(var i=6;i>=0;i--) hist.push({at:new Date(now-i*86400000).toISOString(),down:82+i*7,up:24+i,ping:22-i,demo:true});
-    return { mode:"study", demo:true,
-      alerts:[{id:"demo-a1",at:new Date(now-3600000).toISOString(),kind:"new-device",level:"info",title:"جهاز جديد على الشبكة (تجريبي)",detail:"تابلت الابن انضم لشبكة Kids",read:false,demo:true},
-              {id:"demo-a2",at:new Date(now-7200000).toISOString(),kind:"weak-signal",level:"warn",title:"ضعف إشارة (تجريبي)",detail:"موسّع الصالة عند -78 dBm",read:false,demo:true}],
-      speedHistory:hist,
-      guest:{ssid:"NetPro-Guest (تجريبي)",expiresAt:now+86400000,schedule:{enabled:true,days:[0,1,2,3,4,5,6],on:"10:00",off:"23:00",overrideUntil:null}},
-      rebootSchedule:{enabled:true,day:5,time:"04:00"},
-      coverage:[{room:"الصالة",signalDbm:-48,demo:true},{room:"المجلس",signalDbm:-61,demo:true},{room:"غرفة الأبناء",signalDbm:-74,demo:true},{room:"المطبخ",signalDbm:-82,demo:true}],
-      tickets:[], temperatureC:46, signalDbm:-58, internet:true,
-      usage:[{name:"آيفون الأب",gb:42,demo:true},{name:"تلفاز الصالة",gb:96,demo:true},{name:"تابلت الابن",gb:18,demo:true}] };
-  }
+  function demoServices(){ return emptyServices(); }
   function applyMode(net, modeId){
     var mode=MODES.filter(function(m){return m.id===modeId;})[0]; if(!mode||!net) return null;
     net.services=net.services||emptyServices(); net.services.mode=mode.id;

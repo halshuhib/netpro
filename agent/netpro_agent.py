@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.26.2"
+VERSION = "3.27.0"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -309,7 +309,7 @@ def merged_devices():
         out.append({"name":name,"hostname":d.get("name") or "--","ip":d.get("ip") or "--","mac":mac,
                     "vendor":vendor,"type":meta.get("type") or d.get("type") or device_type(name,vendor),
                     "category":meta.get("category") or "غير مصنف","ssid":d.get("ssid") or "",
-                    "blocked":mac in blocked,"active":d.get("active",True)})
+                    "blocked":mac in blocked,"active":d.get("active",True),"wired":bool(d.get("wired"))})
     return sorted(out,key=lambda x:x["name"]),blocked,modem_error
 def schedule_active(rule,now=None):
     now=now or time.localtime(); cur=now.tm_hour*60+now.tm_min
@@ -936,7 +936,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(409, {"ok": False, "code": "adapter_not_built",
                         "error": "محوّل دخول هذه العائلة لم يُبنَ بعد؛ لن ندّعي التحكم."})
                 login = adapter.login(); read = adapter.read()
-                save_modem_login(address, entry["id"], model_name, entry["familyId"], entry["authType"], username, password)
+                saved_login = save_modem_login(address, entry["id"], model_name, entry["familyId"], entry["authType"], username, password)
             except ModemError as e:
                 return self.send_json(getattr(e, "status", 502),
                     {"ok": False, "code": getattr(e, "code", "modem_error"), "entry": entry,
@@ -947,12 +947,16 @@ class Handler(BaseHTTPRequestHandler):
             with STATE.lock:
                 STATE.modem = {"sinceEpoch": int(time.time()), "address": address, "entryId": entry["id"], "modelName": model_name,
                                "familyId": entry["familyId"], "authType": entry["authType"],
-                               "adapter": adapter, "authenticated": True}
+                               "adapter": adapter, "authenticated": True, "lastVerifiedEpoch": int(time.time())}
             log("modem direct login verified family=%s entry=%s" % (entry["familyId"], entry["id"]))
             return self.send_json(200, {"ok": True, "probe": probe, "login": login, "modem": read,
                 "entry": entry, "modelName": model_name, "detection": detection,
+                "savedLogin": saved_login,
                 "message": "دخل NetPro إلى " + entry["manufacturer"] + " " + model_name +
-                           " مباشرة حسب نوعه في قاعدة المودمات وتُحقق من الجلسة. كلمة المرور محفوظة مشفرة على كمبيوترك فقط لإعادة الاتصال تلقائيًا، وتُحذف عند الفصل."})
+                           " مباشرة حسب نوعه في قاعدة المودمات وتُحقق من الجلسة. " +
+                           ("كلمة المرور محفوظة مشفرة على كمبيوترك فقط لإعادة الاتصال تلقائيًا، وتُحذف عند الفصل."
+                            if saved_login else
+                            "تنبيه: تعذر حفظ كلمة المرور مشفرة على هذا الكمبيوتر (DPAPI)، فلن يعيد الاتصال تلقائيًا بعد إغلاق الوسيط؛ الجلسة الحالية تعمل.")})
         if path == "/api/modem/read":
             adapter = (STATE.modem or {}).get("adapter")
             if not adapter:
