@@ -594,6 +594,11 @@ def autostart_status():
     except Exception:
         return {"enabled": False, "paused": False, "disabled": False, "agentPort": STATE.port}
 
+_RATE={}
+def rate_limited(key,limit=10,window=60):
+    now=time.time(); hits=[t for t in _RATE.get(key,[]) if now-t<window]
+    hits.append(now); _RATE[key]=hits
+    return len(hits)>limit
 class Handler(BaseHTTPRequestHandler):
     server_version = "NetProAgent/" + VERSION
     def log_message(self, *a):  # keep console clean, no secrets
@@ -610,6 +615,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         origin = self.headers.get("Origin", "")
         if origin and self.origin_ok():
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Referrer-Policy","no-referrer")
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Private-Network", "true")
             self.pna_headers()
@@ -751,6 +759,8 @@ class Handler(BaseHTTPRequestHandler):
             if err: return self.send_json(401, {"ok": False, "error": err})
             log("autopaired ok")
             return self.send_json(200, {"ok": True, "token": token, "port": STATE.port})
+        if path in ("/api/pair-auto","/api/modem/connect") and rate_limited(path):
+            return self.send_json(429, {"ok": False, "error": "محاولات كثيرة؛ انتظر دقيقة ثم أعد المحاولة."})
         if path == "/api/pair-auto":
             # Background agent pairing: allowed page origin only. The custom
             # header forces a CORS preflight, so a foreign site cannot even
