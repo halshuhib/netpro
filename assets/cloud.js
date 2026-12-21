@@ -41,6 +41,9 @@
     if(/[\u0600-\u06FF]/.test(m)&&!/[A-Za-z]{3,}/.test(m.replace(/NetPro|VIP|QR|DNS|Ping/g,"")))return m;
     return "حدث خطأ غير متوقع أثناء تنفيذ العملية؛ حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";
   }
+  // Fix session persistence to LOCAL before any auth listener/sign-in,
+  // so a signed-in session survives page refresh and browser restart.
+  if (ready) { try { auth().setPersistence(root.firebase.auth.Auth.Persistence.LOCAL).catch(function () {}); } catch (e) {} }
   var api = {
     ready: ready, initError: initError, config: CONFIG, OWNER_EMAIL: OWNER_EMAIL, errAr: errAr,
     isOwner: function (u) { return !!u && (u.email || "").toLowerCase() === OWNER_EMAIL; },
@@ -61,8 +64,10 @@
       }).then(function (r) { return r.user; });
     },
     signIn: function (email, pw, remember) {
-      return need() || api.setPersistence(remember !== false).then(function () {
-        return auth().signInWithEmailAndPassword(email, pw);
+      // Persistence failure (blocked storage) must never fail a valid login:
+      // fall back to the default session and still sign in.
+      return need() || api.setPersistence(remember !== false).catch(function () { return null; }).then(function () {
+        return auth().signInWithEmailAndPassword(String(email || "").trim().toLowerCase(), pw);
       }).then(function (r) { return r.user; });
     },
     signOut: function () { return need() || auth().signOut(); },

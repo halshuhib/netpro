@@ -640,8 +640,10 @@ window.realLogin=function(form){
  var email=$("loginEmail").value.trim(),pwd=$("loginPwd").value;
  if(!email||!pwd){authMsg("أدخل البريد وكلمة المرور");return}
  Promise.resolve().then(function(){return cloud().signIn(email,pwd,!$("loginRemember")||$("loginRemember").checked)})
- .then(function(u){authMsg("سجّلت الدخول فعليًا: "+u.email,true);applyRole(u);goDashboard();return loadAccount(u);})
- .catch(function(e){authMsg("تعذر الدخول: "+cloud().errAr(e));});};
+ .then(function(u){authMsg("سجّلت الدخول فعليًا: "+u.email,true);applyRole(u);goDashboard();
+  // Post-login data loading must never be reported as a login failure.
+  return Promise.resolve(loadAccount(u)).catch(function(){});},
+  function(e){authMsg("تعذر الدخول: "+cloud().errAr(e));});};
 window.realResetPassword=function(){
  var email=$("loginEmail").value.trim();if(!email){toast("أدخل بريدك أولًا لاستعادة كلمة المرور");return}
  Promise.resolve().then(function(){return cloud().resetPassword(email)})
@@ -1083,7 +1085,7 @@ function injectGuides(){
   renderHelp("");}}
 document.addEventListener("DOMContentLoaded",function(){injectGuides();});
 
-document.addEventListener("DOMContentLoaded",function(){injectAccountMail();applyRole(null);
+document.addEventListener("DOMContentLoaded",function(){injectAccountMail();if(!currentUser&&!window._authResolved){var g=$("userGreeting");if(g)g.textContent="مرحبًا…";}
  
 injectNews();refreshServices(false).catch(function(){});
 // Connection dot + duration beside version
@@ -1270,7 +1272,7 @@ function planAr(p){return {trial:"تجربة 14 يومًا",basic:"الأساس�
 window.updateGreeting=function(u){
  var g=$("userGreeting");if(!g)return;
  if(!u){g.textContent="مرحبًا: زائر";return;}
- if(currentRole==="admin"){g.textContent="مرحبًا: حسين — مدير النظام";window._myName="حسين";window._myPlan="مدير النظام";return;}
+ if(currentRole==="admin"||(u.email||"").toLowerCase()==="halshuhiyb@gmail.com"){g.textContent="مرحبًا: حسين — مدير النظام";window._myName="حسين";window._myPlan="مدير النظام";return;}
  g.textContent="مرحبًا: "+(u.email||"مشترك");
  cloud().getSubscriber(u.uid).then(function(p){
   if(!p)return;window._myName=p.name||null;window._myPlan=p.plan||null;
@@ -1427,10 +1429,18 @@ injectTicketsTab();
    localStorage.setItem("netpro-finance",JSON.stringify({tax:tax,iban:iban,w1:$("finW1").value.trim(),w2:$("finW2").value.trim()}));
    toast("حُفظت الإعدادات المالية");preview();};
  })();
- try{var firstAuth=true;cloud().onAuth(function(u){applyRole(u,firstAuth);firstAuth=false;if(u)loadAccount(u);});}catch(e){applyRole(null);}
+ /* auth listener registered at load below */
  // wifi save button wiring without changing design
  var qrBtn=document.querySelector("button[onclick='generateQR()']");
  if(qrBtn){var b=document.createElement("button");b.type="button";b.textContent="حفظ أسماء الشبكات على المودم";
   b.className=qrBtn.className;b.onclick=saveWifiNames;qrBtn.parentNode.insertBefore(b,qrBtn);}
 });
 })();
+
+// Register auth listener immediately (not at end of DOMContentLoaded):
+// session restore decides role/greeting; a transient null while a user
+// exists must not log the user out or reset the greeting to guest.
+try{var _firstAuth=true;cloud().onAuth(function(u){
+ if(!u&&cloud().currentUser())return;
+ window._authResolved=true;applyRole(u,_firstAuth);_firstAuth=false;if(u)loadAccount(u);});}
+catch(e){window._authResolved=true;applyRole(null);}
