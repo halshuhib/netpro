@@ -29,7 +29,13 @@
   function button(action,label,dark){return '<button type="button" class="nc-small'+(dark?' dark':'')+'" data-nc-action="'+action+'">'+label+'</button>';}
   function note(s){return '<div class="nc-note">'+esc(s)+'</div>';}
   function head(s){return '<h2>'+esc(s)+'</h2>';}
-  function msg(s){var n=el("ncMessage");if(n)n.textContent=s;}
+  function msg(s){var text=String(s==null?"":s);
+   text=text.replace(/Firestore/g,"قاعدة البيانات").replace(/Firebase/g,"خدمة الحسابات").replace(/Administrator/g,"مدير النظام");
+   if(/تعذر|فشل|خطأ|رفض|انتهت|غير صحيح/.test(text)&&/[A-Za-z]{3,}/.test(text.replace(/NetPro|VIP|QR|DNS|Ping|Mbps/g,""))){
+    var head=text.split(/[:：]/)[0].replace(/[A-Za-z][A-Za-z0-9_().|\- ]*/g,"").trim();
+    if(!/[\u0600-\u06FF]/.test(head))head="حدث خطأ غير متوقع";
+    text=head+"؛ السبب: تعذّر إكمال العملية. الخطوة التالية: حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";}
+   var n=el("ncMessage");if(n)n.textContent=text;}
 
   function ncConfirm(title,message,confirmLabel){
     return new Promise(function(resolve){

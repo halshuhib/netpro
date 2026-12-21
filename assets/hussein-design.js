@@ -4,7 +4,37 @@
 var base="http://127.0.0.1:8765",token=null,audio=null,state=null,coupon=null;
 function $(id){return document.getElementById(id)}
 function esc(x){return String(x==null?"":x).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function toast(m){if(window.showToast)showToast(m)}
+
+// تحويل آمن لأي قيمة تاريخ (نص/رقم/ختم قاعدة البيانات) دون افتراض أنها نص
+function parseDateValue(v){
+ if(v==null||v==="")return null;
+ if(v instanceof Date)return isNaN(v)?null:v;
+ if(typeof v==="object"){
+  if(typeof v.toDate==="function"){var d=v.toDate();return d&&!isNaN(d)?d:null;}
+  if(typeof v.toMillis==="function"){var m=v.toMillis();return isFinite(m)?new Date(m):null;}
+  var sec=v.seconds!=null?v.seconds:v._seconds;
+  if(sec!=null&&isFinite(+sec))return new Date(+sec*1000);
+  return null;}
+ if(typeof v==="number"){if(!isFinite(v))return null;return new Date(v<1e12?v*1000:v);}
+ var d2=new Date(String(v));return isNaN(d2)?null:d2;}
+function fmtDateOnly(v){var d=parseDateValue(v);if(!d)return "--";
+ var pad=function(n){return (n<10?"0":"")+n};
+ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
+// رسائل المستخدم بالعربية بالكامل: لا نص تقني إنجليزي ولا أسماء دوال
+function arabicUserMessage(m){
+ var text=String(m==null?"":m);
+ var isErr=/تعذر|فشل|خطأ|رفض|غير متوفر|يرجى|تحقق|ممتلئة|عذراً|انتهت|غير صحيح|مرفوض/.test(text);
+ text=text.replace(/Firestore/g,"قاعدة البيانات").replace(/Firebase/g,"خدمة الحسابات")
+  .replace(/Administrator/g,"مدير النظام").replace(/businessRecords/g,"سجلات الأعمال");
+ if(!isErr)return text;
+ // أزل أي تفصيل تقني إنجليزي بعد النقطتين أو داخل الرسالة
+ if(/[A-Za-z]{3,}/.test(text.replace(/NetPro|VIP|QR|DNS|Ping|Mbps|Wi-?Fi|GO|STC|Zain|Mobily|Salam|Huawei|https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.]+/g,""))){
+  var head=text.split(/[:：]/)[0].replace(/[A-Za-z][A-Za-z0-9_().|\- ]*/g,"").trim();
+  if(!/[\u0600-\u06FF]/.test(head))head="حدث خطأ غير متوقع";
+  text=head+"؛ السبب: تعذّر إكمال العملية على الخادم أو في البيانات. الخطوة التالية: حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";
+ }
+ return text;}
+function toast(m){if(window.showToast)showToast(arabicUserMessage(m))}
 
 // ===== منبثقات NetPro الحديثة بهوية البوابة (بديل prompt/alert/confirm) =====
 function netproModal(opts){
@@ -51,10 +81,10 @@ function netproModal(opts){
   var first=wrap.querySelector("[data-modal-field]")||wrap.querySelector("[data-modal-confirm]");
   if(first)first.focus();});}
 window.netproConfirm=function(title,message,confirmLabel,danger){
- return netproModal({title:title,message:message,confirmLabel:confirmLabel||"تأكيد",danger:!!danger})
+ return netproModal({title:title,message:arabicUserMessage(message),confirmLabel:confirmLabel||"تأكيد",danger:!!danger})
   .then(function(v){return v!==null;});};
 window.netproAlert=function(title,message){
- return netproModal({title:title,message:message,confirmLabel:"حسنًا",hideCancel:true});};
+ return netproModal({title:title,message:arabicUserMessage(message),confirmLabel:"حسنًا",hideCancel:true});};
 window.netproPrompt=function(title,label,placeholder,multiline){
  return netproModal({title:title,confirmLabel:"إرسال",
   fields:[{id:"value",label:label,placeholder:placeholder||"",multiline:!!multiline,required:true}]})
@@ -567,7 +597,7 @@ function loadAccount(u){
  if(!u)return Promise.resolve();
  return cloud().getSubscriber(u.uid).then(function(sub){
   if(sub&&$("kpiPlanDays")){
-   var end=sub.trialEndsAt||sub.endsAt,days=end?Math.max(0,Math.ceil((new Date(end)-new Date())/864e5)):null;
+   var end=parseDateValue(sub.trialEndsAt||sub.endsAt),days=end?Math.max(0,Math.ceil((end-new Date())/864e5)):null;
    $("kpiPlanDays").textContent=days==null?"--":days+" يوم";
    $("kpiPlanNote").textContent="باقتك: "+(sub.plan||"--")+" — تجديد تلقائي: "+(sub.autoRenew?"مفعّل":"معطل");
   }
@@ -666,10 +696,10 @@ window.couponModeChanged=function(){var mode=$("couponMode"),entry=$("couponEntr
  couponOptOut=false;entry.classList.remove("hidden");entry.classList.add("flex");};
 function couponValidNow(c){
  if(!c||c.active===false)return "الكود غير موجود أو موقوف";
- var now=new Date(),from=c.validFrom?new Date(c.validFrom):null,to=c.validTo?new Date(c.validTo):null;
- if(from&&now<from)return "الكود لم يبدأ بعد؛ يبدأ "+String(c.validFrom).slice(0,10);
- if(to&&now>to)return "انتهت صلاحية الكود في "+String(c.validTo).slice(0,10);
- if(c.expiresAt&&now>new Date(c.expiresAt))return "انتهت صلاحية الكود";
+ var now=new Date(),from=parseDateValue(c.validFrom),to=parseDateValue(c.validTo);
+ if(from&&now<from)return "الكود لم يبدأ بعد؛ يبدأ "+fmtDateOnly(c.validFrom);
+ if(to&&now>to)return "انتهت صلاحية الكود في "+fmtDateOnly(c.validTo);
+ var exp=parseDateValue(c.expiresAt);if(exp&&now>exp)return "انتهت صلاحية الكود";
  return null;}
 function applyAnnouncedCoupon(){
  if(couponOptOut)return;
@@ -732,7 +762,7 @@ function loadAdmin(){
   var body=$("paidSubsBody");
   if(body)body.innerHTML=subs.length?subs.map(function(x){
    return "<tr data-pkg='"+esc(x.plan||"")+"'><td class='p-3.5 font-bold'>"+esc(x.name||x.email||"--")+"</td><td class='p-3.5'>"+esc(x.phone||"--")+
-   "</td><td class='p-3.5'>"+esc(x.plan||"--")+"</td><td class='p-3.5'>"+esc((x.trialEndsAt||x.endsAt||"--").slice(0,10))+
+   "</td><td class='p-3.5'>"+esc(x.plan||"--")+"</td><td class='p-3.5'>"+esc(fmtDateOnly(x.trialEndsAt||x.endsAt))+
    "</td><td class='p-3.5'>"+esc(x.status||"--")+"</td><td class='p-3.5'>"+esc(x.email||"")+"</td></tr>";}).join("")
    :"<tr><td colspan='6' class='p-3.5'>لا مشتركين حقيقيين بعد.</td></tr>";
  }).catch(function(e){toast("تعذر جلب بيانات الإدارة الحقيقية: "+cloud().errAr(e));});}
@@ -955,8 +985,8 @@ function planManagerHtml(){
   return "<tr class='border-t border-slate-200 dark:border-slate-700'><td class='p-3 font-mono font-bold' dir='ltr'>"+esc(c.code)+"</td>"+
    "<td class='p-3'>"+esc(target)+" — سنوي فقط</td><td class='p-3'>"+disc+"</td>"+
    "<td class='p-3'>"+esc(c.durationDays?c.durationDays+" يومًا":"")+
-   (c.validTo?"<div class='text-xs text-slate-500'>من التفعيل "+esc(String(c.activatedAt||c.createdAt||c.validFrom||"").slice(0,10))+
-    " حتى "+esc(String(c.validTo).slice(0,10))+"</div>":"")+"</td>"+
+   (c.validTo?"<div class='text-xs text-slate-500'>من التفعيل "+esc(fmtDateOnly(c.activatedAt||c.createdAt||c.validFrom))+
+    " حتى "+esc(fmtDateOnly(c.validTo))+"</div>":"")+"</td>"+
    "<td class='p-3'>"+(err?esc(err):"نشط")+"</td>"+
    "<td class='p-3'><button onclick='editPlanCoupon("+i+")' class='px-3 py-1.5 rounded-lg bg-brand-700 text-white font-bold text-xs ml-1'>تحرير الكود</button>"+
    "<button onclick='togglePlanCoupon("+i+")' class='px-3 py-1.5 rounded-lg border font-bold text-xs'>"+

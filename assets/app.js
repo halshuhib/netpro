@@ -40,7 +40,22 @@
   var diagState = { permission: "unknown", agent: null, scannedAt: null };
   var toastTimer = null;
   function isErrorMsg(msg) { return /تعذر|فشل|غير صحيح|أدخل|يلزم|انتهت|مرفوض|قيد الإثبات|لن ندّعي|لا مشترك|لا توجد|غير موثّق|انتظر|بلغت حد|كلمة المرور 8|يجب أن|اختر|اكتب|حجب/.test(String(msg || "")); }
+  function arabicUserMessage(msg) {
+    var text = String(msg == null ? "" : msg);
+    var isErr = /تعذر|فشل|خطأ|رفض|غير متوفر|تحقق|انتهت|غير صحيح|مرفوض|قيد الإثبات/.test(text);
+    text = text.replace(/Firestore/g, "قاعدة البيانات").replace(/Firebase/g, "خدمة الحسابات")
+      .replace(/Administrator/g, "مدير النظام").replace(/businessRecords/g, "سجلات الأعمال");
+    if (!isErr) return text;
+    var stripped = text.replace(/NetPro|VIP|QR|DNS|Ping|Mbps|Wi-?Fi|GO|STC|Zain|Mobily|Salam|Huawei|example\.com|https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.]+/g, "");
+    if (/[A-Za-z]{3,}/.test(stripped)) {
+      var head = text.split(/[:：]/)[0].replace(/[A-Za-z][A-Za-z0-9_().|\- ]*/g, "").trim();
+      if (!/[\u0600-\u06FF]/.test(head)) head = "حدث خطأ غير متوقع";
+      text = head + "؛ السبب: تعذّر إكمال العملية على الخادم أو في البيانات. الخطوة التالية: حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";
+    }
+    return text;
+  }
   function toast(msg) {
+    msg = arabicUserMessage(msg);
     var modal = $("#toastModal"), ok = $("#toastOk");
     $("#toastText").textContent = msg;
     modal.classList.add("open");
@@ -1506,7 +1521,12 @@
   // ---- subscription account (stage 1, Firestore) ----
   function fmtDate(v) {
     if (!v) return "--";
-    var d = v.toDate ? v.toDate() : new Date(v);
+    var d;
+    if (v instanceof Date) d = v;
+    else if (typeof v === "object" && typeof v.toDate === "function") d = v.toDate();
+    else if (typeof v === "object" && (v.seconds != null || v._seconds != null)) d = new Date(+(v.seconds != null ? v.seconds : v._seconds) * 1000);
+    else if (typeof v === "number") d = new Date(v < 1e12 ? v * 1000 : v);
+    else d = new Date(String(v));
     return isNaN(d) ? "--" : d.toLocaleString("ar-SA");
   }
   function addSubRequest(kind, plan, billing, coupon) {

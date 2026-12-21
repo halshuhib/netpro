@@ -17,11 +17,11 @@
     if (root.firebase && root.firebase.initializeApp) {
       if (!root.firebase.apps.length) root.firebase.initializeApp(CONFIG);
       ready = true;
-    } else initError = "لم تُحمّل مكتبة Firebase؛ تحقق من الإنترنت وحدّث الصفحة.";
-  } catch (e) { initError = "تعذر تهيئة Firebase: " + e.message; }
+    } else initError = "لم تُحمّل خدمة الحسابات؛ تحقق من الإنترنت وحدّث الصفحة.";
+  } catch (e) { initError = "تعذر تهيئة خدمة الحسابات؛ تحقق من الإنترنت وحدّث الصفحة."; }
   function auth() { return root.firebase.auth(); }
   function db() { return root.firebase.firestore(); }
-  function need() { if (!ready) return Promise.reject(new Error(initError || "Firebase غير جاهز.")); return null; }
+  function need() { if (!ready) return Promise.reject(new Error(initError || "خدمة الحسابات غير جاهزة؛ تحقق من الإنترنت وحدّث الصفحة.")); return null; }
   function ts() { return root.firebase.firestore.FieldValue.serverTimestamp(); }
   function docs(snap) { var out = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; out.push(o); }); return out; }
   function errAr(e) {
@@ -33,9 +33,13 @@
     if (c === "auth/invalid-email") return "البريد الإلكتروني غير صحيح.";
     if (c === "auth/too-many-requests") return "محاولات كثيرة؛ انتظر قليلًا ثم أعد المحاولة.";
     if (c === "auth/network-request-failed") return "لا اتصال بالإنترنت؛ تحقق من الشبكة ثم أعد المحاولة.";
-    if (c === "permission-denied") return "رفضت قواعد Firestore العملية؛ إن كنت Administrator فتحقق من توثيق بريدك ونشر القواعد.";
-    if (c === "unavailable") return "Firestore غير متاح مؤقتًا؛ أعد المحاولة بعد قليل.";
-    return (e && e.message) || "حدث خطأ غير متوقع.";
+    if (c === "permission-denied") return "رفضت قاعدة البيانات العملية لعدم كفاية الصلاحية؛ تأكد أنك مسجل بالحساب الصحيح ثم حاول مرة أخرى.";
+    if (c === "unavailable") return "قاعدة البيانات غير متاحة مؤقتًا؛ أعد المحاولة بعد قليل.";
+    var m=String((e&&e.message)||"");
+    if(/permission|insufficient/i.test(m))return "رفضت قاعدة البيانات العملية لعدم كفاية الصلاحية؛ تأكد أنك مسجل بالحساب الصحيح ثم حاول مرة أخرى.";
+    if(/network|offline|unavailable|failed to fetch/i.test(m))return "تعذر الاتصال بالخادم؛ تحقق من الإنترنت ثم أعد المحاولة.";
+    if(/[\u0600-\u06FF]/.test(m)&&!/[A-Za-z]{3,}/.test(m.replace(/NetPro|VIP|QR|DNS|Ping/g,"")))return m;
+    return "حدث خطأ غير متوقع أثناء تنفيذ العملية؛ حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";
   }
   var api = {
     ready: ready, initError: initError, config: CONFIG, OWNER_EMAIL: OWNER_EMAIL, errAr: errAr,
