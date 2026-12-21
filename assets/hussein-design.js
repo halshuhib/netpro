@@ -752,7 +752,8 @@ function renderPlanCards(){
    (d>0?"<div class='text-xs font-bold text-emerald-600'>بعد خصم الكود "+esc(coupon.code||coupon.id||"")+"</div>":"");});
  var st=$("couponStatus");
  if(st)st.textContent=!coupon?"بلا خصم":billingPeriod!=="annual"?"الكود "+(coupon.code||coupon.id)+" للسنوي فقط؛ اختر «سنوي» لتطبيقه":
-  "طُبق الكود "+(coupon.code||coupon.id)+" على السنوي";}
+  "طُبق الكود "+(coupon.code||coupon.id)+" على السنوي";
+ if(window.applyPlanRules)applyPlanRules();}
 window.setBillingPeriod=function(period){if(!BILLING_LABEL[period])return;
  billingPeriod=period;renderPlanCards();};
 var couponOptOut=false;
@@ -802,6 +803,10 @@ window.choosePlan=async function(plan){
  var u;try{u=cloud().currentUser()}catch(e){toast(e.message);return}
  if(!u){localStorage.setItem("netpro-intended-plan",plan);
   toast("سجّل دخولك أو فعّل التجربة أولًا، ثم اختر الباقة");showScreenByIndex("s2",1);return}
+ var sub=window._mySub||null;
+ try{sub=await cloud().getSubscriber(u.uid)||sub;window._mySub=sub;}catch(e){}
+ var verdict=window.planChoiceVerdict?planChoiceVerdict(sub,plan):null;
+ if(verdict&&!verdict.allowed){toast(verdict.reason);if(window.applyPlanRules)applyPlanRules();return;}
  var periodAr=billingPeriod==="annual"?"سنوي":billingPeriod==="weekly"?"أسبوعي":"شهري";
  if(!await netproConfirm("تأكيد طلب الاشتراك","إنشاء طلب اشتراك "+p.name+" ("+periodAr+") بسعر "+fmtPrice(price)+" ر.س"+
    (d>0?" بعد خصم كود "+(coupon.code||coupon.id)+" (الأساسي "+fmtPrice(base)+" ر.س)":" بلا خصم")+
@@ -1275,7 +1280,7 @@ window.updateGreeting=function(u){
  if(currentRole==="admin"||(u.email||"").toLowerCase()==="halshuhiyb@gmail.com"){g.textContent="مرحبًا: حسين — مدير النظام";window._myName="حسين";window._myPlan="مدير النظام";return;}
  g.textContent="مرحبًا: "+(u.email||"مشترك");
  cloud().getSubscriber(u.uid).then(function(p){
-  if(!p)return;window._myName=p.name||null;window._myPlan=p.plan||null;
+  if(!p)return;window._myName=p.name||null;window._myPlan=p.plan||null;window._mySub=p;if(window.applyPlanRules)applyPlanRules();
   g.textContent="مرحبًا: "+(p.name||u.email)+" — باقتك الحالية: "+planAr(p.plan)+
    (p.status==="trial"?" (تجربة حتى "+fmtDateOnly(p.trialEndsAt)+")":"");
  }).catch(function(){});};
@@ -1469,3 +1474,61 @@ window.showAdminTab=function(tabId,btn){
  setTimeout(function(){panel.style.boxShadow="";},1400);
  requestAnimationFrame(function(){panel.scrollIntoView({behavior:"smooth",block:"start"});});
 };
+
+// ===== v3.28.11: plan operations governance =====
+var PLAN_RANK={trial:0,basic:1,silver:2,vip:3};
+window.subState=function(sub){
+ if(!sub)return {kind:"guest"};
+ var now=Date.now();
+ var endD=parseDateValue(sub.status==="trial"?sub.trialEndsAt:(sub.endsAt||sub.expiresAt));
+ var end=endD?endD.getTime():null;
+ if(sub.status==="trial"&&end&&now<end)return {kind:"trial",end:end,daysLeft:Math.ceil((end-now)/864e5)};
+ if(sub.plan&&sub.plan!=="trial"&&end&&now<end)return {kind:"active",end:end,daysLeft:Math.ceil((end-now)/864e5)};
+ if(end&&now>=end&&now<end+3*864e5)return {kind:"grace",end:end,graceDaysLeft:Math.ceil((end+3*864e5-now)/864e5)};
+ if(end||sub.status==="expired"||sub.status==="trial")return {kind:"expired",end:end};
+ return {kind:"guest"};};
+window.planChoiceVerdict=function(sub,plan){
+ var st=subState(sub);
+ if(st.kind!=="active")return {allowed:true}; // trial/grace/expired/guest: any plan
+ var cur=PLAN_RANK[sub.plan]||0,want=PLAN_RANK[plan]||0;
+ if(want<cur)return {allowed:false,reason:"لا يمكن النزول إلى باقة أقل أثناء سريان اشتراكك في "+planAr(sub.plan)+"؛ يمكنك تجديد باقتك الحالية أو الترقية لأعلى فقط، وبعد انتهاء الاشتراك تختار أي باقة."};
+ return {allowed:true,kind:want===cur?"renew":"upgrade"};};
+window.applyPlanRules=function(){
+ var sub=window._mySub||null,st=subState(sub),admin=currentRole==="admin";
+ ["basic","silver","vip"].forEach(function(id){
+  var btn=document.querySelector("[data-choose-plan='"+id+"']");if(!btn)return;
+  var note=btn.parentNode.querySelector("[data-plan-rule-note]");
+  if(!note){note=document.createElement("p");note.dataset.planRuleNote="1";
+   note.className="text-xs font-bold text-center mt-2";btn.parentNode.appendChild(note);}
+  btn.disabled=false;btn.classList.remove("opacity-50","cursor-not-allowed");note.textContent="";
+  if(admin||!sub)return;
+  var v=planChoiceVerdict(sub,id);
+  if(!v.allowed){btn.disabled=true;btn.classList.add("opacity-50","cursor-not-allowed");
+   btn.textContent="غير متاحة أثناء اشتراكك";
+   note.className="text-xs font-bold text-center mt-2 text-red-600";
+   note.textContent="لا نزول لباقة أقل أثناء الاشتراك؛ جدّد باقتك أو رقِّ لأعلى.";}
+  else if(st.kind==="active"&&sub.plan===id){btn.textContent="تجديد باقتي الحالية";
+   note.className="text-xs font-bold text-center mt-2 text-emerald-600";note.textContent="باقتك الحالية — التجديد يمدد مدتها.";}
+  else if(st.kind==="active"){btn.textContent="الترقية إلى "+planAr(id);}});
+ var s6=$("s6");if(!s6)return;
+ var banner=$("planStateBanner");
+ if(!banner){banner=document.createElement("div");banner.id="planStateBanner";
+  s6.insertBefore(banner,s6.firstChild);}
+ var msg="",cls="rounded-xl p-4 font-bold text-sm text-center ";
+ if(!admin&&sub){
+  if(st.kind==="active"&&(st.daysLeft===7||st.daysLeft===3||st.daysLeft===1||st.daysLeft<=7))
+   msg="⏰ تنبيه: اشتراكك في "+planAr(sub.plan)+" ينتهي بعد "+st.daysLeft+" يوم؛ جدّد باقتك أو رقِّها قبل الانتهاء حتى لا تتوقف الميزات المدفوعة.";
+  else if(st.kind==="trial"&&st.daysLeft<=7)
+   msg="⏰ تجربتك المجانية تنتهي بعد "+st.daysLeft+" يوم؛ اختر باقة للاستمرار بالميزات المدفوعة.";
+  else if(st.kind==="grace")
+   msg="انتهى اشتراكك؛ أنت في فترة سماح قراءة فقط ("+st.graceDaysLeft+" يوم) دون تحكم بالميزات المدفوعة، وبياناتك محفوظة. جدّد أو اختر أي باقة لاستعادة التحكم.";
+  else if(st.kind==="expired")
+   msg="انتهى اشتراكك؛ رجع حسابك عاديًا مثل الزائر بالخدمات المجانية فقط دون أي ميزات مدفوعة، وبياناتك وحسابك محفوظة. اختر أي باقة للتجديد.";
+ }
+ banner.className=msg?cls+(st.kind==="expired"?"bg-red-100 text-red-800":st.kind==="grace"?"bg-amber-100 text-amber-800":"bg-sky-100 text-sky-800"):"hidden";
+ banner.textContent=msg;
+ var g=$("userGreeting");
+ if(g&&sub&&!admin&&(st.kind==="expired"||st.kind==="grace"))
+  g.textContent="مرحبًا: "+(sub.name||"مشترك")+" — اشتراكك منتهٍ (خدمات مجانية فقط)";
+};
+document.addEventListener("DOMContentLoaded",function(){setTimeout(function(){if(window.applyPlanRules)applyPlanRules();},600);});
