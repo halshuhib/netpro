@@ -484,19 +484,100 @@ function loadAccount(u){
   loadMail();
   if(cloud().isOwner(u))return loadAdmin();
  }).catch(function(e){toast("تعذر جلب اشتراكك: "+cloud().errAr(e));});}
+// ===== إدارة الباقات: أسبوعي/شهري/سنوي + أكواد خصم للسنوي فقط =====
+var PLAN_DEFAULTS={basic:{name:"الباقة الأساسية",weekly:9,monthly:29,annual:290},
+ silver:{name:"الباقة الفضية",weekly:19,monthly:59,annual:590},
+ vip:{name:"الذهبية VIP",weekly:29,monthly:99,annual:990}};
+var BILLING_LABEL={weekly:"أسبوع",monthly:"شهر",annual:"سنة"};
+var billingPeriod="monthly";
+function loadPlanSettings(){
+ var base={version:1,updatedAt:null,plans:JSON.parse(JSON.stringify(PLAN_DEFAULTS)),coupons:[]};
+ try{var saved=JSON.parse(localStorage.getItem("netpro-plan-settings-v1")||"null");
+  if(saved&&saved.plans){["basic","silver","vip"].forEach(function(id){
+    if(saved.plans[id])base.plans[id]=Object.assign({},base.plans[id],saved.plans[id]);});
+   if(Array.isArray(saved.coupons))base.coupons=saved.coupons;
+   base.updatedAt=saved.updatedAt||null;return base;}
+  // migrate old prompt-based monthly prices
+  var old=JSON.parse(localStorage.getItem("netpro-plans")||"[]");
+  ["basic","silver","vip"].forEach(function(id,i){var o=old[i+1];
+   if(o&&o.price!=null)base.plans[id].monthly=Math.max(0,+o.price||0);
+   if(o&&o.name)base.plans[id].name=o.name;});
+ }catch(e){}
+ return base;}
+var planSettings=loadPlanSettings();
+function savePlanSettings(){planSettings.updatedAt=new Date().toISOString();
+ localStorage.setItem("netpro-plan-settings-v1",JSON.stringify(planSettings));}
+function fmtPrice(n){return (Math.round(n*100)/100).toLocaleString("ar-SA-u-nu-latn",{maximumFractionDigits:2});}
+function couponDiscountFor(planId,basePrice){
+ if(!coupon||billingPeriod!=="annual")return 0;
+ var target=coupon.planId||coupon.package||"all";
+ if(target!=="all"&&target!==planId)return 0;
+ var type=coupon.discountType||"percent";
+ var val=+(coupon.discountValue!=null?coupon.discountValue:(coupon.percent!=null?coupon.percent:coupon.discount))||0;
+ var d=type==="amount"?val:basePrice*val/100;
+ return Math.max(0,Math.min(basePrice,Math.round(d*100)/100));}
+function renderPlanCards(){
+ document.querySelectorAll("[data-billing-btn]").forEach(function(b){
+  var on=b.dataset.billingBtn===billingPeriod;
+  b.className="billing-btn px-5 py-2.5 rounded-full font-bold text-sm "+(on?"bg-brand-700 text-white":"border border-slate-300 dark:border-slate-700");});
+ ["basic","silver","vip"].forEach(function(id){
+  var p=planSettings.plans[id],card=document.querySelector("[data-plan-card='"+id+"']");
+  if(card){var h=card.querySelector("h3");if(h)h.textContent=p.name;}
+  var el=document.querySelector("[data-plan-price='"+id+"']");if(!el)return;
+  var base=+p[billingPeriod]||0,d=couponDiscountFor(id,base);
+  el.innerHTML=(d>0?"<span class='line-through text-slate-400 text-xl'>"+fmtPrice(base)+" ر.س</span> ":"")+
+   fmtPrice(base-d)+" ر.س <span class=\"text-xs font-normal text-slate-500\">/ "+BILLING_LABEL[billingPeriod]+"</span>"+
+   (d>0?"<div class='text-xs font-bold text-emerald-600'>بعد خصم الكود "+esc(coupon.code||coupon.id||"")+"</div>":"");});
+ var st=$("couponStatus");
+ if(st)st.textContent=!coupon?"بلا خصم":billingPeriod!=="annual"?"الكود "+(coupon.code||coupon.id)+" للسنوي فقط؛ اختر «سنوي» لتطبيقه":
+  "طُبق الكود "+(coupon.code||coupon.id)+" على السنوي";}
+window.setBillingPeriod=function(period){if(!BILLING_LABEL[period])return;
+ billingPeriod=period;renderPlanCards();};
+window.couponModeChanged=function(){var mode=$("couponMode"),entry=$("couponEntry");
+ if(!mode||!entry)return;
+ if(mode.value==="none"){coupon=null;entry.classList.add("hidden");entry.classList.remove("flex");
+  var inp=$("couponCode");if(inp)inp.value="";renderPlanCards();return;}
+ entry.classList.remove("hidden");entry.classList.add("flex");};
+function couponValidNow(c){
+ if(!c||c.active===false)return "الكود غير موجود أو موقوف";
+ var now=new Date(),from=c.validFrom?new Date(c.validFrom):null,to=c.validTo?new Date(c.validTo):null;
+ if(from&&now<from)return "الكود لم يبدأ بعد؛ يبدأ "+String(c.validFrom).slice(0,10);
+ if(to&&now>to)return "انتهت صلاحية الكود في "+String(c.validTo).slice(0,10);
+ if(c.expiresAt&&now>new Date(c.expiresAt))return "انتهت صلاحية الكود";
+ return null;}
 window.applyCoupon=function(){
- var code=$("couponCode").value.trim().toUpperCase();if(!code){toast("أدخل كود الخصم");return}
- Promise.resolve().then(function(){return cloud().getCoupon(code)}).then(function(c){
-  if(!c||c.active===false)throw new Error("الكود غير موجود أو غير مفعّل");
-  coupon=c;toast("كود صحيح فعليًا: خصم "+(c.percent||c.discount||"--")+"٪ عند اختيار الباقة");})
- .catch(function(e){coupon=null;toast("تعذر تطبيق الكود: "+e.message)});};
-window.choosePlan=function(plan,price){
+ var mode=$("couponMode");if(mode&&mode.value==="none"){coupon=null;renderPlanCards();toast("بلا خصم كما اخترت");return}
+ var code=$("couponCode").value.trim().toUpperCase();if(!code){toast("أدخل كود الخصم ثم اضغط تطبيق الكود");return}
+ var local=planSettings.coupons.filter(function(c){return c.code===code})[0];
+ var job=local?Promise.resolve(local):Promise.resolve().then(function(){return cloud().getCoupon(code)})
+  .then(function(c){if(c){c.code=c.id;}return c;});
+ job.then(function(c){
+  var err=couponValidNow(c);if(err)throw new Error(err);
+  coupon=c;
+  if(billingPeriod!=="annual"){renderPlanCards();
+   toast("الكود صحيح لكنه للاشتراك السنوي فقط؛ بدّل المدة إلى «سنوي» ليظهر الخصم");return;}
+  renderPlanCards();
+  var target=c.planId||c.package||"all";
+  toast("طُبق كود الخصم على السنوي"+(target==="all"?" لكل الباقات":" لباقة "+(planSettings.plans[target]?planSettings.plans[target].name:target)+" فقط"));})
+ .catch(function(e){coupon=null;renderPlanCards();toast("تعذر تطبيق الكود: "+e.message)});};
+window.choosePlan=function(plan){
+ if(plan==="trial"){var u0;try{u0=cloud().currentUser()}catch(e){toast(e.message);return}
+  if(!u0){toast("فعّل التجربة المجانية 14 يومًا من شاشة الدخول والاشتراك");showScreenByIndex("s2",1);return}
+  toast("أنت في التجربة/الخدمات المجانية؛ لا دفع ولا بطاقة");return}
+ var p=planSettings.plans[plan];if(!p)return;
+ var base=+p[billingPeriod]||0,d=couponDiscountFor(plan,base),price=Math.round((base-d)*100)/100;
+ if(coupon&&billingPeriod==="annual"&&d<=0){
+  toast("هذا الكود مخصص لباقة أخرى ولا يُسجل في "+p.name+"؛ اختر باقته أو ألغِ الكود باختيار «بلا خصم»");return;}
  var u;try{u=cloud().currentUser()}catch(e){toast(e.message);return}
- if(!u){localStorage.setItem("netpro-intended-plan",plan);toast("سجّل دخولك أو فعّل التجربة أولًا، ثم اختر الباقة");showScreenByIndex("s2",1);return}
- if(plan==="free"){toast("أنت على الخدمات المجانية؛ لا دفع ولا بطاقة");return}
- if(!confirm("إنشاء طلب اشتراك "+plan+" بسعر "+price+" ر.س؟ لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة."))return;
- cloud().createRequest({tenantId:u.uid,email:u.email,plan:plan,price:price,
-  coupon:coupon?coupon.id:null,status:"pending_payment",autoRenew:false})
+ if(!u){localStorage.setItem("netpro-intended-plan",plan);
+  toast("سجّل دخولك أو فعّل التجربة أولًا، ثم اختر الباقة");showScreenByIndex("s2",1);return}
+ var periodAr=billingPeriod==="annual"?"سنوي":billingPeriod==="weekly"?"أسبوعي":"شهري";
+ if(!confirm("إنشاء طلب اشتراك "+p.name+" ("+periodAr+") بسعر "+fmtPrice(price)+" ر.س"+
+   (d>0?" بعد خصم كود "+(coupon.code||coupon.id)+" (الأساسي "+fmtPrice(base)+" ر.س)":" بلا خصم")+
+   "؟ لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة."))return;
+ cloud().createRequest({tenantId:u.uid,email:u.email,plan:plan,billingPeriod:billingPeriod,
+  basePrice:base,discountAmount:d,price:price,
+  coupon:d>0?(coupon.code||coupon.id):null,status:"pending_payment",autoRenew:false})
  .then(function(id){toast("أُنشئ طلب اشتراكك فعليًا برقم "+id+" بانتظار تأكيد التحويل");})
  .catch(function(e){toast("تعذر إنشاء الطلب: "+cloud().errAr(e));});};
 function loadAdmin(){
@@ -547,57 +628,7 @@ function dailyTip(){var tips=["ضع المودم في مكان مرتفع ومف
  return tips[Math.floor(Date.now()/864e5)%tips.length];}
 
 window.saveTheme=function(){localStorage.setItem("netpro-theme",$("seasonalTheme").value);toast("حُفظت السمة فعليًا على هذا المتصفح");};
-window.addCoupon=function(){
- var code=$("newCouponCode").value.trim().toUpperCase(),pct=+$("newCouponPct").value||10,pkg=$("newCouponPkg").value;
- if(!code){toast("أدخل رمز الكود");return}
- Promise.resolve().then(function(){var u=cloud().currentUser();if(!u||!cloud().isOwner(u))throw new Error("سجّل دخول Administrator أولًا");
-  return cloud().saveCoupon(code,{percent:pct,package:pkg,active:true,uses:0});})
- .then(function(){toast("حُفظ كود الخصم فعليًا في قاعدة البيانات");})
- .catch(function(e){toast("تعذر حفظ الكود: "+e.message)});};
-window.toggleVat=function(){toast("الضريبة لا تُفعّل إلا برقم ضريبي صحيح في إعدادات المنشأة؛ لم تُفعّل وهميًا");};
-window.showPolicy=function(kind){
- var texts={terms:"الشروط: تجربة 14 يومًا دون بطاقة، ولا تفعيل مدفوع إلا بعد تأكيد التحويل واعتماد الإدارة، ولا حذف للبيانات بل أرشفة.",
- privacy:"الخصوصية: كلمة مرور المودم تبقى في ذاكرة الوسيط المحلي فقط وتُمسح عند الفصل، ولا تُرسل للسحابة.",
- refund:"الاسترجاع: طلب الاشتراك لا يخصم شيئًا؛ التفعيل بعد تأكيد التحويل، وإلغاء التجديد لا يقطع المدة المدفوعة.",
- sla:"مستوى الخدمة: الخدمات تظهر قيد الإثبات حتى تثبت على مودمك، ولا نجاح وهمي."};
- alert(texts[kind]||texts.terms);};
-window.openSupportTicket=function(){
- var msg=prompt("اكتب وصف مشكلتك للدعم الفني");if(!msg)return;
- var u=null;try{u=cloud().currentUser()}catch(e){}
- var job=u?cloud().createTicket({tenantId:u.uid,email:u.email,message:msg,status:"open"})
-  :pair().then(function(){return req("/api/support-ticket",{consent:true,message:msg,category:"عام"},10000)});
- Promise.resolve(job).then(function(){toast("حُفظت تذكرة الدعم فعليًا");})
- .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});};
-
-// --- Role-based visibility: guest / subscriber / Administrator ---
-var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7"],subscriber:["s1","s3","s4","s5","s6","s7"],
- admin:["s1","s3","s4","s5","s6","s7","s8","s9"]};
-var currentRole="guest",currentUser=null;
-function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
-window.goDashboard=function(){
- if(currentRole==="admin")return showScreenByIndex("s8",7);
- if(currentRole==="subscriber")return showScreenByIndex("s3",2);
- return showScreenByIndex("s2",1);};
-window.applyRole=function(u,restore){
- currentUser=u||null;currentRole=roleOf(u);
- var allowed=ROLE_SCREENS[currentRole];
- document.querySelectorAll(".nav-btn").forEach(function(btn,i){
-  var id="s"+(i+1);btn.style.display=allowed.indexOf(id)>=0?"":"none";btn.dataset.screen=id;});
- ["s1","s2","s3","s4","s5","s6","s7","s8","s9"].forEach(function(id){
-  var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
- var active=document.querySelector(".screen.active");
- if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
- else if(!active||allowed.indexOf(active.id)<0)showScreenByIndex("s1",0);
- var box=$("roleBox");
- if(!box){box=document.createElement("div");box.id="roleBox";
-  box.className="px-4 pb-3 text-xs font-bold text-slate-300 space-y-2";
-  var nav=document.querySelector("#sidebar nav");if(nav)nav.after(box);}
- var label=currentRole==="admin"?"Administrator — كامل الصلاحيات":
-  currentRole==="subscriber"?("مشترك — "+esc(u.email)):"زائر — الخدمات المجانية والباقات";
- box.innerHTML="<div>الحالة: "+label+"</div>"+
-  (u?"<button onclick='realLogout()' class='w-full py-2 rounded-lg bg-red-600 text-white font-bold'>تسجيل الخروج</button>"
-    :"<button onclick=\"showScreenByIndex('s2',1)\" class='w-full py-2 rounded-lg bg-emerald-600 text-white font-bold'>دخول / اشتراك جديد</button>");
-};
+window.addCoupon=function(){return window.createPlanCoupon();};
 window.realLogout=function(){
  Promise.resolve().then(function(){return cloud().signOut()})
  .then(function(){applyRole(null);toast("سجّلت الخروج؛ عدت لوضع الزائر");showScreenByIndex("s1",0);})
@@ -644,12 +675,8 @@ function injectAccountMail(){
    var d=document.createElement("div");d.id=id;d.className="admin-tab hidden space-y-4";
    d.innerHTML=id==="tab-mail"?mailCard("adminMail","البريد الداخلي — مراسلة المشتركين"):
     id==="tab-finance"?"<div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold'>الإدارة المالية</h3><p class='text-sm' id='financeInfo'>تُحسب من طلبات الاشتراك الحقيقية عند دخول Administrator.</p></div>":
-    id==="tab-packages"?"<div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold'>الباقات والاشتراكات</h3><p class='text-sm'>الأسعار من مصدر واحد في شاشة الباقات؛ التفعيل بعد تأكيد التحويل واعتمادك.</p><button onclick=\"showScreenByIndex('s6',5)\" class='mt-3 px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح الباقات</button></div>":
-    "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold'>أكواد الخصم</h3>"+
-    "<input id='newCouponCode' placeholder='رمز الكود' class='px-3 py-2 rounded-lg border text-sm'> "+
-    "<input id='newCouponPct' type='number' value='10' min='1' max='100' class='w-20 px-3 py-2 rounded-lg border text-sm'> "+
-    "<select id='newCouponPkg' class='px-3 py-2 rounded-lg border text-sm'><option value='all'>كل الباقات</option><option value='basic'>الأساسية</option><option value='silver'>الفضية</option><option value='vip'>الذهبية</option></select> "+
-    "<button onclick='addCoupon()' class='px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm'>حفظ الكود فعليًا</button></div>";
+    id==="tab-packages"?"<div id='planManager'></div>":
+    "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold text-lg'>أكواد الخصم</h3><p class='text-sm text-slate-500'>تُدار أكواد الخصم من تبويب «إدارة الباقات» مع الأسعار، وتُطبق على الاشتراك السنوي فقط.</p><button onclick=\"showAdminTab('tab-packages',document.querySelectorAll('.admin-tab-btn')[2])\" class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح إدارة الباقات والأكواد</button></div>";
    s8.appendChild(d);});}
 }
 window.saveAccount=function(){
@@ -710,24 +737,116 @@ function connPoll(){pair().then(function(){return req("/api/health",null,4000)})
  connSince=(h.modemConnected&&h.modemSinceEpoch)?h.modemSinceEpoch:null;connTick();
 }).catch(function(){connSince=null;connTick()})}
 connPoll();setInterval(connPoll,10000);setInterval(connTick,1000);
-// Editable packages (admin): name+price saved locally, applied on load
-function planCards(){return Array.prototype.slice.call(document.querySelectorAll("#s6 .grid > div"))}
-function applyPlans(){try{var saved=JSON.parse(localStorage.getItem("netpro-plans")||"[]");
- planCards().forEach(function(card,i){if(!saved[i])return;
-  var h=card.querySelector("h3");if(h&&saved[i].name)h.textContent=saved[i].name;
-  var price=card.querySelector(".text-3xl");if(price&&saved[i].price!=null)
-   price.innerHTML=esc(saved[i].price)+' ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span>';});
-}catch(e){}}
-window.editPlans=function(){var saved=[];
- planCards().forEach(function(card){var h=card.querySelector("h3"),price=card.querySelector(".text-3xl");
-  var name=prompt("اسم الباقة:",h?h.textContent.trim():"");if(name===null){saved.push(null);return}
-  var cur=price?(price.textContent.match(/\d+/)||["0"])[0]:"0";
-  var p=prompt("سعر باقة "+name+" شهريًا بالريال:",cur);if(p===null){saved.push(null);return}
-  saved.push({name:name,price:Math.max(0,parseInt(p,10)||0)});});
- localStorage.setItem("netpro-plans",JSON.stringify(saved));applyPlans();toast("حُفظت الباقات المعدّلة");};
-(function(){var sec=$("s6");if(!sec)return;var b=document.createElement("button");
- b.textContent="✏️ تحرير الباقات";b.className="px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm mb-4";
- b.onclick=window.editPlans;sec.insertBefore(b,sec.firstChild);applyPlans();})();
+// إدارة الباقات (Administrator فقط داخل s8): أسعار أسبوعي/شهري/سنوي + أكواد سنوية
+function planManagerHtml(){
+ var rows=["basic","silver","vip"].map(function(id){var p=planSettings.plans[id];
+  function field(period,label){return "<label class='text-sm font-bold'>"+label+" (ر.س)"+
+   "<input type='number' min='0' step='1' data-plan-input='"+id+":"+period+"' value='"+esc(p[period])+
+   "' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>";}
+  return "<div class='border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3'>"+
+   "<label class='text-sm font-bold block'>اسم الباقة<input data-plan-name='"+id+"' value='"+esc(p.name)+
+   "' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>"+
+   "<div class='grid grid-cols-1 sm:grid-cols-3 gap-3'>"+field("weekly","أسبوعي")+field("monthly","شهري")+field("annual","سنوي")+"</div>"+
+   "<div data-plan-preview='"+id+"' class='text-sm font-bold text-brand-700 dark:text-sky-400'></div></div>";}).join("");
+ var couponRows=planSettings.coupons.length?planSettings.coupons.map(function(c,i){
+  var err=couponValidNow(c);
+  var target=c.planId==="all"?"كل الباقات":(planSettings.plans[c.planId]?planSettings.plans[c.planId].name:c.planId);
+  var disc=c.discountType==="amount"?fmtPrice(c.discountValue)+" ر.س":fmtPrice(c.discountValue)+"٪";
+  return "<tr class='border-t border-slate-200 dark:border-slate-700'><td class='p-3 font-mono font-bold' dir='ltr'>"+esc(c.code)+"</td>"+
+   "<td class='p-3'>"+esc(target)+" — سنوي فقط</td><td class='p-3'>"+disc+"</td>"+
+   "<td class='p-3'>"+esc(String(c.validFrom||"").slice(0,10))+" ← "+esc(String(c.validTo||"").slice(0,10))+"</td>"+
+   "<td class='p-3'>"+(err?esc(err):"نشط")+"</td>"+
+   "<td class='p-3'><button onclick='togglePlanCoupon("+i+")' class='px-3 py-1.5 rounded-lg border font-bold text-xs'>"+
+   (c.active===false?"تفعيل الكود":"إيقاف الكود")+"</button></td></tr>";}).join("")
+  :"<tr><td colspan='6' class='p-3 text-slate-500'>لا أكواد خصم بعد؛ الافتراضي بلا خصم.</td></tr>";
+ return "<div class='bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-5'>"+
+  "<div><h3 class='text-lg font-bold'>إدارة الباقات</h3>"+
+  "<p class='text-sm text-slate-500 dark:text-slate-400'>عدّل أسعار كل باقة أسبوعيًا وشهريًا وسنويًا، والمعاينة تتحدث فورًا أثناء الكتابة. الحفظ يحدّث بطاقات الباقات مباشرة ويُحفظ محليًا ببنية جاهزة للمزامنة السحابية.</p></div>"+
+  "<div class='grid grid-cols-1 xl:grid-cols-3 gap-4'>"+rows+"</div>"+
+  "<div class='flex flex-wrap gap-3'><button onclick='savePlanManager()' class='px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm'>حفظ أسعار الباقات</button>"+
+  "<button onclick='resetPlanManager()' class='px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm'>استعادة الأسعار الافتراضية</button>"+
+  "<button onclick=\"showScreenByIndex('s6',5)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>معاينة بطاقات الباقات</button></div>"+
+  "<div class='border-t border-slate-200 dark:border-slate-700 pt-5 space-y-4'>"+
+  "<div><h4 class='font-bold'>أكواد الخصم — للاشتراك السنوي فقط</h4>"+
+  "<p class='text-sm text-slate-500 dark:text-slate-400'>الافتراضي بلا خصم. الكود المخصص لباقة لا يُسجل في غيرها، ويظهر السعر الأساسي مشطوبًا ثم السعر الجديد. حدّد فترة الصلاحية من/إلى، أو مدة بالأيام لا تقل عن 5.</p></div>"+
+  "<div class='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3'>"+
+  "<label class='text-sm font-bold'>رمز الكود<input id='newCouponCode' dir='ltr' placeholder='AHLAN20' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>"+
+  "<label class='text-sm font-bold'>يُطبق على باقة<select id='newCouponPkg' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'>"+
+  "<option value='all'>كل الباقات (سنوي)</option><option value='basic'>الأساسية فقط</option>"+
+  "<option value='silver'>الفضية فقط</option><option value='vip'>الذهبية VIP فقط</option></select></label>"+
+  "<label class='text-sm font-bold'>نوع الخصم<select id='newCouponType' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'>"+
+  "<option value='percent'>نسبة ٪</option><option value='amount'>مبلغ ر.س</option></select></label>"+
+  "<label class='text-sm font-bold'>قيمة الخصم<input id='newCouponValue' type='number' min='1' step='1' value='20' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>"+
+  "<label class='text-sm font-bold'>صالح من<input id='newCouponFrom' type='date' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>"+
+  "<label class='text-sm font-bold'>صالح إلى<input id='newCouponTo' type='date' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>"+
+  "<label class='text-sm font-bold'>أو مدة بالأيام (أقلها 5)<input id='newCouponDays' type='number' min='5' step='1' placeholder='30' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>"+
+  "<div class='flex items-end'><button onclick='createPlanCoupon()' class='w-full px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm'>إنشاء كود الخصم</button></div></div>"+
+  "<div class='overflow-x-auto'><table class='w-full text-sm text-right border-collapse'><thead><tr class='bg-slate-100 dark:bg-slate-800'>"+
+  "<th class='p-3'>الكود</th><th class='p-3'>النطاق</th><th class='p-3'>الخصم</th><th class='p-3'>الصلاحية</th><th class='p-3'>الحالة</th><th class='p-3'>إجراء</th></tr></thead>"+
+  "<tbody>"+couponRows+"</tbody></table></div></div></div>";}
+function refreshPlanPreview(){
+ ["basic","silver","vip"].forEach(function(id){
+  var nameEl=document.querySelector("[data-plan-name='"+id+"']");
+  var prev=document.querySelector("[data-plan-preview='"+id+"']");if(!prev)return;
+  function v(period){var el=document.querySelector("[data-plan-input='"+id+":"+period+"']");
+   return el?Math.max(0,+el.value||0):planSettings.plans[id][period];}
+  prev.textContent="معاينة حية: "+(nameEl?nameEl.value:planSettings.plans[id].name)+
+   " — أسبوعي "+fmtPrice(v("weekly"))+" ر.س • شهري "+fmtPrice(v("monthly"))+
+   " ر.س • سنوي "+fmtPrice(v("annual"))+" ر.س";});}
+function renderPlanManager(){var host=$("planManager");if(!host)return;
+ host.innerHTML=planManagerHtml();refreshPlanPreview();
+ host.querySelectorAll("[data-plan-input],[data-plan-name]").forEach(function(el){
+  el.addEventListener("input",refreshPlanPreview);});}
+window.savePlanManager=function(){
+ if(currentRole!=="admin"){toast("إدارة الباقات لمدير النظام فقط");return}
+ ["basic","silver","vip"].forEach(function(id){
+  var nameEl=document.querySelector("[data-plan-name='"+id+"']");
+  if(nameEl&&nameEl.value.trim())planSettings.plans[id].name=nameEl.value.trim();
+  ["weekly","monthly","annual"].forEach(function(period){
+   var el=document.querySelector("[data-plan-input='"+id+":"+period+"']");
+   if(el)planSettings.plans[id][period]=Math.max(0,+el.value||0);});});
+ savePlanSettings();renderPlanCards();renderPlanManager();
+ toast("حُفظت أسعار الباقات وحُدّثت البطاقات فورًا");};
+window.resetPlanManager=function(){
+ if(currentRole!=="admin"){toast("إدارة الباقات لمدير النظام فقط");return}
+ if(!confirm("استعادة أسعار الباقات الافتراضية؟ تبقى أكواد الخصم كما هي."))return;
+ planSettings.plans=JSON.parse(JSON.stringify(PLAN_DEFAULTS));
+ savePlanSettings();renderPlanCards();renderPlanManager();toast("استُعيدت الأسعار الافتراضية");};
+window.createPlanCoupon=function(){
+ if(currentRole!=="admin"){toast("إنشاء أكواد الخصم لمدير النظام فقط");return}
+ var code=$("newCouponCode").value.trim().toUpperCase();
+ if(!/^[A-Z0-9_-]{3,32}$/.test(code)){toast("رمز الكود: 3 أحرف/أرقام إنجليزية على الأقل دون مسافات");return}
+ if(planSettings.coupons.some(function(c){return c.code===code})){toast("هذا الكود موجود أصلًا؛ أوقفه أو اختر رمزًا آخر");return}
+ var type=$("newCouponType").value,value=+$("newCouponValue").value||0;
+ if(value<=0||(type==="percent"&&value>100)){toast(type==="percent"?"نسبة الخصم بين 1 و100٪":"مبلغ الخصم يجب أن يكون أكبر من صفر");return}
+ var fromVal=$("newCouponFrom").value,toVal=$("newCouponTo").value,daysVal=$("newCouponDays").value;
+ var from,to;
+ if(fromVal||toVal){
+  if(!fromVal||!toVal){toast("حدّد تاريخي «من» و«إلى» معًا، أو اتركهما واستخدم المدة بالأيام");return}
+  from=new Date(fromVal+"T00:00:00");to=new Date(toVal+"T23:59:59");
+  if(!(to>from)||(to-from)/864e5<5){toast("فترة صلاحية الكود يجب ألا تقل عن 5 أيام");return}
+ }else{
+  var days=parseInt(daysVal,10);
+  if(!days||days<5){toast("مدة صلاحية الكود لا تقل عن 5 أيام");return}
+  from=new Date();to=new Date(from.getTime()+days*864e5);}
+ var c={code:code,planId:$("newCouponPkg").value,billingScope:"annual",
+  discountType:type,discountValue:value,validFrom:from.toISOString(),validTo:to.toISOString(),
+  durationDays:Math.round((to-from)/864e5),active:true,uses:0,createdAt:new Date().toISOString()};
+ planSettings.coupons.unshift(c);savePlanSettings();renderPlanManager();
+ toast("أُنشئ كود الخصم "+code+" للاشتراك السنوي فقط");
+ // cloud-ready: mirror to Firestore when signed in as Administrator
+ try{var u=cloud().currentUser();
+  if(u&&cloud().isOwner(u))cloud().saveCoupon(code,Object.assign({},c,{package:c.planId,
+   percent:type==="percent"?value:null})).catch(function(){});}catch(e){}};
+window.togglePlanCoupon=function(i){
+ if(currentRole!=="admin")return;
+ var c=planSettings.coupons[i];if(!c)return;
+ if(!confirm((c.active===false?"تفعيل":"إيقاف")+" كود الخصم "+c.code+"؟"))return;
+ c.active=c.active===false;savePlanSettings();renderPlanManager();
+ if(coupon&&(coupon.code||coupon.id)===c.code&&!c.active){coupon=null;renderPlanCards();}
+ toast(c.active?"فُعّل كود الخصم "+c.code:"أُوقف كود الخصم "+c.code);};
+renderPlanCards();renderPlanManager();
+
 
 
  // Saudi finance settings: VAT by valid tax number, IBAN + 2 wallets

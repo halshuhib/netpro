@@ -605,6 +605,12 @@
 
     <!-- SCREEN 6: PACKAGES & BILLING -->
     <section id="s6" class="screen space-y-6">
+      <div class="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="مدة الاشتراك">
+        <button type="button" data-billing-btn="weekly" onclick="setBillingPeriod('weekly')" class="billing-btn px-5 py-2.5 rounded-full font-bold text-sm border border-slate-300 dark:border-slate-700">أسبوعي</button>
+        <button type="button" data-billing-btn="monthly" onclick="setBillingPeriod('monthly')" class="billing-btn px-5 py-2.5 rounded-full font-bold text-sm bg-brand-700 text-white">شهري</button>
+        <button type="button" data-billing-btn="annual" onclick="setBillingPeriod('annual')" class="billing-btn px-5 py-2.5 rounded-full font-bold text-sm border border-slate-300 dark:border-slate-700">سنوي</button>
+      </div>
+      <p class="text-center text-sm text-slate-500 dark:text-slate-400 -mt-3">أكواد الخصم تُطبق على الاشتراك السنوي فقط، والافتراضي بلا خصم.</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         <!-- Free -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
@@ -621,54 +627,61 @@
         </div>
 
         <!-- Basic -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+        <div data-plan-card="basic" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
             <h3 class="text-lg font-bold">الباقة الأساسية</h3>
-            <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">29 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
+            <div data-plan-price="basic" class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">29 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
             <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
               <li>✓ إدارة حتى 10 أجهزة</li>
               <li>✓ تصنيف أفراد الأسرة</li>
               <li>✓ باركود شبكة الضيوف QR</li>
             </ul>
           </div>
-          <button onclick="choosePlan('basic',29)" class="mt-6 w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">اختيار الأساسية</button>
+          <button data-choose-plan="basic" onclick="choosePlan('basic')" class="mt-6 w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">اختيار الأساسية</button>
         </div>
 
         <!-- Silver (Featured) -->
-        <div class="bg-white dark:bg-slate-900 border-2 border-brand-700 dark:border-sky-500 rounded-xl p-6 shadow-md flex flex-col justify-between relative">
+        <div data-plan-card="silver" class="bg-white dark:bg-slate-900 border-2 border-brand-700 dark:border-sky-500 rounded-xl p-6 shadow-md flex flex-col justify-between relative">
           <div>
             <h3 class="text-lg font-bold">الباقة الفضية</h3>
-            <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">59 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
+            <div data-plan-price="silver" class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">59 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
             <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
               <li>✓ إدارة حتى 20 جهازاً</li>
               <li>✓ جدولة الرقابة الأبوية يومياً</li>
               <li>✓ تقارير استخدام الشبكة</li>
             </ul>
           </div>
-          <button onclick="choosePlan('silver',59)" class="mt-6 w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">اختيار الفضية</button>
+          <button data-choose-plan="silver" onclick="choosePlan('silver')" class="mt-6 w-full py-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm">اختيار الفضية</button>
         </div>
 
         <!-- Gold VIP -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+        <div data-plan-card="vip" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
             <h3 class="text-lg font-bold">الذهبية VIP</h3>
-            <div class="text-3xl font-bold text-amber-600 dark:text-amber-400 my-3">99 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
+            <div data-plan-price="vip" class="text-3xl font-bold text-amber-600 dark:text-amber-400 my-3">99 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
             <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
               <li>✓ أجهزة غير محدودة</li>
               <li>✓ دعم فني عن بُعد أولوية</li>
               <li>✓ أداة تحسين سرعة ويندوز</li>
             </ul>
           </div>
-          <button onclick="choosePlan('vip',99)" class="mt-6 w-full py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm">اختيار الذهبية</button>
+          <button data-choose-plan="vip" onclick="choosePlan('vip')" class="mt-6 w-full py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm">اختيار الذهبية</button>
         </div>
       </div>
 
       <!-- Discount Code & ZATCA Status -->
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-wrap items-center gap-3">
-          <label class="text-sm font-bold">كود الخصم (إن وُجد):</label>
-          <input id="couponCode" type="text" placeholder="أدخل كود الخصم" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm w-48" />
-          <button onclick="applyCoupon()" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">تطبيق</button>
+          <label class="text-sm font-bold" for="couponMode">كود الخصم:</label>
+          <select id="couponMode" onchange="couponModeChanged()" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+            <option value="none" selected>بلا خصم</option>
+            <option value="code">لديّ كود خصم (للسنوي فقط)</option>
+          </select>
+          <span id="couponEntry" class="hidden flex-wrap items-center gap-3">
+            <input id="couponCode" type="text" dir="ltr" placeholder="أدخل كود الخصم" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm w-48" />
+            <button onclick="applyCoupon()" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-sm">تطبيق الكود</button>
+          </span>
+          <span id="couponStatus" class="text-sm font-bold text-slate-500 dark:text-slate-400">بلا خصم</span>
         </div>
         <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
           الضريبة والفوترة المبسطة (ZATCA): معطلة افتراضياً وقابلة للتفعيل من الإدارة
@@ -759,7 +772,7 @@
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 shadow-sm flex flex-wrap gap-2">
         <button onclick="showAdminTab('tab-overview', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-brand-700 text-white transition">نظرة عامة والمظهر</button>
         <button onclick="showAdminTab('tab-finance', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">الإدارة المالية</button>
-        <button onclick="showAdminTab('tab-packages', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">الباقات والاشتراكات</button>
+        <button onclick="showAdminTab('tab-packages', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">إدارة الباقات</button>
         <button onclick="showAdminTab('tab-mail', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">البريد الداخلي</button>
         <button onclick="showAdminTab('tab-coupons', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">أكواد الخصم</button>
       </div>
@@ -1447,7 +1460,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="assets/core.js?v=3275"></script>
 <script src="assets/cloud.js?v=3275"></script>
-<script src="assets/hussein-design.js?v=3275"></script>
+<script src="assets/hussein-design.js?v=3277"></script>
 <script>
 (function(){var PAGE="3.27.0";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
 async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;
