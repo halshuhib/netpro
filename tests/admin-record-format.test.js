@@ -1,4 +1,4 @@
-// v3.28.36: NP-DB-02 on Hussein's screen — subscriber management and
+// v3.28.37: NP-DB-02 on Hussein's screen — subscriber management and
 // admin counters failed to render while finance worked. Root cause:
 // planAr was declared in a narrower scope, so those sections threw
 // "planAr is not defined". Records also arrive with mixed field types

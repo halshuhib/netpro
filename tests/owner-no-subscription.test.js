@@ -1,4 +1,4 @@
-// v3.28.36 (NP-PAY-03 screenshot): Administrator is not a subscriber.
+// v3.28.37 (NP-PAY-03 screenshot): Administrator is not a subscriber.
 // loadAccount must branch on owner BEFORE any getSubscriber call, publish
 // payment accounts independently of admin load, and isolate every source
 // so one failure is named correctly instead of "تعذر جلب اشتراكك".
@@ -36,7 +36,7 @@ assert(hd.includes("Object.assign({},doc.finance||{},data)"),
   "saving finance settings must preserve published accounts");
 assert(cloud.includes('replace(/^firestore\\//, "")'),
   "errAr must strip firestore/ code prefix");
-assert(idx.includes("v3.28.36") && idx.includes("finance.html?v=3326"),
+assert(idx.includes("v3.28.37") && idx.includes("finance.html?v=3326"),
   "version/cache bump missing");
 console.log("OWNER NO-SUBSCRIPTION TESTS PASSED: owner skips subscription fetch, sources isolated, publish independent");
 

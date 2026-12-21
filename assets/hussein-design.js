@@ -1236,20 +1236,65 @@ function loadAdmin(){
   if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
  });}
 // Arabic news + daily tip injected in same design language
+// v3.28.37 (Hussein): news must be live on every page open/refresh, each
+// item carrying its own source date/time (Asia/Riyadh) and source name.
+// Fetch is no-store with a cache-busting stamp; items sorted newest first.
+// On fetch failure show the last successful fetch with its fetch time and an
+// explicit notice — never undated static headlines as if fresh.
+function npNewsFmt(d){
+ try{return new Intl.DateTimeFormat("ar-SA-u-ca-gregory",{timeZone:"Asia/Riyadh",
+  weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"}).format(d);}
+ catch(e){return d.toLocaleString("ar-SA");}
+}
+function npNewsRender(items,fetchedAt,stale){
+ var box=$("techNews");if(!box)return;
+ var head="<p class='text-xs "+(stale?"text-amber-600 dark:text-amber-400":"text-slate-500")+" mb-2'>"+
+  (stale?"تعذر تحديث الأخبار الآن؛ هذه آخر أخبار نجح جلبها في ":"آخر تحديث للأخبار: ")+
+  esc(npNewsFmt(new Date(fetchedAt)))+" بتوقيت الرياض</p>";
+ if(!items.length){box.innerHTML=head+"<p>لا أخبار عربية متاحة الآن من المصدر؛ لا نعرض أخبارًا وهمية.</p>";return;}
+ box.innerHTML=head+items.map(function(h){
+  var when=h.pubDate?esc(npNewsFmt(new Date(h.pubDate)))+" بتوقيت الرياض":"دون تاريخ من المصدر";
+  return "<p>• <a class='font-bold text-brand-700 dark:text-sky-400 hover:underline' target='_blank' rel='noopener' href='"+esc(h.link||"#")+"'>"+esc(h.title)+"</a>"+
+   "<br><small class='text-slate-500'>"+when+" — "+esc(h.source||"أخبار Google")+"</small></p>";}).join("");
+}
+function npNewsLoad(){
+ var box=$("techNews"),btn=$("techNewsRefresh");if(!box)return;
+ if(btn){btn.disabled=true;btn.textContent="جارٍ تحديث الأخبار…";}
+ var rss="https://news.google.com/rss/search?q="+encodeURIComponent('"تقنية المعلومات" OR "ذكاء اصطناعي" OR "أمن سيبراني" OR "شبكات اتصالات"')+"&hl=ar&gl=SA&ceid=SA:ar";
+ fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss)+"&_="+Date.now(),
+  {cache:"no-store"})
+ .then(function(r){if(!r.ok)throw new Error("news "+r.status);return r.json()})
+ .then(function(j){
+  if(!j||j.status!=="ok")throw new Error("news feed");
+  var items=(j.items||[]).filter(function(h){return h&&h.title&&/[\u0600-\u06FF]/.test(h.title);})
+   .map(function(h){var parts=String(h.title).split(" - "),
+     source=parts.length>1?parts.pop():"أخبار Google",
+     t=h.pubDate?Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(String(h.pubDate))?h.pubDate:String(h.pubDate).replace(" ","T")+"Z"):NaN;
+    return {title:parts.join(" - "),link:h.link||"",source:source,
+     pubDate:isNaN(t)?null:new Date(t).toISOString()};})
+   .sort(function(a,b){return (b.pubDate?Date.parse(b.pubDate):0)-(a.pubDate?Date.parse(a.pubDate):0);})
+   .slice(0,5);
+  var fetchedAt=new Date().toISOString();
+  try{localStorage.setItem("netpro_tech_news_last",JSON.stringify({items:items,fetchedAt:fetchedAt}));}catch(e){}
+  npNewsRender(items,fetchedAt,false);})
+ .catch(function(){
+  var last=null;try{last=JSON.parse(localStorage.getItem("netpro_tech_news_last")||"null");}catch(e){}
+  if(last&&last.items&&last.items.length)npNewsRender(last.items,last.fetchedAt,true);
+  else box.innerHTML="<p>تعذر جلب الأخبار العربية الآن؛ تحقق من الإنترنت واضغط «تحديث الأخبار». لا نعرض أخبارًا وهمية.</p>";})
+ .then(function(){if(btn){btn.disabled=false;btn.textContent="🔄 تحديث الأخبار";}});
+}
+window.npNewsLoad=npNewsLoad;
 function injectNews(){
  var s1=$("s1");if(!s1||$("techNewsCard"))return;
  var card=document.createElement("div");card.id="techNewsCard";
  card.className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm";
- card.innerHTML="<h3 class='text-lg font-bold mb-2'>آخر الأخبار التقنية العربية</h3><p class='text-sm text-slate-500 mb-3'>نصيحة اليوم: "+esc(dailyTip())+"</p><div id='techNews' class='text-sm space-y-2'>جارٍ جلب الأخبار العربية…</div>";
+ card.innerHTML="<div class='flex items-center justify-between gap-3 mb-2'><h3 class='text-lg font-bold'>آخر الأخبار التقنية العربية</h3>"+
+  "<button id='techNewsRefresh' type='button' class='text-sm font-bold text-brand-700 dark:text-sky-400 hover:underline'>🔄 تحديث الأخبار</button></div>"+
+  "<p class='text-sm text-slate-500 mb-3'>نصيحة اليوم: "+esc(dailyTip())+"</p>"+
+  "<div id='techNews' class='text-sm space-y-2'>جارٍ جلب أحدث الأخبار العربية…</div>";
  s1.appendChild(card);
- var rss="https://news.google.com/rss/search?q="+encodeURIComponent('"تقنية المعلومات" OR "ذكاء اصطناعي" OR "أمن سيبراني" OR "شبكات اتصالات"')+"&hl=ar&gl=SA&ceid=SA:ar";
- fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss))
- .then(function(r){if(!r.ok)throw new Error("news");return r.json()})
- .then(function(j){var items=(j.items||[]).slice(0,5);
-  $("techNews").innerHTML=items.length?items.map(function(h){
-   return "<p>• <a class='font-bold text-brand-700 dark:text-sky-400 hover:underline' target='_blank' rel='noopener' href='"+esc(h.link)+"'>"+esc(h.title)+"</a></p>";}).join("")
-   :"لا أخبار عربية متاحة الآن؛ لا نعرض أخبارًا وهمية.";})
- .catch(function(){$("techNews").textContent="تعذر جلب الأخبار العربية الآن؛ تحقق من الإنترنت وحدّث الصفحة.";});
+ var btn=$("techNewsRefresh");if(btn)btn.onclick=function(){npNewsLoad();};
+ npNewsLoad();
 }
 function dailyTip(){var tips=["ضع المودم في مكان مرتفع ومفتوح بعيدًا عن الجدران الخرسانية.",
 "غيّر كلمة مرور الواي فاي دوريًا ولا تشاركها إلا عبر QR الضيوف.",
