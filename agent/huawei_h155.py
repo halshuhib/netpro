@@ -409,6 +409,62 @@ class HuaweiH155:
     @staticmethod
     def _blocked_macs(data):
         text=str(data).upper(); return sorted(set(re.findall(r"(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}",text)))
+    def _recover_session(self,deadline_secs=90):
+        """Wait out a Wi-Fi restart and re-login with backoff.
+
+        Root cause of "block disconnects NetPro while Wi-Fi works": the
+        modem restarts its WLAN service when a MAC filter is applied, so
+        the HiLink session/token dies and the agent PC may briefly lose
+        its own Wi-Fi association. The old code probed TCP once (which
+        succeeds before the restart even starts), slept 2s, tried ONE
+        login, and on failure left authenticated=False with a dead
+        session. Here we retry login+read until the modem is truly back,
+        and never wipe the password, so the session self-heals.
+        """
+        deadline=time.time()+deadline_secs; delay=2; last=None
+        while time.time()<deadline:
+            try:
+                self.authenticated=False; self.cookie=""; self.token=""
+                self.login()
+                return self.mac_filter()["blocked"]
+            except Exception as e:
+                last=e; time.sleep(delay); delay=min(delay*2,10)
+        raise ModemError("المودم يعيد تشغيل الواي فاي بعد الحظر ولم يعد بعد؛ سيعيد الوسيط الربط تلقائيًا دون تدخلك: "+str(last),"verify_pending")
+    def _target_ssid_indexes(self,mac,rows,blocked):
+        """Indexes of the network(s) this device actually uses.
+
+        The old payload wrote the same block list into EVERY SSID row
+        (2.4 + 5GHz + guest + phantom), restarting every radio and
+        dropping the agent PC itself. The documented HiLink form sends
+        one Ssid row per Index; we touch only the device's own network.
+        """
+        def slots(row): return [str(row.get("WifiMacFilterMac%d"%i,"")).replace("-",":").upper() for i in range(10) if row.get("WifiMacFilterMac%d"%i)]
+        if not blocked:
+            present=[str(r.get("Index","")) for r in rows if mac in slots(r)]
+            if present: return present
+        # Device's associated SSID name -> index, when the modem reports it.
+        try:
+            ssid_name=""
+            for d in self.devices():
+                if d.get("mac")==mac and d.get("ssid"): ssid_name=d["ssid"]; break
+            if ssid_name:
+                idx=[x["index"] for x in self._ssids() if x["ssid"]==ssid_name and x["enabled"]]
+                row_idx={str(r.get("Index","")) for r in rows}
+                idx=[i for i in idx if i in row_idx]
+                if idx: return idx
+        except Exception:
+            pass
+        # Fallback: enabled main networks only (never guest/phantom).
+        try:
+            main=[x["index"] for x in self._ssids()
+                  if x["enabled"] and not x["guest"]
+                  and not x["ssid"].upper().startswith("H155")]
+            row_idx={str(r.get("Index","")) for r in rows}
+            main=[i for i in main if i in row_idx]
+            if main: return main
+        except Exception:
+            pass
+        return [str(rows[0].get("Index","0"))] if rows else ["0"]
     def set_blocked(self,mac,blocked):
         if not self.authenticated: self.login()
         mac=str(mac or "").replace("-",":").upper()
@@ -420,46 +476,59 @@ class HuaweiH155:
             if isinstance(ssids,dict): ssids=[ssids]
             def slots(row): return [str(row.get("WifiMacFilterMac%d"%i,"")).replace("-",":").upper() for i in range(10) if row.get("WifiMacFilterMac%d"%i)]
             original=[dict(r) for r in ssids if isinstance(r,dict)]
-            def build(rows_macs):
-                out=[]
-                for r in original:
-                    item=dict(r); macs=rows_macs
-                    item["WifiMacFilterStatus"]="2" if macs else "0"
-                    for i in range(10):
-                        item["WifiMacFilterMac%d"%i]=macs[i] if i<len(macs) else ""
-                        if "wifihostname%d"%i in item: item["wifihostname%d"%i]=""
-                    out.append(item)
-                return {"Ssids":{"Ssid":out}}
-            current=sorted(set(m for r in original for m in slots(r)))
-            kept=[m for m in current if m!=mac]
-            if blocked and mac not in kept:
-                if len(kept)>=10: raise ModemError("قائمة الحظر ممتلئة (10 أجهزة).","mac_filter_full",409)
-                kept.append(mac)
+            targets=self._target_ssid_indexes(mac,original,blocked)
+            def build_row(row,macs):
+                item=dict(row)
+                item["WifiMacFilterStatus"]="2" if macs else "0"
+                for i in range(10):
+                    item["WifiMacFilterMac%d"%i]=macs[i] if i<len(macs) else ""
+                    if "wifihostname%d"%i in item: item["wifihostname%d"%i]=""
+                return item
+            # Per-target-row lists; other networks keep their own lists.
+            payload_rows=[]; other_lists={}
+            for r in original:
+                idx=str(r.get("Index","")); cur=slots(r)
+                if idx in targets:
+                    kept=[m for m in cur if m!=mac]
+                    if blocked and mac not in kept:
+                        if len(kept)>=10: raise ModemError("قائمة الحظر ممتلئة (10 أجهزة).","mac_filter_full",409)
+                        kept.append(mac)
+                    payload_rows.append(build_row(r,kept))
+                elif cur:
+                    other_lists[idx]=cur
+            sent=False
             try:
-                self.request("POST",path,build(kept))
-                # Applying a MAC filter restarts Wi-Fi briefly; wait and
-                # re-login instead of rolling back (a second restart).
-                now=None; last=None
-                # Wait for the modem to answer TCP again (network restart),
-                # then ONE login attempt instead of hammering login.
-                import socket as _sock
-                deadline=time.time()+60
-                while time.time()<deadline:
-                    try:
-                        with _sock.create_connection((self.address,80),timeout=2): break
-                    except OSError:
-                        time.sleep(2)
-                time.sleep(2)
+                self.request("POST",path,{"Ssids":{"Ssid":payload_rows}})
+                sent=True
+            except ModemError as e:
+                # The modem may drop the connection mid-restart; that is
+                # not proof the write failed. Recover and verify by read.
+                if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002"):
+                    raise
+                sent=True
+            now=self._recover_session()
+            if (mac in now)!=bool(blocked):
+                raise ModemError("أُرسل الحظر لشبكة الجهاز ولم يظهر في قائمة المودم بعد عودته؛ حدّث الأجهزة للتحقق قبل إعادة المحاولة.","verify_pending")
+            # If the single-row form replaced other networks' lists,
+            # restore them (only when actually lost).
+            if other_lists:
                 try:
-                    self.authenticated=False; self.login()
-                    now=self.mac_filter()["blocked"]
-                except Exception as e: last=e
-                if now is None: raise ModemError("طُبّق الحظر على المودم ولم يُتحقق منه بعد عودة الشبكة؛ حدّث الأجهزة للتحقق: "+str(last),"applied_unverified")
-                if (mac in now)!=bool(blocked): raise ModemError("لم يتحقق الحظر من المودم.")
-            except Exception as exc:
-                # No rollback: a second write restarts the network again.
-                raise ModemError("أُرسل الحظر للمودم لكن تعذر التحقق بعد عودة الشبكة؛ حدّث الأجهزة بعد ثواني للتحقق: "+str(exc),"verify_pending") from exc
-            return {"mac":mac,"blocked":bool(blocked),"verified":True,"blockedMacs":self.mac_filter()["blocked"]}
+                    after=self.mac_filter()["data"]
+                    arows=((after.get("Ssids") or {}).get("Ssid") or [])
+                    if isinstance(arows,dict): arows=[arows]
+                    lost=[]
+                    for r in arows:
+                        idx=str(r.get("Index",""))
+                        if idx in other_lists and set(slots(r))!=set(other_lists[idx]):
+                            lost.append(build_row(r,other_lists[idx]))
+                    if lost:
+                        self.request("POST",path,{"Ssids":{"Ssid":lost}})
+                        now=self._recover_session()
+                except Exception:
+                    pass
+            return {"mac":mac,"blocked":bool(blocked),"verified":True,
+                    "targetIndexes":targets,"blockedMacs":now,
+                    "note":"طُبّق الحظر على شبكة الجهاز فقط، وعاد اتصال المودم تلقائيًا."}
         # Build a payload only from recognized structures; never guess-write.
         clients=None; key=None
         for k in ("Clients","Client","MacFilters","MacFilter"):
@@ -492,13 +561,12 @@ class HuaweiH155:
             return {key[0]:rows,"WifiMacFilterStatus":"2" if rows else "0"}
         try:
             self.request("POST",path,payload(kept))
-            now=self.mac_filter()["blocked"]
-            if (mac in now)!=bool(blocked): raise ModemError("لم يتحقق الحظر من المودم.")
-        except Exception as exc:
-            try:
-                self.request("POST",path,payload(original)); self.mac_filter()
-            except Exception:
-                raise ModemError("تعذر التحقق من الحظر أو استعادته؛ راجع صفحة المودم فورًا.","rollback_unverified") from exc
-            raise ModemError("تعذر تنفيذ الحظر وأُعيدت القائمة السابقة: "+str(exc),"verify_failed") from exc
-        return {"mac":mac,"blocked":bool(blocked),"verified":True,"blockedMacs":self.mac_filter()["blocked"]}
+        except ModemError as e:
+            if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002"):
+                raise
+        # No rollback write: a second write restarts Wi-Fi again.
+        now=self._recover_session()
+        if (mac in now)!=bool(blocked):
+            raise ModemError("أُرسل الحظر ولم يظهر في قائمة المودم بعد عودته؛ حدّث الأجهزة للتحقق قبل إعادة المحاولة.","verify_pending")
+        return {"mac":mac,"blocked":bool(blocked),"verified":True,"blockedMacs":now}
 

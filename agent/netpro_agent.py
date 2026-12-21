@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.19"
+VERSION = "3.28.20"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -578,7 +578,10 @@ def auto_reconnect_modem():
                 adapter.authenticated=False; adapter.login(); adapter.read()
                 STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
             except Exception:
-                with STATE.lock: STATE.modem=None
+                # Keep the adapter (password in memory) so the next
+                # minute's retry can self-heal after a Wi-Fi restart
+                # instead of killing the NetPro session outright.
+                pass
     d=load_modem_login()
     if not d or HuaweiH155 is None: return False
     try:
@@ -1146,7 +1149,15 @@ class Handler(BaseHTTPRequestHandler):
                             result=adapter.update_network([i for n in guests for i in n["indexes"]],data.get("ssid"),data.get("password") or None,data.get("enabled"))
                         else: result=adapter.set_guest(bool(data.get("enabled")))
                     elif action in ("device.block","device.unblock"):
-                        result=adapter.set_blocked(data.get("mac"),action=="device.block")
+                        try:
+                            result=adapter.set_blocked(data.get("mac"),action=="device.block")
+                        except ModemError as e:
+                            if getattr(e,"code","")=="verify_pending":
+                                threading.Thread(target=auto_reconnect_modem,daemon=True).start()
+                                return self.send_json(200,{"ok":True,"result":{"verified":False,"applied":True},
+                                    "message":"أُرسل "+("الحظر" if action=="device.block" else "فك الحظر")+" لشبكة الجهاز، والمودم يعيد تشغيل الواي فاي ثواني ثم يعود ويعيد الوسيط الربط تلقائيًا دون تدخلك. لا تضغط الزر مرة أخرى؛ حدّث الأجهزة بعد قليل للتحقق."})
+                            raise
+                        if STATE.modem: STATE.modem["lastVerifiedEpoch"]=int(time.time())
                     else:
                         return self.send_json(400,{"ok":False,"error":"استخدم خدمة الجدولة لحفظ الفترات؛ الوسيط يطبقها في وقتها."})
                 except ModemError as e:

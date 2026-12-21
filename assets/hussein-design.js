@@ -538,16 +538,18 @@ window.saveDeviceName=function(mac){
  .then(function(j){toast(j.message);return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ التسمية: "+e.message)});};
 window.toggleBlockMac=async function(mac,blocked,btn){
- if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","قد ينقطع الواي فاي ثواني أثناء تطبيق "+(blocked?"الحظر":"فك الحظر")+" ثم يعود تلقائيًا. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
- var done=busy(btn,"جارٍ التنفيذ على المودم…");
- pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},60000)})
- .then(function(j){toast(j.message||"تم التنفيذ على المودم");
+ if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","سيُطبق "+(blocked?"الحظر":"فك الحظر")+" على شبكة هذا الجهاز فقط. قد يعيد المودم تشغيل الواي فاي ثواني فينقطع اتصال كمبيوترك لحظات، ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك — لا تضغط الزر مرة أخرى أثناء الانتظار. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
+ var done=busy(btn,"جارٍ التطبيق على شبكة الجهاز… قد ينقطع الواي فاي ثواني ويعود تلقائيًا");
+ pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},120000)})
+ .then(function(j){toast(j.message||"تم التنفيذ على المودم وعاد الاتصال تلقائيًا");
   var tries=0;var again=function(){return refreshServices(false).catch(function(){
-   if(++tries<5)return new Promise(function(r){setTimeout(r,3000)}).then(again);
-   toast("الواي فاي يعود الآن؛ حدّث الصفحة بعد ثواني");});};
+   if(++tries<10)return new Promise(function(r){setTimeout(r,3000)}).then(again);
+   toast("الوسيط يعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل للتحقق");});};
   return again();})
- .catch(function(e){toast("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message);
-  setTimeout(function(){refreshServices(false).catch(function(){})},5000);})
+ .catch(function(e){toast("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message+" — الوسيط سيعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل قبل إعادة المحاولة");
+  var tries=0;var again=function(){return refreshServices(false).catch(function(){
+   if(++tries<10)return new Promise(function(r){setTimeout(r,3000)}).then(again);});};
+  setTimeout(again,5000);})
  .finally(done);};
 window.toggleBlock=function(){toast("اختر جهازًا حقيقيًا من القائمة ثم اضغط حظر الجهاز")};
 window.saveSchedule=async function(){

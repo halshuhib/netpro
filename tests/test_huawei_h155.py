@@ -128,3 +128,66 @@ class T(unittest.TestCase):
         self.assertTrue(a.set_blocked("AA:BB:CC:DD:EE:FF",False)["verified"])
         self.assertEqual(blocked,[])
 if __name__=="__main__": unittest.main()
+
+class BlockFake:
+    """H155 with 2.4 (idx0) + 5GHz (idx1) + guest (idx2); phone on 5GHz.
+    Applying the filter drops the session once (WLAN restart)."""
+    def __init__(self):
+        self.lists={"0":["11:22:33:44:55:66"],"1":[],"2":[]}
+        self.posts=[]; self.drop_next_login=False
+    def __call__(self,method,path,body,headers):
+        def x(v): return 200,{"Set-Cookie":"SessionID=t","__RequestVerificationToken":"tok2"},v.encode()
+        if path.endswith("SesTokInfo"):
+            if self.drop_next_login:
+                self.drop_next_login=False
+                raise OSError("wifi restarting")
+            return x("<response><SesInfo>SessionID=t</SesInfo><TokInfo>tok</TokInfo></response>")
+        if path.endswith("challenge_login"):
+            root=ET.fromstring(body); self.first=root.findtext("firstnonce")
+            return x("<response><salt>00112233</salt><iterations>100</iterations><servernonce>server123</servernonce></response>")
+        if path.endswith("authentication_login"):
+            proof,sig=scram_proof("new-secret",bytes.fromhex("00112233"),100,self.first,"server123")
+            return x("<response><serversignature>%s</serversignature></response>"%sig)
+        if path.endswith("state-login"):
+            return x("<response><State>0</State><Username>admin</Username></response>")
+        if path.endswith("host-list"):
+            return x("<response><Hosts><Host><HostName>Phone</HostName><IpAddress>192.168.8.4</IpAddress><MacAddress>AA:BB:CC:DD:EE:FF</MacAddress><AssociatedSsid>Home_5G</AssociatedSsid></Host></Hosts></response>")
+        if path.endswith("multi-basic-settings"):
+            return x("""<response><Ssids>
+            <Ssid><Index>0</Index><WifiEnable>1</WifiEnable><WifiSsid>Home</WifiSsid><wifiisguestnetwork>0</wifiisguestnetwork></Ssid>
+            <Ssid><Index>1</Index><WifiEnable>1</WifiEnable><WifiSsid>Home_5G</WifiSsid><wifiisguestnetwork>0</wifiisguestnetwork></Ssid>
+            <Ssid><Index>2</Index><WifiEnable>1</WifiEnable><WifiSsid>Guest</WifiSsid><wifiisguestnetwork>1</wifiisguestnetwork></Ssid>
+            </Ssids></response>""")
+        if path.endswith("multi-macfilter-settings"):
+            if method=="POST":
+                root=ET.fromstring(body); rows=root.findall("./Ssids/Ssid")
+                self.posts.append([r.findtext("Index") for r in rows])
+                for r in rows:
+                    self.lists[r.findtext("Index")]=[
+                        r.findtext("WifiMacFilterMac%d"%i)
+                        for i in range(10) if r.findtext("WifiMacFilterMac%d"%i)]
+                self.drop_next_login=True  # WLAN restart kills session once
+                return x("<response>OK</response>")
+            body_rows="".join(
+                "<Ssid><Index>%s</Index><WifiMacFilterStatus>%s</WifiMacFilterStatus>%s</Ssid>"%(
+                    idx,"2" if macs else "0",
+                    "".join("<WifiMacFilterMac%d>%s</WifiMacFilterMac%d>"%(i,m,i)
+                            for i,m in enumerate(macs)))
+                for idx,macs in self.lists.items())
+            return x("<response><Ssids>%s</Ssids></response>"%body_rows)
+        return x("<error><code>100002</code><message>unsupported</message></error>")
+
+class BlockT(unittest.TestCase):
+    def test_block_only_device_network_and_session_recovers(self):
+        f=BlockFake(); a=HuaweiH155("192.168.8.1","admin","new-secret",f)
+        a.login()
+        r=a.set_blocked("AA:BB:CC:DD:EE:FF",True)
+        self.assertTrue(r["verified"])
+        self.assertEqual(r["targetIndexes"],["1"])       # 5GHz only
+        self.assertEqual(f.posts[0],["1"])                # one row sent
+        self.assertEqual(f.lists["0"],["11:22:33:44:55:66"])  # other list intact
+        self.assertEqual(f.lists["2"],[])                 # guest untouched
+        self.assertTrue(a.authenticated)                  # session recovered
+        r=a.set_blocked("AA:BB:CC:DD:EE:FF",False)
+        self.assertTrue(r["verified"]); self.assertEqual(f.lists["1"],[])
+        self.assertEqual(f.lists["0"],["11:22:33:44:55:66"])

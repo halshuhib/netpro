@@ -149,11 +149,11 @@ window.groupAction=async function(cat,blocked){
  var macs=((state&&state.devices)||[]).filter(function(d){return d.category===cat}).map(function(d){return d.mac});
  if(!macs.length){toast("لا أجهزة مصنفة في مجموعة «"+cat+"» بعد؛ صنّفها من جدول الأجهزة أولًا");return}
  if(!await netproConfirm((blocked?"حظر":"فك حظر")+" مجموعة "+cat,
-  (blocked?"حظر":"فك حظر")+" كل أجهزة مجموعة «"+cat+"» ("+macs.length+" جهاز)؟ قد ينقطع الواي فاي ثواني أثناء التطبيق ثم يعود.",
+  (blocked?"حظر":"فك حظر")+" كل أجهزة مجموعة «"+cat+"» ("+macs.length+" جهاز)؟ يُطبق على شبكة كل جهاز فقط، وقد يعيد المودم تشغيل الواي فاي ثواني مع كل جهاز ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك.",
   blocked?"حظر المجموعة":"فك حظر المجموعة",blocked))return;
  var done=0,fails=[];
  for(var i=0;i<macs.length;i++){
-  try{await pair();await req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:macs[i],confirmed:true},60000);done++;}
+  try{await pair();await req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:macs[i],confirmed:true},120000);done++;}
   catch(e){fails.push(macs[i]);}}
  toast(done?("نُفذ على "+done+" من "+macs.length+" جهاز في مجموعة "+cat+(fails.length?"؛ تعذر: "+fails.join("، "):""))
   :"تعذر التنفيذ على أجهزة مجموعة "+cat+"؛ الحظر قيد الإثبات على مودمك");
