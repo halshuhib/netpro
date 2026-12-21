@@ -608,7 +608,10 @@ window.saveDeviceName=function(mac){if(!guardService("device-management"))return
  var name=document.querySelector("[data-name-mac='"+mac+"']").value.trim();
  var cat=document.querySelector("[data-cat-mac='"+mac+"']").value;
  pair().then(function(){return req("/api/device/name",{mac:mac,name:name,category:cat},10000)})
- .then(function(j){toast(j.message);return refreshServices(false);})
+ .then(function(j){toast(j.message);
+  // v3.28.44: a refresh failure after a successful save must not be
+  // reported as a save failure (success + NP-DB-02 together).
+  return refreshServices(false).catch(function(){return null;});})
  .catch(function(e){toast("تعذر حفظ التسمية: "+e.message)});};
 window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-block"))return;
  if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","سيُطبق "+(blocked?"الحظر":"فك الحظر")+" على شبكة هذا الجهاز فقط. قد يعيد المودم تشغيل الواي فاي ثواني فينقطع اتصال كمبيوترك لحظات، ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك — لا تضغط الزر مرة أخرى أثناء الانتظار. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
@@ -623,11 +626,17 @@ window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-b
   // v3.28.43: 125003 = wrong session token after WLAN restart. If the
   // write was sent, this is applied-but-unverified, never a failure.
   var applied=/أُرسل|verify_pending|125001|125002|125003/.test(String(e.code||"")+" "+String(e.message||""));
-  toast(applied?("طُبّق "+(blocked?"الحظر":"فك الحظر")+" على المودم ولم يُتحقق منه بعد؛ الوسيط يعيد الربط تلقائيًا، حدّث الأجهزة بعد قليل للتحقق ولا تضغط الزر مرة أخرى")
+  toast(applied?("طُبّق "+(blocked?"الحظر":"فك الحظر")+" على المودم ولم يُتحقق منه بعد؛ الوسيط يعيد الربط تلقائيًا، يتحقق النظام تلقائيًا بعد عودة الشبكة، لا تضغط الزر مرة أخرى")
                :("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message+" — الوسيط سيعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل قبل إعادة المحاولة"));
-  var tries=0;var again=function(){return refreshServices(false).catch(function(){
-   if(++tries<10)return new Promise(function(r){setTimeout(r,3000)}).then(again);});};
-  setTimeout(again,5000);})
+  // v3.28.44: verify automatically after the network returns; no
+  // manual refresh. Poll device state until it matches the action.
+  var tries=0;var again=function(){return refreshServices(false).then(function(){
+   var d=((state&&state.devices)||[]).filter(function(x){return x.mac===mac})[0];
+   if(d&&!!d.blocked===!!blocked){toast(blocked?"تُحقق تلقائيًا: الجهاز محظور الآن":"تُحقق تلقائيًا: فُك حظر الجهاز");return;}
+   if(++tries<20)return new Promise(function(r){setTimeout(r,4000)}).then(again);
+  }).catch(function(){
+   if(++tries<20)return new Promise(function(r){setTimeout(r,4000)}).then(again);});};
+  setTimeout(again,4000);})
  .finally(done);};
 window.toggleBlock=function(){toast("اختر جهازًا حقيقيًا من القائمة ثم اضغط حظر الجهاز")};
 window.saveSchedule=async function(){

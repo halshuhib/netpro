@@ -439,6 +439,26 @@ class HuaweiH155:
             except Exception as e:
                 last=e; time.sleep(delay); delay=min(delay*2,10)
         raise ModemError("المودم يعيد تشغيل الواي فاي بعد الحظر ولم يعد بعد؛ سيعيد الوسيط الربط تلقائيًا دون تدخلك: "+str(last),"verify_pending")
+    def _verify_blocked(self,mac,blocked,deadline_secs=75):
+        """Poll the MAC list until it reflects the write.
+
+        Right after the WLAN restart the modem may answer with a stale
+        or empty filter list; a single read then looks like failure
+        (verify_pending on Hussein's screen) although the block was
+        applied. Keep re-reading (re-login on session codes) until the
+        list settles or the deadline passes."""
+        deadline=time.time()+deadline_secs; delay=2; last=None
+        while True:
+            try:
+                now=self._recover_session(deadline_secs=max(5,int(deadline-time.time())))
+                if (mac in now)==bool(blocked): return now
+                last=now
+            except ModemError as e:
+                if getattr(e,"code","")!="verify_pending": raise
+                last=e
+            if time.time()>=deadline: break
+            time.sleep(delay); delay=min(delay*2,8)
+        raise ModemError("طُبّق الحظر على المودم ولم يُتحقق منه بعد؛ الوسيط يتحقق تلقائيًا دون تدخلك.","verify_pending")
     def _target_ssid_indexes(self,mac,rows,blocked):
         """Indexes of the network(s) this device actually uses.
 
@@ -515,9 +535,7 @@ class HuaweiH155:
                 if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
                     raise
                 sent=True
-            now=self._recover_session()
-            if (mac in now)!=bool(blocked):
-                raise ModemError("أُرسل الحظر لشبكة الجهاز ولم يظهر في قائمة المودم بعد عودته؛ حدّث الأجهزة للتحقق قبل إعادة المحاولة.","verify_pending")
+            now=self._verify_blocked(mac,blocked)
             # If the single-row form replaced other networks' lists,
             # restore them (only when actually lost).
             if other_lists:
@@ -574,8 +592,6 @@ class HuaweiH155:
             if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
                 raise
         # No rollback write: a second write restarts Wi-Fi again.
-        now=self._recover_session()
-        if (mac in now)!=bool(blocked):
-            raise ModemError("أُرسل الحظر ولم يظهر في قائمة المودم بعد عودته؛ حدّث الأجهزة للتحقق قبل إعادة المحاولة.","verify_pending")
+        now=self._verify_blocked(mac,blocked)
         return {"mac":mac,"blocked":bool(blocked),"verified":True,"blockedMacs":now}
 
