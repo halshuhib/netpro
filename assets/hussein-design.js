@@ -1461,6 +1461,9 @@ window.showAdminTab=function(tabId,btn){
   b.classList.remove("bg-brand-700","text-white");
   b.classList.add("text-slate-600","dark:text-slate-300");});
  if(btn){btn.classList.remove("text-slate-600","dark:text-slate-300");btn.classList.add("bg-brand-700","text-white");}
+ if(tabId==="tab-tickets"){injectTicketsTab();
+  try{cloud().allTickets().then(function(t){renderTickets(t);})
+   .catch(function(e){var h=$("ticketsList");if(h)h.innerHTML="<p class='text-sm font-bold text-red-600'>تعذر جلب تذاكر الدعم: "+esc(cloud().errAr(e))+" اضغط تحديث التذاكر.</p>";});}catch(e){}}
  panel.style.scrollMarginTop="90px";panel.style.transition="box-shadow .4s";
  panel.style.boxShadow="0 0 0 3px rgba(14,165,233,.55)";
  setTimeout(function(){panel.style.boxShadow="";},1400);
