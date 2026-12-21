@@ -17,15 +17,15 @@ assert(!fin.includes('pkg.price + vat'));
 // لا بيانات وهمية ولا ادعاء اعتماد
 assert(!fin.includes('فهد الدوسري')&&!fin.includes('48200001234567'));
 assert(!fin.includes('ZATCA'));
-assert(idx.includes('v3.28.40'));
-// v3.28.40 payment form reads finance accounts immediately, unified fields
+assert(idx.includes('v3.28.41'));
+// v3.28.41 payment form reads finance accounts immediately, unified fields
 assert(hd.includes('paymentAccountLines')&&hd.includes('getActivePaymentAccounts'));
 assert(hd.includes('data-pay-lines')&&hd.includes('NETPRO_ACCOUNTS_UPDATED'));
 assert(fin.includes('NETPRO_ACCOUNTS_UPDATED'));
 console.log('finance-bridge QA PASS');
-// v3.28.40 accounts reach every device: merged sources + cloud publish + named gaps
+// v3.28.41 accounts reach every device: merged sources + cloud publish + named gaps
 assert(hd.includes('allPaymentAccounts')&&hd.includes('netpro_zatca_finance_v2'));
 assert(hd.includes('publishPaymentAccountsToCloud')&&hd.includes('finance.accounts')===false||hd.includes('accounts:accounts'));
 assert(hd.includes('paymentAccountStatus')&&hd.includes('غير مفعّل')&&hd.includes('ينقصه رقم الحساب'));
 assert(fin.includes('Recovery: if own state lost'));
-console.log('finance-bridge v3.28.40 QA PASS');
+console.log('finance-bridge v3.28.41 QA PASS');

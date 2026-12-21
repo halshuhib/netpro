@@ -59,7 +59,7 @@ function rebuildTargets(){
   devices.map(function(d){return "<option value='"+esc(d.mac)+"'>"+esc(d.name)+" ("+esc(d.mac)+")</option>"}).join("");
  if(cur)sel.value=cur;
 }
-window.saveSchedule=async function(){
+window.saveSchedule=async function(){if(!['parental-schedule','wifi-schedule','weekly-schedule'].some(function(id){return serviceAccess(id).allowed})){guardService('parental-schedule');return;}
  var target=el("scheduleTarget").value,from=el("scheduleFrom").value,to=el("scheduleTo").value;
  if(!from||!to||from===to){toast("حدد فترة إيقاف صحيحة من ساعة إلى ساعة مختلفة");return}
  var days=readDays("sched");
@@ -94,14 +94,14 @@ window.renderSchedules=function(){
   (r.enabled===false?"تفعيل الفترة":"إيقاف الفترة")+"</button>"+
   "<button onclick='deleteSchedule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>حذف الفترة</button></span></div>";
  }).join(""):"<p class='text-slate-500'>لا فترات جدولة محفوظة بعد.</p>";};
-window.toggleSchedule=function(i){
+window.toggleSchedule=function(i){if(!['parental-schedule','wifi-schedule','weekly-schedule'].some(function(id){return serviceAccess(id).allowed})){guardService('parental-schedule');return;}
  var rules=((state&&state.schedules)||[]).slice();if(!rules[i])return;
  rules[i]=Object.assign({},rules[i],{enabled:rules[i].enabled===false,lastApplied:""});
  saveRulesList(rules,rules[i].enabled?"فُعّلت فترة الجدولة":"أُوقفت فترة الجدولة مؤقتًا دون حذفها");};
 
 /* ---------- prayer times ---------- */
 var PRAYERS=[["الفجر","04:30"],["الظهر","12:00"],["العصر","15:15"],["المغرب","17:45"],["العشاء","19:15"]];
-window.savePrayerRules=async function(){
+window.savePrayerRules=async function(){if(!guardService('prayer-study'))return;
  var dur=Math.max(5,Math.min(120,+el("prayerDur").value||20));
  var target=el("prayerTarget").value;
  var rules=((state&&state.schedules)||[]).filter(function(r){return r.kind!=="prayer"});
@@ -120,13 +120,13 @@ window.savePrayerRules=async function(){
   "سيُوقف الهدف المختار "+dur+" دقيقة من كل صلاة بالمواقيت التي ضبطتها أنت. المواقيت قابلة للتعديل هنا لأنها تختلف بالمدينة والموسم. متابعة الحفظ؟",
   "حفظ مواقيت الصلوات"))return;
  saveRulesList(rules,"حُفظت فترات الصلوات الخمس ("+dur+" دقيقة لكل صلاة) بالمواقيت التي ضبطتها.");};
-window.clearPrayerRules=async function(){
+window.clearPrayerRules=async function(){if(!guardService('prayer-study'))return;
  if(!await netproConfirm("إلغاء فترات الصلوات","حذف فترات إيقاف الصلوات الخمس المحفوظة؟","حذف الفترات",true))return;
  saveRulesList(((state&&state.schedules)||[]).filter(function(r){return r.kind!=="prayer"}),
   "حُذفت فترات الصلوات؛ بقية الجدولة كما هي.");};
 
 /* ---------- ready modes ---------- */
-window.applyMode=async function(mode){
+window.applyMode=async function(mode){if(!guardService('ready-modes'))return;
  var presets={
   sleep:{label:"وضع النوم",kind:"sleep",from:"23:00",to:"06:00",target:"all-wifi"},
   study:{label:"وضع المذاكرة",kind:"study",from:"16:00",to:"18:00",target:"group",category:"الابن"},
@@ -145,7 +145,7 @@ window.applyMode=async function(mode){
  saveRulesList(rules,"فُعّل "+p.label+" كجدولة يومية "+p.from+"–"+p.to+"؛ عدّل أوقاته من الجدولة متى شئت.");};
 
 /* ---------- groups ---------- */
-window.groupAction=async function(cat,blocked){
+window.groupAction=async function(cat,blocked){if(!guardService('device-groups'))return;
  var macs=((state&&state.devices)||[]).filter(function(d){return d.category===cat}).map(function(d){return d.mac});
  if(!macs.length){toast("لا أجهزة مصنفة في مجموعة «"+cat+"» بعد؛ صنّفها من جدول الأجهزة أولًا");return}
  if(!await netproConfirm((blocked?"حظر":"فك حظر")+" مجموعة "+cat,
@@ -160,7 +160,7 @@ window.groupAction=async function(cat,blocked){
  refreshServices(false).catch(function(){});};
 
 /* ---------- speed limit + site rules (saved, honestly unproven) ---------- */
-window.saveSpeedLimit=function(){
+window.saveSpeedLimit=function(){if(!guardService('device-speed-limit'))return;
  var mac=el("slDevice").value,down=+el("slDown").value||0,up=+el("slUp").value||0;
  if(!mac){toast("اختر جهازًا حقيقيًا من القائمة");return}
  if(down<=0&&up<=0){toast("أدخل حد تنزيل أو رفع أكبر من صفر");return}
@@ -168,10 +168,10 @@ window.saveSpeedLimit=function(){
  var list=(svcState().speedLimits||[]).filter(function(r){return r.mac!==mac});
  list.push({mac:mac,name:dev?dev.name:mac,downMbps:down,upMbps:up});
  saveRules({speedLimits:list},"حُفظ حد سرعة "+(dev?dev.name:mac)+": تنزيل "+down+" / رفع "+up+" Mbps — قيد الإثبات على المودم، لن يُدّعى تطبيقه قبل إثباته حيًا.");};
-window.deleteSpeedLimit=function(mac){
+window.deleteSpeedLimit=function(mac){if(!guardService('device-speed-limit'))return;
  saveRules({speedLimits:(svcState().speedLimits||[]).filter(function(r){return r.mac!==mac})},
   "حُذف حد سرعة الجهاز");};
-window.saveSiteRule=function(){
+window.saveSiteRule=function(){if(!['dns-sites','site-time-block'].some(function(id){return serviceAccess(id).allowed})){guardService('dns-sites');return;}
  var site=el("siteName").value.trim().toLowerCase().replace(/^https?:\/\//,"").replace(/\/.*$/,"");
  var from=el("siteFrom").value,to=el("siteTo").value,cat=el("siteGroup").value;
  if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(site)){toast("أدخل اسم موقع صحيحًا مثل youtube.com");return}
@@ -179,12 +179,12 @@ window.saveSiteRule=function(){
  var list=(svcState().siteRules||[]).slice();
  list.push({site:site,target:"group",category:cat,mac:"",from:from,to:to,days:readDays("site")});
  saveRules({siteRules:list},"حُفظت قاعدة حظر "+site+" على مجموعة "+cat+" من "+from+" إلى "+to+" — قيد الإثبات على المودم.");};
-window.deleteSiteRule=function(i){
+window.deleteSiteRule=function(i){if(!['dns-sites','site-time-block'].some(function(id){return serviceAccess(id).allowed})){guardService('dns-sites');return;}
  var list=(svcState().siteRules||[]).slice();list.splice(i,1);
  saveRules({siteRules:list},"حُذفت قاعدة حظر الموقع");};
 
 /* ---------- reboot ---------- */
-window.rebootModemNow=async function(btn){
+window.rebootModemNow=async function(btn){if(!guardService('modem-reboot'))return;
  if(!await netproConfirm("إعادة تشغيل المودم الآن",
   "سيعيد المودم تشغيله وينقطع الإنترنت عن كل الأجهزة دقائق ثم يعود، ويعيد الوسيط الربط تلقائيًا. متابعة؟",
   "إعادة التشغيل الآن",true))return;
@@ -192,7 +192,7 @@ window.rebootModemNow=async function(btn){
  pair().then(function(){return req("/api/apply",{action:"modem.reboot",confirmed:true},30000)})
  .then(function(j){toast(j.message)})
  .catch(function(e){toast("تعذر إعادة التشغيل: "+e.message)}).finally(done);};
-window.saveRebootSchedule=function(){
+window.saveRebootSchedule=function(){if(!guardService('modem-reboot'))return;
  var on=el("rebootDailyOn").checked,t=el("rebootDailyTime").value||"04:00";
  saveRules({rebootSchedule:{enabled:on,time:t}},
   on?"فُعّلت إعادة تشغيل المودم يوميًا الساعة "+t+" ما دام الوسيط يعمل والمودم مربوطًا — قيد الإثبات حيًا"
@@ -203,7 +203,7 @@ function netByKind(kind){
  var nets=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return !n.guest});
  if(kind==="24")return nets[0]||null;
  return (typeof pickFive==="function"?pickFive(nets):nets[1])||null;}
-window.saveWifiPassword=async function(kind){
+window.saveWifiPassword=async function(kind){if(!guardService('wifi-passwords'))return;
  var net=netByKind(kind);var pwd=el(kind==="24"?"wifi24Pwd":"wifi5Pwd").value;
  if(!net){toast("اربط المودم أولًا؛ لم تظهر الشبكة من المودم");return}
  if(pwd.length<8||pwd.length>63){toast("كلمة مرور الشبكة من 8 إلى 63 حرفًا");return}
@@ -215,7 +215,7 @@ window.saveWifiPassword=async function(kind){
   toast("غُيّرت كلمة مرور «"+net.ssid+"» على المودم؛ أعد توصيل أجهزتها بالكلمة الجديدة. قيد الإثبات حتى تراها متصلة بها.");
   return refreshServices(false);})
  .catch(function(e){toast("تعذر تغيير كلمة المرور: "+e.message)});};
-window.toggleGuestNet=async function(btn){
+window.toggleGuestNet=async function(btn){if(!guardService('guest-qr'))return;
  var guest=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return n.guest})[0];
  if(!guest){toast("اربط المودم أولًا؛ لم تظهر شبكة ضيوف منه");return}
  var target=!guest.enabled;
@@ -228,7 +228,7 @@ window.toggleGuestNet=async function(btn){
  .catch(function(e){toast("تعذر تغيير شبكة الضيوف: "+e.message)}).finally(done);};
 
 /* ---------- backup restore ---------- */
-window.restoreBackup=function(input){
+window.restoreBackup=function(input){if(!guardService('backup-restore'))return;
  var file=input.files&&input.files[0];if(!file)return;
  file.text().then(async function(text){
   var backup;try{backup=JSON.parse(text)}catch(e){toast("الملف ليس نسخة احتياطية صالحة");return}
@@ -241,7 +241,7 @@ window.restoreBackup=function(input){
  input.value="";};
 
 /* ---------- alerts, report, security, coverage ---------- */
-window.checkAlertsNow=function(btn){
+window.checkAlertsNow=function(btn){if(!['new-device-alert','outage-alert'].some(function(id){return serviceAccess(id).allowed})){guardService('new-device-alert');return;}
  var done=busy(btn,"جارٍ الفحص…");
  pair().then(function(){return req("/api/alerts/check",{},20000)})
  .then(function(j){
@@ -255,7 +255,7 @@ function alertsHtml(){
  return alerts.slice(0,15).map(function(a){
   return "<div class='flex flex-wrap justify-between gap-2 border-b border-slate-100 dark:border-slate-800 py-2 text-sm'>"+
   "<span><strong>"+esc(a.title||"تنبيه")+"</strong> — "+esc(a.detail||"")+"</span><span class='text-slate-500'>"+esc(a.at||"")+"</span></div>";}).join("");}
-window.weeklyReport=function(){
+window.weeklyReport=function(){if(!['screen-report','weekly-report'].some(function(id){return serviceAccess(id).allowed})){guardService('screen-report');return;}
  var hist=[];try{hist=JSON.parse(localStorage.getItem("netpro-speed-history-v1")||"[]")}catch(e){}
  var week=hist.filter(function(r){return Date.now()-new Date(r.at).getTime()<7*864e5});
  var alerts=((state&&state.dashboard&&state.dashboard.alerts)||[])
@@ -274,7 +274,7 @@ window.weeklyReport=function(){
  if(host)host.innerHTML=lines.map(function(l){return "<div class='py-1'>"+esc(l)+"</div>"}).join("");
  download("netpro-weekly-report.txt",lines.join("\n"));
  toast("وُلّد التقرير الأسبوعي من بياناتك الحقيقية ونُزّل");};
-window.securityCheck=function(){
+window.securityCheck=function(){if(!guardService('security-check'))return;
  var nets=((state&&state.modem&&state.modem.networks)||[]);
  var out=[];
  if(!nets.length)out.push("اربط المودم أولًا لفحص شبكاته الحقيقية.");
@@ -298,7 +298,7 @@ window.checkPwdStrength=function(){
  el("pwdCheckOut").textContent=v?("قوة كلمة المرور: "+label+" ("+v.length+" حرفًا). الفحص في متصفحك فقط ولا تُرسل لأي مكان."):"أدخل كلمة مرور لفحص قوتها محليًا.";};
 var COV_KEY="netpro-coverage-map-v1";
 function covData(){try{return JSON.parse(localStorage.getItem(COV_KEY)||"{}")}catch(e){return{}}}
-window.covToggle=function(i){
+window.covToggle=function(i){if(!guardService('coverage-map'))return;
  var d=covData();d[i]=d[i]==="weak"?"good":d[i]==="good"?"":"weak";
  localStorage.setItem(COV_KEY,JSON.stringify(d));renderCoverage();};
 function renderCoverage(){
@@ -435,10 +435,13 @@ function renderPlus(){
   ("شبكة الضيوف «"+guest.ssid+"»: "+(guest.enabled?"تعمل الآن ✓":"موقوفة")):"حالة شبكة الضيوف: اربط المودم أولًا";
  renderCoverage();
  if(typeof renderSchedules==="function")renderSchedules();
+ if(window.applyServiceLocks)applyServiceLocks();
 }
 var _refresh=window.refreshServices;
 window.refreshServices=function(announce){
- return _refresh(announce).then(function(j){renderPlus();return j})
- .catch(function(e){renderPlus();throw e});};
+ return _refresh(announce).then(function(j){renderPlus();
+  if(window.applyServiceLocks)applyServiceLocks();return j})
+ .catch(function(e){renderPlus();
+  if(window.applyServiceLocks)applyServiceLocks();throw e});};
 document.addEventListener("DOMContentLoaded",function(){renderPlus();});
 })();

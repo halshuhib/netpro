@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert');
 const js=fs.readFileSync('assets/hussein-design.js','utf8');
 const html=fs.readFileSync('index.html','utf8');
-// v3.28.40 (Hussein): source is Asharq Al-Awsat newspaper — official feed
+// v3.28.41 (Hussein): source is Asharq Al-Awsat newspaper — official feed
 // fetched directly first, reader-proxy fallback disclosed in the UI.
 assert(js.includes('https://aawsat.com/feed'),'official Asharq Al-Awsat feed');
 assert(!js.includes('alarabiya'),'Al Arabiya source fully replaced');
@@ -15,5 +15,5 @@ assert(js.includes('last.source==="aawsat"'),'stale cache from previous source n
 assert(js.includes('.sort(function(a,b)'),'newest first');
 // Daily tip rotates by Riyadh calendar date and shows its date.
 assert(js.includes('npRiyadhYmd')&&js.includes('npTipDateAr'),'tip by Riyadh date with date shown');
-assert(html.includes('v3.28.40'),'version bumped');
+assert(html.includes('v3.28.41'),'version bumped');
 console.log('LIVE NEWS TESTS PASSED');

@@ -522,7 +522,7 @@ function renderSpeedHistory(){var el=$("speedHistoryList");if(!el)return;
  el.innerHTML=h.length?h.slice(0,10).map(function(r){
   return "<div class='flex flex-wrap justify-between gap-2 border-b border-slate-100 dark:border-slate-800 py-2'><span>"+esc(r.at)+"</span><strong>تنزيل "+r.down+" / رفع "+r.up+" Mbps — استجابة "+r.ping+" ms</strong></div>";}).join("")
   :"لا قياسات محفوظة بعد؛ شغّل فحص السرعة ليبدأ السجل.";}
-window.runInternetSpeed=async function(btn,mode){
+window.runInternetSpeed=async function(btn,mode){if(mode==="paid"&&!guardService("speed-test"))return;
  var done=busy(btn,"جارٍ قياس السرعة…");
  var show=function(html){if(mode==="paid"){var el=$("paidSpeedResult");if(el)el.innerHTML=html;}
   else freePanel("<h4 class='text-lg font-bold mb-2'>🚀 فحص سرعة الإنترنت</h4>"+html);};
@@ -559,13 +559,13 @@ window.runInternetSpeed=async function(btn,mode){
   toast("تعذر فحص السرعة؛ تأكد من الإنترنت");}
  finally{done();}};
 document.addEventListener("DOMContentLoaded",function(){renderSpeedHistory();});
-window.saveDeviceName=function(mac){
+window.saveDeviceName=function(mac){if(!guardService("device-management"))return;
  var name=document.querySelector("[data-name-mac='"+mac+"']").value.trim();
  var cat=document.querySelector("[data-cat-mac='"+mac+"']").value;
  pair().then(function(){return req("/api/device/name",{mac:mac,name:name,category:cat},10000)})
  .then(function(j){toast(j.message);return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ التسمية: "+e.message)});};
-window.toggleBlockMac=async function(mac,blocked,btn){
+window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-block"))return;
  if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","سيُطبق "+(blocked?"الحظر":"فك الحظر")+" على شبكة هذا الجهاز فقط. قد يعيد المودم تشغيل الواي فاي ثواني فينقطع اتصال كمبيوترك لحظات، ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك — لا تضغط الزر مرة أخرى أثناء الانتظار. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
  var done=busy(btn,"جارٍ التطبيق على شبكة الجهاز… قد ينقطع الواي فاي ثواني ويعود تلقائيًا");
  pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},120000)})
@@ -590,7 +590,7 @@ window.saveSchedule=async function(){
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
  .then(function(j){toast(j.message);return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ الجدولة: "+e.message)});};
-window.deleteSchedule=async function(i){
+window.deleteSchedule=async function(i){if(!["parental-schedule","wifi-schedule","weekly-schedule"].some(function(id){return serviceAccess(id).allowed})){guardService("wifi-schedule");return;}
  if(!await netproConfirm("حذف فترة جدولة","حذف فترة الجدولة هذه؟","حذف الفترة",true))return;
  var rules=((state&&state.schedules)||[]).slice();rules.splice(i,1);
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
@@ -599,17 +599,17 @@ window.deleteSchedule=async function(i){
 function download(name,text,type){var a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([text],{type:type||"text/plain;charset=utf-8"}));a.download=name;a.click();
  setTimeout(function(){URL.revokeObjectURL(a.href)},1000);}
-window.exportDevices=function(){
+window.exportDevices=function(){if(!guardService("device-management"))return;
  var rows=[["الاسم","التصنيف","النوع","IP","MAC","الحالة"]].concat(((state&&state.devices)||[]).map(function(d){
   return [d.name,d.category,d.type,d.ip,d.mac,d.blocked?"محظور":"مسموح"]}));
  download("netpro-devices.csv","\ufeff"+rows.map(function(r){return r.map(function(x){return '"'+String(x||"").replace(/"/g,'""')+'"'}).join(",")}).join("\n"),"text/csv;charset=utf-8");
  toast("نُزّلت قائمة الأجهزة الحقيقية CSV");};
-window.exportBackup=function(){
+window.exportBackup=function(){if(currentRole!=="admin"&&!guardService("backup-restore"))return;
  pair().then(function(){return req("/api/backup",{},20000)}).then(function(j){
   download("netpro-backup.json",JSON.stringify(j.backup,null,2),"application/json");
   toast("نُزّلت نسخة احتياطية حقيقية دون كلمات مرور");})
  .catch(function(e){toast("تعذر النسخ الاحتياطي: "+e.message)});};
-window.generateQR=async function(){
+window.generateQR=async function(){if(!guardService("guest-qr"))return;
  var ssid=$("guestSsid").value.trim(),pwd=$("guestPwd").value;
  if(!ssid||pwd.length<8){toast("أدخل اسم شبكة الضيوف وكلمة مرور من 8 أحرف على الأقل");return}
  if(!await netproConfirm("شبكة الضيوف وQR","حفظ اسم وكلمة مرور شبكة الضيوف على المودم وتشغيلها ثم توليد QR؟","حفظ وتوليد QR"))return;
@@ -624,7 +624,7 @@ window.generateQR=async function(){
   }else host.textContent=payload;
   toast("حُفظت شبكة الضيوف على المودم ووُلّد QR حقيقي");return refreshServices(false);})
  .catch(function(e){toast("تعذر حفظ الضيوف/QR: "+e.message)});};
-window.saveWifiNames=async function(){
+window.saveWifiNames=async function(){if(!guardService("wifi-passwords"))return;
  var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest});
  if(!main.length){toast("اربط المودم أولًا لتغيير أسماء الشبكات فعليًا");return}
  if(!await netproConfirm("تغيير أسماء الشبكات","تغيير أسماء الشبكات على المودم؟ ستنقطع الأجهزة لحظيًا ثم تعود بالاسم الجديد.","تغيير الأسماء"))return;
@@ -637,7 +637,7 @@ window.saveWifiNames=async function(){
  if(!jobs.length){toast("لا تغيير في أسماء الشبكات");return}
  pair().then(function(){return Promise.all(jobs)}).then(function(){toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
  .catch(function(e){toast("تعذر تغيير الاسم: "+e.message)});};
-window.toggleWifi5=async function(btn){
+window.toggleWifi5=async function(btn){if(!guardService("wifi-passwords"))return;
  var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest}),five=pickFive(main);
  if(!five){toast("اربط المودم أولًا؛ لم تظهر شبكة 5GHz من المودم");return}
  var target=!five.enabled;
@@ -746,6 +746,7 @@ function loadAccount(u){
     if($("accountPhone"))$("accountPhone").value=sub.phone||"";
     if($("accountAutoRenew"))$("accountAutoRenew").checked=!!sub.autoRenew;}
   }catch(e){toast("وصل سجل اشتراكك لكن تعذر عرض بياناته بسبب صيغة أحد الحقول؛ بقية حسابك يعمل، وأبلغ الدعم.");}
+  if(window.applyPlanRules)applyPlanRules();
  }
  var subJob=Promise.resolve().then(function(){return cloud().getSubscriber(u.uid);})
   .then(function(sub){
@@ -812,12 +813,13 @@ function serviceLabel(id){var f=SERVICE_CATALOG.filter(function(x){return x[0]==
 var BILLING_LABEL={weekly:"أسبوع",monthly:"شهر",annual:"سنة"};
 var billingPeriod="monthly";
 function loadPlanSettings(){
- var base={version:2,updatedAt:null,plans:JSON.parse(JSON.stringify(PLAN_DEFAULTS)),coupons:[],services:JSON.parse(JSON.stringify(SERVICE_DEFAULTS))};
+ var base={version:2,updatedAt:null,plans:JSON.parse(JSON.stringify(PLAN_DEFAULTS)),coupons:[],services:JSON.parse(JSON.stringify(SERVICE_DEFAULTS)),disabledServices:[]};
  try{var saved=JSON.parse(localStorage.getItem("netpro-plan-settings-v1")||"null");
   if(saved&&saved.plans){["basic","silver","vip"].forEach(function(id){
     if(saved.plans[id])base.plans[id]=Object.assign({},base.plans[id],saved.plans[id]);});
    if(Array.isArray(saved.coupons))base.coupons=saved.coupons;
    if(saved.services)["trial","basic","silver","vip"].forEach(function(id){if(Array.isArray(saved.services[id]))base.services[id]=saved.services[id];});
+   if(Array.isArray(saved.disabledServices))base.disabledServices=saved.disabledServices;
    base.updatedAt=saved.updatedAt||null;return base;}
   // migrate old prompt-based monthly prices
   var old=JSON.parse(localStorage.getItem("netpro-plans")||"[]");
@@ -827,6 +829,8 @@ function loadPlanSettings(){
  }catch(e){}
  return base;}
 function normalizePlanSettings(st){if(!st.services)st.services=JSON.parse(JSON.stringify(SERVICE_DEFAULTS));
+ if(!Array.isArray(st.disabledServices))st.disabledServices=[];
+ st.disabledServices=st.disabledServices.filter(function(id){return SERVICE_CATALOG.some(function(x){return x[0]===id})});
  // v3.28.14: distribute newly added services into saved settings by default tier
  ["trial","basic","silver","vip"].forEach(function(pid){
   if(!Array.isArray(st.services[pid]))return;
@@ -844,7 +848,7 @@ var planSettings=normalizePlanSettings(loadPlanSettings());
 // Coupons are never published (codes stay private; validated via coupons/).
 // finance.html reads this source read-only and cannot edit packages.
 function publicPlanSettings(){return{version:planSettings.version||2,
- updatedAt:planSettings.updatedAt,plans:planSettings.plans,services:planSettings.services,
+ updatedAt:planSettings.updatedAt,plans:planSettings.plans,services:planSettings.services,disabledServices:planSettings.disabledServices||[],
  paymentDeadlineHours:planSettings.paymentDeadlineHours||24};}
 function publishPlanSettingsToCloud(){
  try{var u=cloud().currentUser();if(!u||!cloud().isOwner(u))return Promise.resolve(false);
@@ -865,6 +869,8 @@ function syncPlanSettingsFromCloud(){
     planSettings=normalizePlanSettings(Object.assign({},remote,{coupons:coupons}));
     localStorage.setItem("netpro-plan-settings-v1",JSON.stringify(planSettings));
     if(window.renderPlanCards)renderPlanCards();
+    if(window.renderAllServices)renderAllServices();
+    if(window.applyServiceLocks)applyServiceLocks();
     return true;}
    if(localAt>remoteAt)return publishPlanSettingsToCloud();
    return false;}
@@ -1658,10 +1664,12 @@ function planManagerHtml(){
   "<button onclick=\"showScreenByIndex('s6',5)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>معاينة بطاقات الباقات</button></div>"+
   "<div class='border-t border-slate-200 dark:border-slate-700 pt-5 space-y-4'>"+
   "<div><h4 class='font-bold'>توزيع الخدمات على الباقات</h4>"+
-  "<p class='text-sm text-slate-500 dark:text-slate-400'>التوزيع الافتراضي مضبوط حسب الباقة؛ فعّل أو أزل أي خدمة من أي باقة ثم احفظ، وتنعكس فورًا على ميزات بطاقات الباقات.</p></div>"+
+  "<p class='text-sm text-slate-500 dark:text-slate-400'>تحكمك الكامل من هنا فقط: أضف أي خدمة لأي باقة أو أزلها منها، وفعّل الخدمة أو أوقفها عن كل المشتركين، ثم احفظ بعد رسالة التأكيد فيُطبق فورًا على كل المشتركين والشاشات وبطاقات الباقات. الخدمة الموقوفة تظهر مقفلة بشارة «موقوفة من الإدارة».</p></div>"+
   "<div class='overflow-x-auto'><table class='w-full text-sm text-right border-collapse'><thead><tr class='bg-slate-100 dark:bg-slate-800'>"+
-  "<th class='p-3'>الخدمة</th><th class='p-3'>تجربة 14 يومًا</th><th class='p-3'>الأساسية</th><th class='p-3'>الفضية</th><th class='p-3'>الذهبية VIP</th></tr></thead><tbody>"+
-  SERVICE_CATALOG.map(function(svc){return "<tr class='border-t border-slate-200 dark:border-slate-700'><td class='p-3 font-bold'>"+esc(svc[1])+"</td>"+
+  "<th class='p-3'>الخدمة</th><th class='p-3'>حالة الخدمة</th><th class='p-3'>تجربة 14 يومًا</th><th class='p-3'>الأساسية</th><th class='p-3'>الفضية</th><th class='p-3'>الذهبية VIP</th></tr></thead><tbody>"+
+  SERVICE_CATALOG.map(function(svc){var off=(planSettings.disabledServices||[]).indexOf(svc[0])>=0;
+   return "<tr class='border-t border-slate-200 dark:border-slate-700'><td class='p-3 font-bold'>"+esc(svc[1])+(off?" <span class='text-xs text-red-600'>⛔ موقوفة</span>":"")+"</td>"+
+   "<td class='p-3'><label class='flex items-center gap-2 font-bold'><input type='checkbox' data-service-enabled='"+svc[0]+"'"+(off?"":" checked")+" class='w-4 h-4'>"+(off?"موقوفة":"مفعلة")+"</label></td>"+
    ["trial","basic","silver","vip"].map(function(pid){
     var on=(planSettings.services[pid]||[]).indexOf(svc[0])>=0;
     return "<td class='p-3'><label class='flex items-center gap-2 font-bold'><input type='checkbox' data-service-plan='"+pid+":"+svc[0]+"'"+(on?" checked":"")+" class='w-4 h-4'>"+(on?"مفعلة":"غير مفعلة")+"</label></td>";}).join("")+"</tr>";}).join("")+
@@ -1727,19 +1735,42 @@ window.resetPlanManager=async function(){
  if(!await netproConfirm("استعادة الأسعار الافتراضية","استعادة أسعار الباقات الافتراضية؟ تبقى أكواد الخصم كما هي.","استعادة الأسعار"))return;
  planSettings.plans=JSON.parse(JSON.stringify(PLAN_DEFAULTS));
  savePlanSettings();renderPlanCards();renderPlanManager();toast("استُعيدت الأسعار الافتراضية");};
-window.saveServiceDistribution=function(){
+window.saveServiceDistribution=async function(){
  if(currentRole!=="admin"){toast("توزيع الخدمات لمدير النظام فقط");return}
+ var next={},changes=[];
  ["trial","basic","silver","vip"].forEach(function(pid){
-  planSettings.services[pid]=SERVICE_CATALOG.filter(function(svc){
+  next[pid]=SERVICE_CATALOG.filter(function(svc){
    var el=document.querySelector("[data-service-plan='"+pid+":"+svc[0]+"']");
-   return el&&el.checked;}).map(function(svc){return svc[0]});});
+   return el&&el.checked;}).map(function(svc){return svc[0]});
+  next[pid].forEach(function(id){if((planSettings.services[pid]||[]).indexOf(id)<0)
+   changes.push("إضافة «"+serviceLabel(id)+"» إلى "+planAr(pid));});
+  (planSettings.services[pid]||[]).forEach(function(id){if(next[pid].indexOf(id)<0)
+   changes.push("إزالة «"+serviceLabel(id)+"» من "+planAr(pid));});});
+ var nextOff=SERVICE_CATALOG.filter(function(svc){
+  var el=document.querySelector("[data-service-enabled='"+svc[0]+"']");
+  return el&&!el.checked;}).map(function(svc){return svc[0]});
+ nextOff.forEach(function(id){if((planSettings.disabledServices||[]).indexOf(id)<0)
+  changes.push("إيقاف خدمة «"+serviceLabel(id)+"» عن كل المشتركين");});
+ (planSettings.disabledServices||[]).forEach(function(id){if(nextOff.indexOf(id)<0)
+  changes.push("تفعيل خدمة «"+serviceLabel(id)+"»");});
+ if(!changes.length){toast("لا تغيير في توزيع الخدمات أو حالتها؛ عدّل أي خانة ثم احفظ");return}
+ if(!await netproConfirm("حفظ توزيع الخدمات",
+  "سيُطبق فورًا على كل المشتركين والشاشات:\n• "+changes.join("\n• ")+"\nمتابعة الحفظ؟",
+  "حفظ وتطبيق فورًا")){toast("أُلغي الحفظ؛ بقي التوزيع الحالي كما هو");return}
+ planSettings.services=next;planSettings.disabledServices=nextOff;
  savePlanSettings();renderPlanCards();renderPlanManager();
- toast("حُفظ توزيع الخدمات وانعكس على بطاقات الباقات فورًا");};
+ if(window.renderAllServices)renderAllServices();
+ if(window.applyServiceLocks)applyServiceLocks();
+ toast("حُفظ توزيع الخدمات وطُبق فورًا على كل المشتركين والشاشات وبطاقات الباقات");};
 window.resetServiceDistribution=async function(){
  if(currentRole!=="admin")return;
  if(!await netproConfirm("استعادة توزيع الخدمات","استعادة التوزيع الافتراضي للخدمات على الباقات؟","استعادة التوزيع"))return;
  planSettings.services=JSON.parse(JSON.stringify(SERVICE_DEFAULTS));
- savePlanSettings();renderPlanCards();renderPlanManager();toast("استُعيد التوزيع الافتراضي للخدمات");};
+ planSettings.disabledServices=[];
+ savePlanSettings();renderPlanCards();renderPlanManager();
+ if(window.renderAllServices)renderAllServices();
+ if(window.applyServiceLocks)applyServiceLocks();
+ toast("استُعيد التوزيع الافتراضي للخدمات وفُعّلت كل الخدمات");};
 var editingCouponIndex=-1;
 window.editPlanCoupon=function(i){
  if(currentRole!=="admin")return;
@@ -2228,6 +2259,8 @@ window.applyPlanRules=function(){
   g.textContent="مرحبًا: "+(sub.name||"مشترك")+" — حسابك محظور، تواصل مع الدعم";
  else if(g&&sub&&!admin&&(st.kind==="expired"||st.kind==="grace"))
   g.textContent="مرحبًا: "+(sub.name||"مشترك")+" — اشتراكك منتهٍ (خدمات مجانية فقط)";
+ if(window.renderAllServices)renderAllServices();
+ if(window.applyServiceLocks)applyServiceLocks();
 };
 document.addEventListener("DOMContentLoaded",function(){setTimeout(function(){if(window.applyPlanRules)applyPlanRules();},600);});
 
@@ -2541,6 +2574,109 @@ function servicePlans(id){
  var out=["trial","basic","silver","vip"].filter(function(pid){
   return (planSettings.services[pid]||[]).indexOf(id)>=0;}).map(function(pid){return names[pid];});
  return out.length?out.join(" / "):"لا باقة حاليًا — فعّلها من توزيع الخدمات";}
+// ===== v3.28.41 (Hussein): services gated by plan; ONE admin-controlled
+// distribution (planSettings.services + disabledServices) drives cards,
+// search, direct service pages and the service tabs. Visitor/expired keep
+// only the free entry tools + modem support check; trial = basic list;
+// active = own plan list; Administrator = everything. =====
+var FREE_SERVICE_IDS=["ping-dns","coverage","modem-guides","speed-test"];
+function requiredPlanForService(id){
+ var order=["trial","basic","silver","vip"];
+ for(var i=0;i<order.length;i++)
+  if((planSettings.services[order[i]]||[]).indexOf(id)>=0)return order[i];
+ return null;}
+function currentServicePlan(){
+ if(currentRole==="admin")return "admin";
+ if(currentRole!=="subscriber")return "guest";
+ var st=subState(window._mySub||null);
+ if(st.kind==="trial")return "trial";
+ if(st.kind==="active")return (window._mySub&&window._mySub.plan)||"guest";
+ return st.kind; /* grace/expired/blocked/guest: free tools only */}
+window.serviceAccess=function(id){
+ var required=requiredPlanForService(id);
+ var off=(planSettings.disabledServices||[]).indexOf(id)>=0;
+ if(currentRole==="admin")return {allowed:true,required:required,disabled:off,plan:"admin"};
+ if(off)return {allowed:false,required:required,disabled:true,plan:currentServicePlan(),
+  badge:"⛔ موقوفة من الإدارة",
+  message:"خدمة «"+serviceLabel(id)+"» موقوفة مؤقتًا من الإدارة؛ ستعود عند تفعيلها، وبقية خدمات باقتك تعمل كالمعتاد."};
+ var plan=currentServicePlan();
+ var allowed=FREE_SERVICE_IDS.indexOf(id)>=0||
+  (["trial","basic","silver","vip"].indexOf(plan)>=0&&
+   (planSettings.services[plan]||[]).indexOf(id)>=0);
+ if(allowed)return {allowed:true,required:required,plan:plan,
+  badge:FREE_SERVICE_IDS.indexOf(id)>=0&&["guest","grace","expired","blocked"].indexOf(plan)>=0?"مجانية":"متاحة في باقتك ✓"};
+ var reqName=required?planAr(required):null;
+ var badge=required?("🔒 تتطلب باقة "+reqName):"🔒 غير متاحة في أي باقة حاليًا";
+ var message;
+ if(plan==="guest")message="خدمة «"+serviceLabel(id)+"» للمشتركين"+(reqName?" وتشملها باقة "+reqName:"")+
+  "؛ سجّل دخولك أو فعّل التجربة المجانية 14 يومًا، أو اختر باقة لاستخدامها فعليًا.";
+ else if(plan==="grace"||plan==="expired")message="انتهى اشتراكك فتوقفت الخدمات المدفوعة ومنها «"+serviceLabel(id)+
+  "»؛ بياناتك وفواتيرك محفوظة وتظهر في حسابك. جدّد أو اختر أي باقة"+(reqName?" تشملها ("+reqName+" فأعلى بحسب التوزيع)":"")+" لاستعادتها.";
+ else if(plan==="blocked")message="حسابك محظور من الإدارة؛ توقفت خدمات التحكم ومنها «"+serviceLabel(id)+"». تواصل مع الدعم داخل المنصة.";
+ else message="خدمة «"+serviceLabel(id)+"» ليست في باقتك الحالية ("+planAr(plan)+")"+
+  (reqName?"؛ تشملها باقة "+reqName+" بحسب توزيع الإدارة. رقِّ باقتك لفتحها فورًا بعد اعتماد الدفع.":"؛ وهي غير مفعلة في أي باقة حاليًا من الإدارة.");
+ return {allowed:false,required:required,plan:plan,badge:badge,message:message};};
+window.guardService=function(id){
+ var a=serviceAccess(id);
+ if(a.allowed)return true;
+ toast(a.message);
+ if(currentServicePlan()==="guest")showScreenByIndex("s2",1);
+ else if(!a.disabled)showScreenByIndex("s6",5);
+ return false;};
+function lockCtaHtml(a){
+ if(a.disabled)return "";
+ if(a.plan==="guest")return "<button onclick=\"showScreenByIndex('s2',1)\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>دخول / تجربة مجانية 14 يومًا</button>"+
+  "<button onclick=\"showScreenByIndex('s6',5)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>عرض الباقات والاشتراك</button>";
+ if(a.plan==="blocked")return "<button onclick=\"showScreenByIndex('s7',6)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>مراسلة الدعم</button>";
+ return "<button onclick=\"showScreenByIndex('s6',5)\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>"+
+  ((a.plan==="grace"||a.plan==="expired")?"تجديد / اختيار باقة":"ترقية الباقة")+"</button>";}
+// Lock overlays on the real tool cards inside tabs s3/s4/s5 (+ home free
+// cards stay open). A card serving several services locks only when none
+// of its services is allowed; its badge names the lowest required plan.
+var SERVICE_CARD_LOCKS=[
+ ["paidSpeedResult",["speed-test","speed-history"]],
+ ["devicesBody",["device-management","device-block"]],
+ ["scheduleTarget",["parental-schedule","wifi-schedule","weekly-schedule"]],
+ ["qrBox",["guest-qr","wifi-passwords"]],
+ ["plusPrayer",["prayer-study"]],["plusModes",["ready-modes"]],
+ ["plusGroups",["device-groups"]],["plusLimits",["device-speed-limit"]],
+ ["plusSites",["dns-sites","site-time-block"]],
+ ["plusAlerts",["new-device-alert","outage-alert"]],
+ ["plusReport",["screen-report","weekly-report"]],
+ ["plusSecurity",["security-check"]],["plusCoverage",["coverage-map"]],
+ ["plusReboot",["modem-reboot"]],["plusWifiPwd",["wifi-passwords"]],
+ ["plusBackup",["backup-restore"]]];
+function setCardLocked(node,access){
+ if(!node)return;
+ var overlay=node.querySelector(":scope > .service-lock-overlay");
+ node.querySelectorAll("button,input,select,textarea,a").forEach(function(el){
+  if(overlay&&overlay.contains(el))return;
+  if(access){
+   if(el.dataset.npLockDisabled==null)el.dataset.npLockDisabled=el.disabled?"1":"0";
+   el.disabled=true;}
+  else if(el.dataset.npLockDisabled!=null){
+   el.disabled=el.dataset.npLockDisabled==="1";delete el.dataset.npLockDisabled;}});
+ if(!access){if(overlay)overlay.remove();return;}
+ if(getComputedStyle(node).position==="static")node.style.position="relative";
+ if(!overlay){overlay=document.createElement("div");
+  overlay.className="service-lock-overlay";node.appendChild(overlay);}
+ overlay.style.cssText="position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;"+
+  "align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px;"+
+  "background:rgba(15,23,42,.72);color:#fff;border-radius:inherit";
+ overlay.innerHTML="<div class='text-3xl'>🔒</div>"+
+  "<div class='font-black'>"+esc(access.badge)+"</div>"+
+  "<p class='text-sm max-w-md'>"+esc(access.message)+"</p>"+
+  "<div class='flex flex-wrap justify-center gap-2'>"+lockCtaHtml(access)+"</div>";}
+window.applyServiceLocks=function(){
+ if(typeof SERVICE_TARGETS==="undefined")return;
+ SERVICE_CARD_LOCKS.forEach(function(pair){
+  var inner=$(pair[0]);if(!inner)return;
+  var node=pair[0].indexOf("plus")===0?inner:
+   (inner.closest(".bg-white,.bg-slate-900")||inner.parentElement);
+  if(!node||node.id==="s3"||node.id==="s4"||node.id==="s5")return;
+  var accesses=pair[1].map(function(id){return serviceAccess(id);});
+  var open=accesses.some(function(a){return a.allowed});
+  setCardLocked(node,open?null:accesses[0]);});};
 // ===== v3.28.17: صفحة مستقلة لكل خدمة =====
 var SERVICE_PAGES={
  "ping-dns":{el:"freeToolResult",desc:"قياس زمن استجابة DNS واكتشاف الخادم الأسرع لاتصالك فعليًا.",action:"<button onclick=\"runPingDns(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>تجربة فحص Ping الآن</button>"},
@@ -2590,14 +2726,17 @@ window.openService=function(id){
  title.textContent=t[3]+" "+serviceLabel(id);
  desc.textContent=page.desc||"";
  plans.textContent="الباقات التي تشملها: "+servicePlans(id)+" — "+t[2];
+ var access=serviceAccess(id);
+ if(!access.allowed){
+  action.innerHTML="";
+  body.innerHTML="<div class='bg-white dark:bg-slate-900 border-2 border-amber-400 rounded-2xl p-6 space-y-3 text-center'>"+
+   "<div class='text-4xl'>🔒</div>"+
+   "<p class='font-black'>"+esc(access.badge)+"</p>"+
+   "<p class='text-sm text-slate-500 dark:text-slate-400'>"+esc(access.message)+"</p>"+
+   "<div class='flex flex-wrap justify-center gap-2'>"+lockCtaHtml(access)+"</div></div>";
+  return showScreenByIndex("s11",9);}
  action.innerHTML=page.action||"";
  body.innerHTML="";
- if(currentRole==="guest"&&["s3","s4"].indexOf(t[0])>=0){
-  body.innerHTML="<div class='bg-white dark:bg-slate-900 border-2 border-amber-400 rounded-2xl p-6 space-y-3'>"+
-   "<p class='font-black'>هذه الخدمة للمشتركين</p>"+
-   "<p class='text-sm text-slate-500'>سجّل دخولك أو فعّل التجربة المجانية 14 يومًا لاستخدام «"+esc(serviceLabel(id))+"» فعليًا.</p>"+
-   "<button onclick=\"showScreenByIndex('s2',1)\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>دخول / تجربة مجانية</button></div>";
-  return showScreenByIndex("s11",9);}
  var node=page.el?$(page.el):null;
  if(!node&&page.cardOf){var inner=$(page.cardOf);
   node=inner?inner.closest(".bg-white,.bg-slate-900")||inner.parentElement:null;}
@@ -2628,12 +2767,20 @@ window.renderAllServices=function(q){
   if(!items.length)return "";
   return "<div><h3 class='text-lg font-black mb-3'>"+cat+" ("+items.length+")</h3>"+
    "<div class='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4'>"+
-   items.map(function(svc){var t=SERVICE_TARGETS[svc[0]];
-    return "<button type='button' onclick=\"openService('"+svc[0]+"')\" class='text-right bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 hover:border-sky-500 rounded-2xl p-5 shadow-sm transition'>"+
-     "<span class='text-3xl'>"+t[3]+"</span>"+
+   items.map(function(svc){var t=SERVICE_TARGETS[svc[0]],a=serviceAccess(svc[0]);
+    var badge=a.allowed
+     ?"<span class='inline-block mt-2 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black'>"+esc(a.badge||"متاحة في باقتك ✓")+"</span>"
+     :"<span class='inline-block mt-2 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black'>"+esc(a.badge)+"</span>";
+    var cta=a.allowed?"افتح الخدمة ←":a.disabled?"موقوفة من الإدارة":
+     a.plan==="guest"?"اشترك لفتحها ←":(a.plan==="grace"||a.plan==="expired")?"جدّد لفتحها ←":"رقِّ باقتك لفتحها ←";
+    return "<button type='button' onclick=\"openService('"+svc[0]+"')\" class='text-right bg-white dark:bg-slate-900 border-2 "+
+     (a.allowed?"border-slate-200 dark:border-slate-700 hover:border-sky-500":"border-amber-300 dark:border-amber-700 opacity-90")+
+     " rounded-2xl p-5 shadow-sm transition'>"+
+     "<span class='text-3xl'>"+(a.allowed?t[3]:"🔒")+"</span>"+
      "<span class='block font-black mt-2'>"+esc(svc[1])+"</span>"+
-     "<span class='block text-xs text-slate-500 mt-1'>الباقات: "+esc(servicePlans(svc[0]))+"</span>"+
-     "<span class='inline-block mt-3 px-3 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-black'>افتح الخدمة ←</span></button>";}).join("")+
+     "<span class='block text-xs text-slate-500 mt-1'>الباقات: "+esc(servicePlans(svc[0]))+"</span>"+badge+
+     "<span class='block mt-3'><span class='inline-block px-3 py-1.5 rounded-lg "+
+     (a.allowed?"bg-brand-700":"bg-amber-500")+" text-white text-xs font-black'>"+cta+"</span></span></button>";}).join("")+
    "</div></div>";}).join("")+
   (shown?"":"<p class='font-bold'>لا خدمة مطابقة لبحثك؛ امسح البحث لعرض الـ28 خدمة كلها.</p>");
  var title=document.querySelector("#s10 h2");
