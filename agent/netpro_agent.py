@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.15"
+VERSION = "3.28.16"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")

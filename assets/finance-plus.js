@@ -1,4 +1,4 @@
-// NetPro v3.28.15 — complete financial management details.
+// NetPro v3.28.16 — complete financial management details.
 // Wraps renderFinance: original panels stay, full details appended.
 (function(){
 "use strict";
@@ -14,7 +14,7 @@ window.showFinanceInvoice=function(id){
   basePrice:Number(r.basePrice)||Number(r.price)||0,discountAmount:Number(r.discountAmount)||0,
   creditAmount:Number(r.creditAmount)||0,remainingDays:r.remainingDays||0,coupon:r.coupon||"",
   total:Number(r.price)||0,email:r.email||"",customerName:r.customerName||"",
-  issuedAt:r.decidedAt||r.createdAt||new Date()});};
+  issuedAt:r.decidedAt||r.createdAt||new Date(),status:r.status});};
 window.addExpense=function(){
  var t=el("expTitle").value.trim(),a=Number(el("expAmount").value);
  var cat=el("expCategory")?el("expCategory").value:"أخرى";
@@ -118,8 +118,38 @@ window.renderFinance=function(subs,reqs,ledger){
   "<td class='p-2'>"+(v.vat?money(v.vat):"لا ضريبة")+"</td><td class='p-2 font-bold'>"+money(r.price)+"</td>"+
   "<td class='p-2'><button onclick=\"showFinanceInvoice('"+esc(r.id)+"')\" class='px-3 py-1 rounded-lg bg-brand-700 text-white text-xs font-bold'>عرض الفاتورة وQR وطباعة</button></td></tr>";});
  var extra=document.createElement("div");extra.id="financeExtra";extra.className="space-y-4 mt-4";
+ var ledgerRows=(reqs.map(function(r){return{date:r.decidedAt||r.createdAt,type:r.status==="approved"||r.status==="paid"?"إيراد اشتراك":"طلب اشتراك",desc:planAr(r.plan)+" — "+(r.customerName||r.email||"--"),method:"تحويل / محفظة",amount:Number(r.price)||0,ref:r.invoiceNo||r.id||"--",income:r.status==="approved"||r.status==="paid"};})
+  .concat(ledger.map(function(e){return{date:e.createdAt,type:e.type==="expense"?"مصروف تشغيلي":"إيراد مسجل",desc:e.title||"--",method:e.category||"--",amount:Number(e.amount)||0,ref:e.invoiceNo||"--",income:e.type!=="expense"};})))
+  .sort(function(a,b){return String(b.date||"").localeCompare(String(a.date||""));});
+ window._finLedgerRows=ledgerRows;
+ var pnlRow=function(t,v,cls){return "<div class='flex justify-between py-2 border-b border-slate-200 dark:border-slate-700'><span>"+t+"</span><strong class='"+cls+"'>"+v+"</strong></div>";};
  extra.innerHTML=
- "<div class='grid grid-cols-2 lg:grid-cols-4 gap-4'>"+
+ "<div class='flex flex-wrap items-center justify-between gap-3'>"+
+ "<div><h3 class='text-xl font-black'>🏦 الإدارة المالية والتقارير</h3>"+
+ "<p class='text-sm text-slate-500'>متابعة إيرادات الاشتراكات والمصروفات التشغيلية وقائمة الدخل ودفتر القيود والتصدير — على تصميم بوابة حِصن الشبكة المكيّف لNetPro.</p></div>"+
+ "<div class='flex flex-wrap gap-2'>"+
+ "<button onclick='exportFinanceExcel()' class='px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs'>تصدير التقرير المالي (Excel منسق)</button>"+
+ "<button onclick='printFinanceReport()' class='px-4 py-2 rounded-xl border font-black text-xs'>طباعة التقرير الرسمي</button></div></div>"+
+ "<div class='grid grid-cols-1 lg:grid-cols-2 gap-4'>"+
+ "<div class='bg-white dark:bg-slate-900 border-2 border-emerald-500/40 rounded-2xl p-5 shadow-sm'>"+
+ "<h4 class='font-black mb-2'>📄 ملخص قائمة الدخل</h4>"+
+ pnlRow("إيرادات الاشتراكات المعتمدة","+"+money(revenue),"text-emerald-600")+
+ pnlRow("طلبات بانتظار الاعتماد (لا تُحتسب إيرادًا)",money(pendingAmt),"text-amber-600")+
+ pnlRow("المصروفات التشغيلية","-"+money(expTotal),"text-rose-600")+
+ pnlRow("ضريبة القيمة المضافة المستخرجة",vatTotal?money(vatTotal):"0 ر.س (غير مفعّلة — لا رقم ضريبي)","text-cyan-600")+
+ "<div class='flex justify-between pt-3 text-base'><strong>صافي الربح التشغيلي</strong><strong class='text-emerald-600'>"+money(revenue-expTotal)+"</strong></div></div>"+
+ "<div class='bg-white dark:bg-slate-900 border-2 border-amber-500/40 rounded-2xl p-5 shadow-sm'>"+
+ "<h4 class='font-black mb-2'>🧾 الفواتير والضريبة</h4>"+
+ "<p class='text-sm leading-7'>الرقم الضريبي فارغ = لا ضريبة إطلاقًا وإيصال اشتراك إلكتروني. رقم صحيح 15 رقمًا يبدأ وينتهي بـ3 = ضريبة 15% إجبارية شاملة السعر وتُستخرج منه، وتظهر فاتورة ضريبية مبسطة برقم ضريبي ورمز QR. المرفوضة تظهر ملغية — مرتجعة ولا تُحتسب إيرادًا.</p>"+
+ "<p class='text-sm font-black mt-2'>فواتير معتمدة: "+approved.length+" — بانتظار الاعتماد: "+pending.length+" — مرفوضة: "+rejected.length+"</p></div></div>"+
+ "<div class='bg-white dark:bg-slate-900 border rounded-2xl p-5 shadow-sm space-y-3'>"+
+ "<div class='flex flex-wrap items-center justify-between gap-3'><h4 class='font-black'>📒 دفتر القيود والمعاملات المالية</h4>"+
+ "<div class='flex flex-wrap gap-2'><input id='finLedgerSearch' oninput='renderFinLedger()' placeholder='بحث في القيود والبيان…' class='px-3 py-2 rounded-xl border text-xs w-52'>"+
+ "<select id='finLedgerFilter' onchange='renderFinLedger()' class='px-3 py-2 rounded-xl border text-xs font-bold'>"+
+ "<option value='all'>جميع المعاملات</option><option value='income'>الإيرادات فقط</option><option value='expense'>المصروفات فقط</option></select></div></div>"+
+ "<div id='finLedgerBody'></div></div>"+
+ "<div class='grid grid-cols-2 lg:grid-cols-4 gap-4'>"
++
  kpi("إيراد هذا الشهر",monthRev?money(monthRev):"--","مصروفات الشهر: "+(monthExp?money(monthExp):"--"))+
  kpi("مبالغ بانتظار الاعتماد",pendingAmt?money(pendingAmt):"--",pending.length+" طلبًا بانتظار تأكيد التحويل")+
  kpi("طلبات مرفوضة",rejected.length||"--","لا تُحسب في الإيراد")+
@@ -158,6 +188,24 @@ window.renderFinance=function(subs,reqs,ledger){
  "<button onclick='exportFinanceCsv()' class='px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm'>تصدير CSV</button>"+
  "<button onclick='printFinanceReport()' class='px-4 py-2 rounded-lg border font-bold text-sm'>طباعة التقرير المالي</button></div>";
  host.appendChild(extra);
+ window.renderFinLedger=function(){
+  var host2=el("finLedgerBody");if(!host2)return;
+  var q=(el("finLedgerSearch")?el("finLedgerSearch").value:"").trim().toLowerCase();
+  var f=el("finLedgerFilter")?el("finLedgerFilter").value:"all";
+  var rows=(window._finLedgerRows||[]).filter(function(r){
+   if(f==="income"&&!r.income)return false;
+   if(f==="expense"&&r.income)return false;
+   return !q||(r.type+" "+r.desc+" "+r.ref).toLowerCase().indexOf(q)>=0;});
+  host2.innerHTML=rows.length?"<div class='overflow-x-auto'><table class='w-full text-right text-xs'><thead><tr class='text-slate-500 border-b'>"+
+   "<th class='py-2.5 px-3'>التاريخ</th><th class='py-2.5 px-3'>النوع</th><th class='py-2.5 px-3'>البيان</th>"+
+   "<th class='py-2.5 px-3'>وسيلة الدفع / التصنيف</th><th class='py-2.5 px-3'>المبلغ (ر.س)</th><th class='py-2.5 px-3'>المرجع</th></tr></thead><tbody>"+
+   rows.map(function(r){return "<tr class='border-b'><td class='py-2.5 px-3'>"+esc(fmtDateOnly(r.date))+"</td>"+
+    "<td class='py-2.5 px-3 font-bold'>"+esc(r.type)+"</td><td class='py-2.5 px-3'>"+esc(r.desc)+"</td>"+
+    "<td class='py-2.5 px-3'>"+esc(r.method)+"</td>"+
+    "<td class='py-2.5 px-3 font-black "+(r.income?"text-emerald-600":"text-rose-600")+"'>"+(r.income?"+":"-")+money(r.amount)+"</td>"+
+    "<td class='py-2.5 px-3' dir='ltr'>"+esc(r.ref)+"</td></tr>";}).join("")+"</tbody></table></div>"
+   :"<p class='text-sm text-slate-500'>لا قيود مطابقة؛ لا قيم وهمية.</p>";};
+ renderFinLedger();
  // expense category select beside original form
  var expBtn=host.querySelector("button[onclick='addExpense()']");
  if(expBtn&&!el("expCategory")){

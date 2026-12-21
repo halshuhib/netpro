@@ -841,7 +841,7 @@ window.choosePlan=async function(plan){
 function loadAdmin(){
  return Promise.all([cloud().listSubscribers(),cloud().allRequests(),cloud().allTickets(),cloud().listModelRequests(),cloud().listLedger().catch(function(){return[]})])
  .then(function(a){
-  var allSubs=a[0],reqs=a[1],tickets=a[2],models=a[3],ledger=a[4]||[];window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};renderTickets(tickets);renderFinance(allSubs,reqs,ledger);
+  var allSubs=a[0],reqs=a[1],tickets=a[2],models=a[3],ledger=a[4]||[];window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};renderTickets(tickets);renderFinance(allSubs,reqs,ledger);if(window.renderSubscriberManager)renderSubscriberManager();
   var subs=allSubs.filter(function(x){var e=String(x.email||"").toLowerCase();
    return e&&e!=="halshuhiyb@gmail.com"&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone)});
   document.querySelectorAll("#s8 .text-3xl,#s9 .text-3xl").forEach(function(el,i){
@@ -923,8 +923,8 @@ window.openSupportTicket=function(prefill){
    .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});});};
 
 // --- Role-based visibility: guest / subscriber / Administrator ---
-var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7"],subscriber:["s1","s3","s4","s5","s6","s7"],
- admin:["s1","s3","s4","s5","s6","s7","s8","s9"]};
+var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7","s10"],subscriber:["s1","s3","s4","s5","s6","s7","s10"],
+ admin:["s1","s3","s4","s5","s6","s7","s8","s9","s10"]};
 var currentRole="guest",currentUser=null;
 function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
 window.goDashboard=function(){
@@ -935,8 +935,9 @@ window.applyRole=function(u,restore){
  currentUser=u||null;currentRole=roleOf(u);
  var allowed=ROLE_SCREENS[currentRole];
  document.querySelectorAll(".nav-btn").forEach(function(btn,i){
-  var id="s"+(i+1);btn.style.display=allowed.indexOf(id)>=0?"":"none";btn.dataset.screen=id;});
- ["s1","s2","s3","s4","s5","s6","s7","s8","s9"].forEach(function(id){
+  var id=btn.dataset.screen||("s"+(i+1));btn.dataset.screen=id;
+  btn.style.display=allowed.indexOf(id)>=0?"":"none";});
+ ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10"].forEach(function(id){
   var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
  var active=document.querySelector(".screen.active");
  if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
@@ -970,7 +971,8 @@ window.showScreen=function(id,btn){
   return currentRole==="guest"?_showByIndex("s2",1):goDashboard();}
  return _showScreen(id,btn);};
 window.showScreenByIndex=function(id,idx){
- var btn=document.querySelectorAll(".nav-btn")[idx];return window.showScreen(id,btn);};
+ var btn=document.querySelector(".nav-btn[data-screen='"+id+"']")||document.querySelectorAll(".nav-btn")[idx];
+ return window.showScreen(id,btn);};
 
 
 // --- Accounts + internal mail (real Firestore, role-scoped) ---
@@ -1003,7 +1005,7 @@ function injectAccountMail(){
    d.innerHTML=id==="tab-mail"?mailCard("adminMail","البريد الداخلي — مراسلة المشتركين"):
     id==="tab-finance"?"<div id='financePanel' class='space-y-4'><div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold text-lg'>الإدارة المالية</h3><p class='text-sm' id='financeInfo'>جارٍ جلب البيانات المالية الحقيقية…</p></div></div>":
     id==="tab-packages"?"<div id='planManager'></div>":
-    "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold text-lg'>أكواد الخصم</h3><p class='text-sm text-slate-500'>تُدار أكواد الخصم من تبويب «إدارة الباقات» مع الأسعار، وتُطبق على الاشتراك السنوي فقط.</p><button onclick=\"showAdminTab('tab-packages',document.querySelectorAll('.admin-tab-btn')[2])\" class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح إدارة الباقات والأكواد</button></div>";
+    "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold text-lg'>أكواد الخصم</h3><p class='text-sm text-slate-500'>تُدار أكواد الخصم من تبويب «إدارة الباقات» مع الأسعار، وتُطبق على الاشتراك السنوي فقط.</p><button onclick=\"showAdminTab('tab-packages',document.querySelectorAll('.admin-tab-btn')[3])\" class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح إدارة الباقات والأكواد</button></div>";
    var ov=$("tab-overview");if(ov&&ov.parentNode===s8)s8.insertBefore(d,ov.nextSibling);else s8.appendChild(d);});}
 }
 window.saveAccount=function(){
@@ -1532,6 +1534,9 @@ window.showAdminTab=function(tabId,btn){
   b.classList.remove("bg-brand-700","text-white");
   b.classList.add("text-slate-600","dark:text-slate-300");});
  if(btn){btn.classList.remove("text-slate-600","dark:text-slate-300");btn.classList.add("bg-brand-700","text-white");}
+ if(tabId==="tab-subscribers"){injectSubscriberManager();
+  if(window._adminData)renderSubscriberManager();
+  else loadAdmin().catch(function(){});}
  if(tabId==="tab-tickets"){injectTicketsTab();
   try{cloud().allTickets().then(function(t){renderTickets(t);})
    .catch(function(e){var h=$("ticketsList");if(h)h.innerHTML="<p class='text-sm font-bold text-red-600'>تعذر جلب تذاكر الدعم: "+esc(cloud().errAr(e))+" اضغط تحديث التذاكر.</p>";});}catch(e){}}
@@ -1672,32 +1677,61 @@ function qrSvg(payload){if(!(window.NetProCore&&NetProCore.qrMatrix))return "";
  m.forEach(function(row,y){row.forEach(function(v,x){if(v)rects+="<rect x='"+(x*cell)+"' y='"+(y*cell)+"' width='"+cell+"' height='"+cell+"'/>";});});
  return "<svg viewBox='0 0 100 100' width='140' height='140'><rect width='100' height='100' fill='white'/><g fill='#0f172a'>"+rects+"</g></svg>";}
 window.invoiceHtml=function(inv){
+ // Adapted from archived Hisn invoice card design (white card, header rows,
+ // items table, totals box, centered QR, pending/cancelled banners),
+ // with NetPro tax rule: valid tax number = 15% included and extracted,
+ // empty = no tax at all. No ZATCA approval claimed.
  var fin=finPublic(),seller=inv.seller||fin.name||"NetPro",v=vatSplit2(inv.total);
- var tax=v.tax;
- var qr=tax?qrSvg(tlvQrBase64(seller,tax,inv.total,v.vat)):"";
- var rows="<tr><td>اشتراك "+esc(inv.planName)+" — "+esc(inv.periodAr)+"</td><td>1</td><td>"+fmtPrice(inv.basePrice)+" ر.س</td></tr>";
- if(inv.discountAmount>0)rows+="<tr><td>خصم كود "+esc(inv.coupon||"")+"</td><td></td><td>−"+fmtPrice(inv.discountAmount)+" ر.س</td></tr>";
- if(inv.creditAmount>0)rows+="<tr><td>فرق أيام متبقية من الباقة السابقة ("+(inv.remainingDays||0)+" يوم)</td><td></td><td>−"+fmtPrice(inv.creditAmount)+" ر.س</td></tr>";
- return "<div dir='rtl' style='font-family:Tahoma,Arial,sans-serif;color:#0f172a;max-width:640px;margin:auto;padding:24px;border:1px solid #cbd5e1;border-radius:12px'>"+
- "<h2 style='margin:0'>"+(tax?"فاتورة ضريبية مبسطة":"فاتورة اشتراك")+"</h2>"+
- "<p style='margin:6px 0'><strong>"+esc(seller)+"</strong>"+
- (tax?"<br>الرقم الضريبي: <span dir='ltr'>"+esc(tax)+"</span>":"<br>لا ضريبة قيمة مضافة مطبقة (لا رقم ضريبي مسجل)")+"</p>"+
- "<p style='margin:6px 0'>رقم الفاتورة: <strong dir='ltr'>"+esc(inv.invoiceNo)+"</strong><br>"+
- "تاريخ الإصدار: "+esc(fmtDateOnly(inv.issuedAt||new Date()))+"<br>"+
- "العميل: "+esc(inv.customerName||inv.email||"--")+"</p>"+
- "<table style='width:100%;border-collapse:collapse' border='1' cellpadding='8'>"+
- "<tr><th>البند</th><th>الكمية</th><th>المبلغ</th></tr>"+rows+"</table>"+
- "<p style='margin:10px 0'>المبلغ قبل الضريبة: "+fmtPrice(v.base)+" ر.س<br>"+
- (tax?"ضريبة القيمة المضافة 15% (مستخرجة من السعر الشامل): "+fmtPrice(v.vat)+" ر.س<br>":"")+
- "<strong>الإجمالي المستحق: "+fmtPrice(inv.total)+" ر.س</strong></p>"+
- (qr?"<div style='text-align:center'>"+qr+"</div>":"")+
- "<p style='font-size:12px;color:#64748b'>التفعيل بعد تأكيد التحويل واعتماد الإدارة. هذه الفاتورة صادرة من نظام NetPro دون ادعاء اعتماد هيئة الزكاة والضريبة والجمارك.</p></div>";};
+ var tax=v.tax,total=Number(inv.total)||0;
+ var cancelled=inv.status==="rejected"||inv.status==="refunded"||inv.status==="void";
+ var pending=!cancelled&&(inv.status==="pending"||inv.status==="pending_payment");
+ var qr=tax&&!cancelled?qrSvg(tlvQrBase64(seller,tax,total,v.vat)):"";
+ var itemRows="<tr style='border-top:1px solid #e2e8f0'><td style='padding:8px;font-weight:700'>اشتراك "+
+  esc(inv.planName)+" ("+esc(inv.periodAr)+")</td><td style='padding:8px'>"+fmtPrice(inv.basePrice)+" ر.س</td>"+
+  "<td style='padding:8px'>"+fmtPrice(v.vat)+" ر.س"+(tax?" (15%)":"")+"</td>"+
+  "<td style='padding:8px;font-weight:700"+(cancelled?";color:#e11d48;text-decoration:line-through":"")+"'>"+
+  (cancelled?"−":"")+fmtPrice(total)+" ر.س</td></tr>";
+ if(inv.discountAmount>0)itemRows+="<tr style='border-top:1px solid #e2e8f0'><td style='padding:8px'>خصم كود "+
+  esc(inv.coupon||"")+"</td><td style='padding:8px'></td><td style='padding:8px'></td><td style='padding:8px;color:#059669;font-weight:700'>−"+
+  fmtPrice(inv.discountAmount)+" ر.س</td></tr>";
+ if(inv.creditAmount>0)itemRows+="<tr style='border-top:1px solid #e2e8f0'><td style='padding:8px'>فرق أيام متبقية من الباقة السابقة ("+
+  (inv.remainingDays||0)+" يوم)</td><td style='padding:8px'></td><td style='padding:8px'></td><td style='padding:8px;color:#059669;font-weight:700'>−"+
+  fmtPrice(inv.creditAmount)+" ر.س</td></tr>";
+ var headRow=function(k,val){return "<div style='display:flex;justify-content:space-between;gap:12px'><span>"+k+"</span><strong>"+val+"</strong></div>";};
+ return "<div dir='rtl' style='position:relative;font-family:Tahoma,Arial,sans-serif;color:#0f172a;background:#fff;max-width:560px;margin:auto;padding:24px;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 20px 40px rgba(15,23,42,.15)'>"+
+ (cancelled?"<div style='position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none'><span style='color:rgba(225,29,72,.25);font-weight:900;font-size:44px;transform:rotate(-24deg);border:8px solid rgba(225,29,72,.25);border-radius:24px;padding:8px 24px'>ملغية — مرتجعة</span></div>":"")+
+ "<div style='border-bottom:1px solid #e2e8f0;padding-bottom:12px'>"+
+ "<h2 style='margin:0;font-size:18px'>"+(tax?"فاتورة ضريبية مبسطة":"إيصال اشتراك إلكتروني (الضريبة غير مفعّلة)")+(cancelled?" — ⛔ ملغية":"")+"</h2>"+
+ "<p style='margin:4px 0;color:#64748b;font-size:12px'>"+(tax?"فاتورة ضريبية مبسطة برقم ضريبي ورمز QR":"إيصال اشتراك دون ضريبة قيمة مضافة")+"</p></div>"+
+ (cancelled?"<div style='background:#e11d48;color:#fff;border-radius:12px;padding:12px;text-align:center;font-weight:900;margin-top:12px'>⛔ هذه الفاتورة ملغية — مرتجعة ولا تصلح للإثبات أو الاستخدام</div>":"")+
+ (pending?"<div style='background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:12px;padding:12px;text-align:center;font-weight:900;margin-top:12px'>⏳ طلبك قيد المراجعة — سيتم التفعيل خلال 24 ساعة حداً أقصى بعد تأكيد التحويل</div>":"")+
+ "<div style='font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:4px'>"+
+ headRow("اسم المنشأة:",esc(seller))+
+ headRow("الرقم الضريبي:",tax?"<span dir='ltr'>"+esc(tax)+"</span>":"غير مفعّل حالياً")+
+ headRow("رقم الفاتورة والتاريخ:","<span dir='ltr'>"+esc(inv.invoiceNo)+"</span> • "+esc(fmtDateOnly(inv.issuedAt||new Date())))+
+ headRow("العميل:",esc(inv.customerName||inv.email||"--"))+
+ (inv.email?headRow("البريد الإلكتروني:","<span dir='ltr'>"+esc(inv.email)+"</span>"):"")+
+ headRow("حالة الفاتورة:",cancelled?"⛔ ملغية — مرتجعة":pending?"⏳ قيد المراجعة":"فاعلة — معتمدة")+
+ "</div>"+
+ "<table style='width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-top:12px;font-size:12px;text-align:right'>"+
+ "<thead style='background:#f1f5f9;color:#334155'><tr><th style='padding:8px'>البند / الخدمة</th><th style='padding:8px'>قبل الضريبة</th><th style='padding:8px'>الضريبة</th><th style='padding:8px'>الإجمالي</th></tr></thead>"+
+ "<tbody>"+itemRows+"</tbody></table>"+
+ "<div style='font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:6px'>"+
+ headRow("الإجمالي قبل الضريبة:",fmtPrice(v.base)+" ر.س")+
+ headRow("ضريبة القيمة المضافة ("+(tax?"15% مستخرجة من السعر الشامل":"غير مفعّلة")+"): ",fmtPrice(v.vat)+" ر.س")+
+ "<div style='display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:6px;font-size:14px'><strong>"+
+ (cancelled?"الإجمالي المرتجع — ملغي ولا يُحتسب إيراداً":"الإجمالي المستحق")+"</strong><strong style='color:"+(cancelled?"#e11d48":"#047857")+"'>"+
+ (cancelled?"−":"")+fmtPrice(total)+" ر.س</strong></div></div>"+
+ (qr?"<div style='text-align:center;margin-top:12px;border-top:1px solid #e2e8f0;padding-top:12px'>"+qr+
+   "<p style='font-size:11px;color:#64748b;margin:4px 0'>رمز QR للفاتورة الضريبية المبسطة</p></div>"
+  :"<p style='font-size:11px;color:#64748b;text-align:center;margin-top:12px'>رقم الفاتورة للمراجعة: <span dir='ltr'>"+esc(inv.invoiceNo)+"</span></p>")+
+ "<p style='font-size:11px;color:#64748b;margin-top:8px'>التفعيل بعد تأكيد التحويل واعتماد الإدارة. صادرة من نظام NetPro دون ادعاء اعتماد هيئة الزكاة والضريبة والجمارك.</p></div>";};
 window.showInvoice=function(inv){
  var wrap=document.createElement("div");
  wrap.className="fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/50 p-4";
  wrap.innerHTML="<div class='bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-6 p-4'>"+invoiceHtml(inv)+
  "<div class='flex flex-wrap gap-3 mt-4'>"+
- "<button data-inv-print class='flex-1 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>طباعة الفاتورة</button>"+
+ "<button data-inv-print class='flex-1 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>طباعة / حفظ الفاتورة PDF</button>"+
  "<button data-inv-dl class='flex-1 px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>تنزيل الفاتورة</button>"+
  "<button data-inv-close class='flex-1 px-5 py-2.5 rounded-lg border font-bold text-sm'>إغلاق</button></div></div>";
  document.body.appendChild(wrap);
@@ -1816,8 +1850,173 @@ window.choosePlan=async function(plan){
    showInvoice({invoiceNo:invoiceNo,issuedAt:new Date(),customerName:(sub&&sub.name)||u.email,
     email:u.email,planName:p.name,periodAr:period==="annual"?"سنوي":period==="weekly"?"أسبوعي":"شهري",
     basePrice:c.base,discountAmount:c.d,coupon:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",
-    creditAmount:c.calc.credit,remainingDays:c.calc.remainingDays,total:c.total});
+    creditAmount:c.calc.credit,remainingDays:c.calc.remainingDays,total:c.total,status:"pending"});
   }catch(e){btn.disabled=false;btn.textContent="إنشاء الطلب وإصدار الفاتورة";
    var errEl=wrap.querySelector("[data-ord-error]");
    errEl.textContent="تعذر إنشاء الطلب: "+cloud().errAr(e);errEl.classList.remove("hidden");}};};
+
+// ===== v3.28.16: كل الخدمات + إدارة المشتركين واضحة =====
+var SERVICE_TARGETS={
+ "ping-dns":["s1","freeToolResult","الفحص والسرعة","📡"],
+ "coverage":["s1","freeToolResult","الفحص والسرعة","📶"],
+ "modem-guides":["s5","modemWizard","الفحص والسرعة","📘"],
+ "speed-test":["s3","paidSpeedResult","الفحص والسرعة","🚀"],
+ "speed-history":["s3","speedHistoryList","الفحص والسرعة","📈"],
+ "security-check":["s3","plusSecurity","الفحص والسرعة","🛡️"],
+ "coverage-map":["s3","plusCoverage","الفحص والسرعة","🗺️"],
+ "device-management":["s4","devicesBody","الأجهزة والرقابة","📱"],
+ "device-block":["s4","devicesBody","الأجهزة والرقابة","⛔"],
+ "parental-schedule":["s4","scheduleTarget","الأجهزة والرقابة","👨‍👩‍👧‍👦"],
+ "dns-sites":["s4","plusSites","الأجهزة والرقابة","🌐"],
+ "screen-report":["s3","plusReport","الأجهزة والرقابة","⏱️"],
+ "device-groups":["s4","plusGroups","الأجهزة والرقابة","👥"],
+ "device-speed-limit":["s4","plusLimits","الأجهزة والرقابة","🐢"],
+ "site-time-block":["s4","plusSites","الأجهزة والرقابة","🚫"],
+ "guest-qr":["s5","qrBox","الواي فاي والمودم","👋"],
+ "wifi-schedule":["s4","scheduleTarget","الواي فاي والمودم","🕘"],
+ "weekly-schedule":["s4","scheduleTarget","الواي فاي والمودم","🗓️"],
+ "prayer-study":["s4","plusPrayer","الواي فاي والمودم","🕌"],
+ "modem-reboot":["s5","plusReboot","الواي فاي والمودم","🔄"],
+ "wifi-passwords":["s5","plusWifiPwd","الواي فاي والمودم","🔑"],
+ "backup-restore":["s5","plusBackup","الواي فاي والمودم","💾"],
+ "ready-modes":["s4","plusModes","الواي فاي والمودم","⚡"],
+ "new-device-alert":["s3","plusAlerts","التنبيهات والتقارير والدعم","🔔"],
+ "outage-alert":["s3","plusAlerts","التنبيهات والتقارير والدعم","📴"],
+ "weekly-report":["s3","plusReport","التنبيهات والتقارير والدعم","📊"],
+ "priority-support":["s3","accountCard","التنبيهات والتقارير والدعم","🎫"],
+ "remote-tech":["s3","accountCard","التنبيهات والتقارير والدعم","🧑‍🔧"]};
+function servicePlans(id){
+ var names={trial:"التجربة",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"};
+ var out=["trial","basic","silver","vip"].filter(function(pid){
+  return (planSettings.services[pid]||[]).indexOf(id)>=0;}).map(function(pid){return names[pid];});
+ return out.length?out.join(" / "):"لا باقة حاليًا — فعّلها من توزيع الخدمات";}
+window.openService=function(id){
+ var t=SERVICE_TARGETS[id];if(!t){toast("هذه الخدمة غير مربوطة بشاشة بعد؛ أبلغ الدعم");return;}
+ if(currentRole==="guest"&&["s3","s4"].indexOf(t[0])>=0){
+  toast("«"+serviceLabel(id)+"» للمشتركين؛ سجّل دخولك أو فعّل التجربة المجانية 14 يومًا");
+  return showScreenByIndex("s2",1);}
+ showScreenByIndex(t[0],0);
+ setTimeout(function(){var el=$(t[1])||$(t[0]);if(!el)return;
+  el.scrollIntoView({behavior:"smooth",block:"center"});
+  var old=el.style.boxShadow;el.style.transition="box-shadow .4s";
+  el.style.boxShadow="0 0 0 4px rgba(14,165,233,.65)";
+  setTimeout(function(){el.style.boxShadow=old;},1600);},350);};
+window.renderAllServices=function(q){
+ var host=$("allServicesGrid");if(!host)return;
+ q=String(q||"").trim();
+ var cats=["الفحص والسرعة","الأجهزة والرقابة","الواي فاي والمودم","التنبيهات والتقارير والدعم"];
+ var shown=0;
+ host.innerHTML=cats.map(function(cat){
+  var items=SERVICE_CATALOG.filter(function(svc){
+   var t=SERVICE_TARGETS[svc[0]];
+   return t&&t[2]===cat&&(!q||svc[1].indexOf(q)>=0||cat.indexOf(q)>=0);});
+  shown+=items.length;
+  if(!items.length)return "";
+  return "<div><h3 class='text-lg font-black mb-3'>"+cat+" ("+items.length+")</h3>"+
+   "<div class='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4'>"+
+   items.map(function(svc){var t=SERVICE_TARGETS[svc[0]];
+    return "<button type='button' onclick=\"openService('"+svc[0]+"')\" class='text-right bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 hover:border-sky-500 rounded-2xl p-5 shadow-sm transition'>"+
+     "<span class='text-3xl'>"+t[3]+"</span>"+
+     "<span class='block font-black mt-2'>"+esc(svc[1])+"</span>"+
+     "<span class='block text-xs text-slate-500 mt-1'>الباقات: "+esc(servicePlans(svc[0]))+"</span>"+
+     "<span class='inline-block mt-3 px-3 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-black'>افتح الخدمة ←</span></button>";}).join("")+
+   "</div></div>";}).join("")+
+  (shown?"":"<p class='font-bold'>لا خدمة مطابقة لبحثك؛ امسح البحث لعرض الـ28 خدمة كلها.</p>");
+ var title=document.querySelector("#s10 h2");
+ if(title)title.textContent="🧩 كل الخدمات ("+SERVICE_CATALOG.length+" خدمة)";};
+// --- إدارة المشتركين ---
+window.injectSubscriberManager=function(){
+ var s8=$("s8");if(!s8||$("tab-subscribers"))return;
+ var panel=document.createElement("div");
+ panel.id="tab-subscribers";panel.className="admin-tab hidden space-y-4";
+ panel.innerHTML="<div class='bg-white dark:bg-slate-900 border-2 border-amber-400 rounded-2xl p-6 shadow-sm space-y-4'>"+
+  "<div class='flex flex-wrap items-center justify-between gap-3'>"+
+  "<div><h3 class='text-xl font-black'>👥 إدارة المشتركين</h3>"+
+  "<p class='text-sm text-slate-500'>كل المشتركين في مكان واحد: بريد وجوال وباقة وحالة، مع اعتماد وحظر وفك حظر وتواصل. لا حذف؛ أرشفة واستعادة فقط.</p></div>"+
+  "<button onclick='loadAdmin()' class='px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm'>تحديث القائمة</button></div>"+
+  "<div id='subMgrKpis' class='grid grid-cols-2 lg:grid-cols-5 gap-3'></div>"+
+  "<div class='flex flex-wrap gap-2'>"+
+  "<input id='subMgrSearch' oninput='renderSubscriberManager()' placeholder='بحث بالاسم أو البريد أو الجوال…' class='flex-1 min-w-52 px-3 py-2.5 rounded-lg border text-sm'>"+
+  "<select id='subMgrFilter' onchange='renderSubscriberManager()' class='px-3 py-2.5 rounded-lg border text-sm font-bold'>"+
+  "<option value='all'>كل الحالات</option><option value='active'>نشط</option><option value='trial'>تجربة</option>"+
+  "<option value='pending'>بانتظار الاعتماد</option><option value='blocked'>محظور</option><option value='archived'>مؤرشف</option></select></div>"+
+  "<div id='subMgrBody'><p class='text-sm font-bold'>جارٍ جلب المشتركين الحقيقيين…</p></div></div>";
+ var bar=$("adminTabBar");
+ if(bar&&bar.parentNode===s8)s8.insertBefore(panel,bar.nextSibling);else s8.appendChild(panel);};
+function subStatusAr(x,pending){
+ if(x.archived)return "مؤرشف";
+ if(x.blocked===true||x.status==="blocked")return "محظور";
+ if(pending)return "بانتظار الاعتماد";
+ return {active:"نشط",trial:"تجربة",expired:"منتهٍ"}[x.status]||x.status||"--";}
+window.renderSubscriberManager=function(){
+ injectSubscriberManager();
+ var host=$("subMgrBody");if(!host)return;
+ var d=window._adminData||{subs:[],reqs:[]};
+ var subs=(d.subs||[]).filter(function(x){
+  return String(x.email||"").toLowerCase()!=="halshuhiyb@gmail.com";});
+ var pendingBy={};
+ (d.reqs||[]).filter(function(r){return r.status==="pending"||r.status==="pending_payment";})
+  .forEach(function(r){pendingBy[r.tenantId]=r;});
+ var q=($("subMgrSearch")?$("subMgrSearch").value:"").trim().toLowerCase();
+ var f=$("subMgrFilter")?$("subMgrFilter").value:"all";
+ var kpis=$("subMgrKpis");
+ if(kpis){var k=function(t,v){return "<div class='border rounded-xl p-3 text-center'><div class='text-xs font-bold text-slate-500'>"+t+"</div><div class='text-2xl font-black'>"+v+"</div></div>";};
+  kpis.innerHTML=k("كل المشتركين",subs.length)+
+   k("نشطون",subs.filter(function(x){return x.status==="active"&&!x.blocked&&!x.archived;}).length)+
+   k("تجربة",subs.filter(function(x){return x.status==="trial"&&!x.archived;}).length)+
+   k("بانتظار الاعتماد",Object.keys(pendingBy).length)+
+   k("محظورون",subs.filter(function(x){return x.blocked===true||x.status==="blocked";}).length);}
+ var list=subs.filter(function(x){
+  var pend=!!pendingBy[x.id];
+  if(f==="pending"&&!pend)return false;
+  if(f==="blocked"&&!(x.blocked===true||x.status==="blocked"))return false;
+  if(f==="archived"&&!x.archived)return false;
+  if((f==="active"||f==="trial")&&x.status!==f)return false;
+  return !q||((x.name||"")+" "+(x.email||"")+" "+(x.phone||x.mobile||"")).toLowerCase().indexOf(q)>=0;});
+ if(!list.length){host.innerHTML="<p class='font-bold text-sm'>لا مشتركين مطابقين؛ لا بيانات وهمية.</p>";return;}
+ host.innerHTML="<div class='overflow-x-auto'><table class='w-full text-sm text-right'><thead><tr class='text-slate-500 border-b'>"+
+  "<th class='p-2.5'>المشترك</th><th class='p-2.5'>البريد الإلكتروني</th><th class='p-2.5'>الجوال</th>"+
+  "<th class='p-2.5'>الباقة</th><th class='p-2.5'>الحالة / الانتهاء</th><th class='p-2.5'>إجراءات</th></tr></thead><tbody>"+
+  list.map(function(x){
+   var blk=x.blocked===true||x.status==="blocked",pend=pendingBy[x.id];
+   var phone=String(x.phone||x.mobile||"").replace(/\D/g,"");
+   var wa=phone?("https://wa.me/"+(phone.indexOf("966")===0?phone:"966"+phone.replace(/^0/,""))):"";
+   return "<tr class='border-b align-top'><td class='p-2.5 font-black'>"+esc(x.name||"--")+
+    (blk?" <span class='px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-black'>محظور</span>":"")+
+    (x.archived?" <span class='px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-xs font-black'>مؤرشف</span>":"")+"</td>"+
+    "<td class='p-2.5' dir='ltr'>"+esc(x.email||"--")+"</td>"+
+    "<td class='p-2.5' dir='ltr'>"+esc(x.phone||x.mobile||"--")+"</td>"+
+    "<td class='p-2.5 font-bold'>"+esc(planAr(x.plan))+"</td>"+
+    "<td class='p-2.5'>"+esc(subStatusAr(x,!!pend))+"<div class='text-xs text-slate-500'>ينتهي: "+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+"</div></td>"+
+    "<td class='p-2.5'><div class='flex flex-wrap gap-1.5'>"+
+    (pend?"<button onclick=\"decideRequest('"+esc(pend.id)+"',true)\" class='px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-black'>اعتماد بعد الاستلام</button>"+
+          "<button onclick=\"decideRequest('"+esc(pend.id)+"',false)\" class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>رفض</button>":"")+
+    "<button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-2.5 py-1.5 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-black'>"+(blk?"فك الحظر":"حظر المشترك")+"</button>"+
+    "<button onclick=\"contactSubscriber('"+esc(x.id)+"','"+esc(x.email||"")+"')\" class='px-2.5 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-black'>بريد داخلي</button>"+
+    (x.email?"<a href='mailto:"+esc(x.email)+"' class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>بريد إلكتروني</a>":"")+
+    (wa?"<a href='"+wa+"' target='_blank' rel='noopener' class='px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-black'>واتساب</a>":"")+
+    "<button onclick=\"adminArchive('"+esc(x.id)+"',"+(x.archived?"false":"true")+")\" class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>"+(x.archived?"استعادة":"أرشفة")+"</button>"+
+    "</div></td></tr>";}).join("")+"</tbody></table></div>";};
+window.contactSubscriber=function(uid,email){
+ showAdminTab("tab-mail",document.querySelectorAll(".admin-tab-btn")[4]);
+ setTimeout(function(){var sel=$("mailTo");if(!sel)return;
+  if(!sel.querySelector("option[value='"+uid+"']")){
+   var o=document.createElement("option");o.value=uid;o.dataset.email=email||"";
+   o.textContent=email||uid;sel.appendChild(o);}
+  sel.value=uid;
+  var sub=$("adminMailSubject");if(sub)sub.focus();
+  toast("اخترت المشترك "+(email||"")+" في البريد الداخلي؛ اكتب رسالتك وأرسلها");},250);};
+window.openSubscriberManager=function(btn){
+ if(currentRole!=="admin"){toast("إدارة المشتركين لمدير النظام فقط");return;}
+ showScreen("s8",btn||document.querySelector(".nav-btn[data-screen='s8']"));
+ setTimeout(function(){
+  showAdminTab("tab-subscribers",document.querySelectorAll(".admin-tab-btn")[1]);},120);};
+document.addEventListener("DOMContentLoaded",function(){
+ injectSubscriberManager();renderAllServices("");
+ var _ss=window.showScreen;
+ window.showScreen=function(id,btn){
+  var r=_ss(id,btn);
+  if(id==="s10")renderAllServices($("allServicesSearch")?$("allServicesSearch").value:"");
+  return r;};});
+
 })();

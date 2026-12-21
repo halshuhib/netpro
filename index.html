@@ -114,41 +114,45 @@
     <div class="px-4 pt-4 pb-2 text-xs font-bold text-slate-400 uppercase">القائمة الرئيسية</div>
 
     <nav class="px-3 space-y-1 flex-1">
-      <button onclick="showScreen('s1', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between bg-brand-700 text-white transition">
+      <button data-screen="s1" onclick="showScreen('s1', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between bg-brand-700 text-white transition">
         <span>الصفحة الرئيسية</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/15">عام</span>
       </button>
-      <button onclick="showScreen('s2', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s2" onclick="showScreen('s2', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>تسجيل الدخول والاشتراك</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Auth</span>
       </button>
-      <button onclick="showScreen('s3', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s3" onclick="showScreen('s3', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>لوحة المشترك</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">KPI</span>
       </button>
-      <button onclick="showScreen('s4', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s4" onclick="showScreen('s4', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>الأجهزة والرقابة الأبوية</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">تحكم</span>
       </button>
-      <button onclick="showScreen('s5', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s5" onclick="showScreen('s5', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>الواي فاي والمودم</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Wi-Fi</span>
       </button>
-      <button onclick="showScreen('s6', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s6" onclick="showScreen('s6', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>الباقات والاشتراكات</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">SAR</span>
       </button>
-      <button onclick="showScreen('s7', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s7" onclick="showScreen('s7', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>الخدمات المجانية</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">أفكار</span>
       </button>
-      <button onclick="showScreen('s8', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s10" onclick="showScreen('s10', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition border border-sky-500/50">
+        <span>🧩 كل الخدمات</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/25 text-sky-200">28 خدمة</span>
+      </button>
+      <button data-screen="s8" onclick="showScreen('s8', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>لوحة مدير النظام</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Admin</span>
       </button>
-      <button onclick="showScreen('s9', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
-        <span>المشتركون المدفوعون</span>
-        <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">VIP</span>
+      <button data-screen="s8" onclick="openSubscriberManager(this)" class="nav-btn w-full text-right px-3 py-3 rounded-lg text-sm font-black flex items-center justify-between text-amber-100 bg-amber-500/20 hover:bg-amber-500/30 transition border-2 border-amber-400/70 shadow">
+        <span>👥 إدارة المشتركين</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black">مدير النظام</span>
       </button>
     </nav>
 
@@ -185,7 +189,7 @@
         <span class="text-slate-300 dark:text-slate-700">|</span>
         <span id="userGreeting" class="text-brand-700 dark:text-sky-300">مرحبًا: زائر</span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.28.15
+          الإصدار v3.28.16
           <span id="connDot" title="حالة اتصال المودم" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;vertical-align:middle"></span>
           <span id="connTimer" title="مدة اتصال المودم">غير متصل</span>
           <span id="speedBadge" title="آخر فحص سرعة حقيقي">⚡ السرعة: --</span>
@@ -193,7 +197,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.15</a>
+        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.16</a>
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
           <span id="podcastLabel">تشغيل بودكاست تك الخليج</span>
@@ -811,6 +815,7 @@
       <!-- Admin Internal Tabs -->
       <div id="adminTabBar" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 shadow-sm flex flex-wrap gap-2">
         <button onclick="showAdminTab('tab-overview', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold bg-brand-700 text-white transition">نظرة عامة والمظهر</button>
+        <button onclick="showAdminTab('tab-subscribers', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-black text-amber-900 bg-amber-300 hover:bg-amber-200 border-2 border-amber-500 transition">👥 إدارة المشتركين</button>
         <button onclick="showAdminTab('tab-finance', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">الإدارة المالية</button>
         <button onclick="showAdminTab('tab-packages', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">إدارة الباقات</button>
         <button onclick="showAdminTab('tab-mail', this)" class="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">البريد الداخلي</button>
@@ -842,11 +847,12 @@
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
             <h3 class="text-lg font-bold mb-2">حالة النظام والتنبيهات</h3>
-            <p class="text-sm text-slate-600 dark:text-slate-400">يمكنك إدارة المشتركين المدفوعين مباشرة أو مراجعة الفواتير والبريد الداخلي من التبويبات أعلاه.</p>
+            <p class="text-sm text-slate-600 dark:text-slate-400">إدارة المشتركين في تبويبها المميز بالأصفر أعلاه، أو من زر «👥 إدارة المشتركين» في القائمة الجانبية.</p>
           </div>
           <div class="flex flex-wrap gap-3 mt-6">
-            <button onclick="showAdminTab('tab-coupons',document.querySelectorAll('.admin-tab-btn')[4])" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">إدارة أكواد الخصم</button>
-            <button onclick="showAdminTab('tab-finance',document.querySelectorAll('.admin-tab-btn')[1])" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">التقارير المالية</button>
+            <button onclick="openSubscriberManager()" class="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 border-2 border-amber-600 font-black text-sm">👥 فتح إدارة المشتركين</button>
+            <button onclick="showAdminTab('tab-coupons',document.querySelectorAll('.admin-tab-btn')[6])" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">إدارة أكواد الخصم</button>
+            <button onclick="showAdminTab('tab-finance',document.querySelectorAll('.admin-tab-btn')[2])" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">التقارير المالية</button>
           </div>
         </div>
       </div>
@@ -987,7 +993,7 @@
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 class="text-lg font-bold">قائمة المشتركين المدفوعين</h3>
+            <h3 class="text-lg font-bold">👥 إدارة المشتركين</h3>
             <p class="text-sm text-slate-500 dark:text-slate-400">البحث والتصفية حسب الباقة، مع إمكانية متابعة حالة الاشتراك والتجديد.</p>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -1018,6 +1024,16 @@
           </table>
         </div>
       </div>
+    </section>
+
+    <!-- SCREEN 10: ALL SERVICES -->
+    <section id="s10" class="screen space-y-6">
+      <div class="bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500 text-white rounded-2xl p-6 shadow">
+        <h2 class="text-2xl font-black">🧩 كل الخدمات (28 خدمة)</h2>
+        <p class="text-sm text-white/90 mt-1">كل خدمات NetPro مصنفة في مكان واحد. اضغط أي خدمة فتفتح شاشتها الفعلية مباشرة، مع بيان الباقات التي تشملها. ما لم يثبت على المودم يظهر «قيد الإثبات» بصدق.</p>
+        <input id="allServicesSearch" oninput="renderAllServices(this.value)" placeholder="ابحث عن خدمة… مثال: جدولة، حظر، سرعة" class="mt-4 w-full max-w-xl px-4 py-3 rounded-xl text-slate-900 font-bold text-sm" />
+      </div>
+      <div id="allServicesGrid" class="space-y-6"><p class="font-bold">جارٍ تجهيز الخدمات…</p></div>
     </section>
 
     <!-- Portal Footer: Terms, Policies, Contact & Support -->
@@ -1060,7 +1076,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.28.15 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.28.16 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1076,7 +1092,8 @@
       s6: 'الباقات والاشتراكات والفوترة',
       s7: 'الخدمات المجانية',
       s8: 'لوحة مدير النظام',
-      s9: 'المشتركون المدفوعون'
+      s9: 'إدارة المشتركين',
+      s10: 'كل الخدمات (28 خدمة)'
     };
 
     const ads = [
@@ -1687,13 +1704,13 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=32815"></script>
-<script src="assets/cloud.js?v=32815"></script>
-<script src="assets/hussein-design.js?v=32815"></script>
-<script src="assets/services-plus.js?v=32815"></script>
-<script src="assets/finance-plus.js?v=32815"></script>
+<script src="assets/core.js?v=32816"></script>
+<script src="assets/cloud.js?v=32816"></script>
+<script src="assets/hussein-design.js?v=32816"></script>
+<script src="assets/services-plus.js?v=32816"></script>
+<script src="assets/finance-plus.js?v=32816"></script>
 <script>
-(function(){var PAGE="3.28.15";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+(function(){var PAGE="3.28.16";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
 async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;
 for(var port=8765;port<=8784;port++){try{var r=await fetch('http://127.0.0.1:'+port+'/api/health',{signal:AbortSignal.timeout(700)});if(!r.ok)continue;var d=await r.json();var v=d.version||d.agentVersion||'';if(v&&cmp(v,PAGE)>=0){btn.style.display='none';return}if(v){btn.textContent='⬇️ تحديث الوسيط إلى v'+PAGE;btn.style.display='';return}}catch(e){}}
 btn.style.display='';}
