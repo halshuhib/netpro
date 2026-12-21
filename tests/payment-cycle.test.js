@@ -5,7 +5,7 @@ const fs=require('fs'),assert=require('assert');
 const hd=fs.readFileSync('assets/hussein-design.js','utf8');
 const fin=fs.readFileSync('finance.html','utf8');
 const idx=fs.readFileSync('index.html','utf8');
-assert(idx.includes('v3.28.39')&&idx.includes('finance.html?v=3326'),'version');
+assert(idx.includes('v3.28.40')&&idx.includes('finance.html?v=3326'),'version');
 assert(hd.includes('window.activatePaidRequest'),'one activation path');
 assert(hd.includes('updateSubscriber(req.tenantId,{plan:req.plan,status:"active"'),'moves subscriber to plan');
 assert(hd.includes('NETPRO_SUBSCRIPTION_ACTIVATED')&&hd.includes('activatePaidRequest(req)'),'finance confirm activates cloud');
@@ -23,7 +23,7 @@ console.log('finance-subscribers-sync QA PASS');
 assert(fin.includes('resolveBank')&&fin.includes('Restore banks BEFORE importing'),'bank binding');
 console.log('collection-by-account QA PASS');
 
-// v3.28.39 finance subscribers sync is request/response with named cause
+// v3.28.40 finance subscribers sync is request/response with named cause
 assert(hd.includes('NETPRO_REQUEST_SUBSCRIBERS')&&hd.includes('pushFinanceSubscribers'),'portal answers sync request');
 assert(hd.includes('netpro_cloud_subscribers_meta'),'sync meta with count/error');
 assert(fin.includes('requestSubscribersSync')&&fin.includes('تحديث / مزامنة من السحابة'),'sync button');
@@ -31,7 +31,7 @@ assert(fin.includes('subsEmptyReason')&&fin.includes('تعذر جلب المشت
 assert(fin.includes("e.key==='netpro_cloud_subscribers'"),'storage listener');
 console.log('finance-subscribers-resync QA PASS');
 
-// v3.28.39 transfer reference optional + explicit, approval never blocked
+// v3.28.40 transfer reference optional + explicit, approval never blocked
 assert(!hd.includes('بانتظار المرجع'),'no ambiguous awaiting-reference label in portal');
 assert(hd.includes('transferRef:npText(r.transferRef,"")'),'reference is not invoice number');
 assert(hd.includes('لم يُدخل مرجع التحويل (اختياري)'),'explicit optional label portal');
@@ -40,19 +40,19 @@ assert(hd.includes('تحقق من وصول المبلغ في حسابك/محفظ
 assert(fin.includes('لم يُدخل مرجع التحويل (اختياري)')&&fin.includes('اعتماد وتفعيل'),'explicit label + approve button finance');
 assert(fin.includes('غيابه لا يمنع الاعتماد'),'finance helper: missing ref never blocks');
 console.log('optional-transfer-reference QA PASS');
-// v3.28.39 payment deadline + visible approve action
+// v3.28.40 payment deadline + visible approve action
 assert(hd.includes('paymentDeadlineHours')&&hd.includes('expireUnpaidRequests'),'deadline policy + sweep');
 assert(hd.includes('مرفوض لانتهاء مهلة الدفع')&&hd.includes('confirmMyTransfer'),'expiry stamp + subscriber confirm');
 assert(hd.includes('r.status!=="pending"||r.transferConfirmedAt'),'confirmed never auto-rejected');
 assert(fin.includes('sticky left-0')&&fin.includes("inv.status !== 'paid' && inv.status !== 'rejected'"),'approve action always visible finance');
 console.log('payment-deadline QA PASS');
-// v3.28.39 approve after cancellation via NEW request/invoice only
+// v3.28.40 approve after cancellation via NEW request/invoice only
 assert(hd.includes('approveWithNewRequest')&&hd.includes('linkedCancelledRequestId'),'new request linked to cancelled');
 assert(hd.includes('الفاتورة الملغاة لا تُعاد تفعيلها'),'cancelled never reactivated wording');
 assert(fin.includes('approveWithNewRequestFin')&&fin.includes('اعتماد بطلب جديد'),'finance approve-new button');
 console.log('approve-after-cancel QA PASS');
 
-// v3.28.39 local receipt confirmation reconciles to cloud activation
+// v3.28.40 local receipt confirmation reconciles to cloud activation
 assert(hd.includes('reconcileLocallyConfirmed')&&hd.includes('netpro_active_subscriptions'),'reconcile local confirmed');
 assert(hd.includes('netpro_zatca_finance_v2'),'reconcile reads finance paid invoices');
 assert(hd.includes('transferConfirmedAt:req.transferConfirmedAt||'),'admin receipt stamps transfer confirmed');

@@ -1236,7 +1236,7 @@ function loadAdmin(){
   if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
  });}
 // Arabic news + daily tip injected in same design language
-// v3.28.39 (Hussein): news must be live on every page open/refresh, each
+// v3.28.40 (Hussein): news must be live on every page open/refresh, each
 // item carrying its own source date/time (Asia/Riyadh) and source name.
 // Fetch is no-store with a cache-busting stamp; items sorted newest first.
 // On fetch failure show the last successful fetch with its fetch time and an
@@ -1248,57 +1248,73 @@ function npNewsFmt(d){
 }
 function npNewsRender(items,fetchedAt,stale,via){
  var box=$("techNews");if(!box)return;
- var srcNote=via==="google"?"المصدر: العربية.نت (عبر خلاصة أخبار مقصورة على موقع العربية، لأن العربية تحجب الجلب المباشر)":"المصدر: العربية.نت";
+ var srcNote=via==="proxy"?"المصدر: صحيفة الشرق الأوسط (عبر وسيط قراءة لخلاصتها الرسمية، لأن الجلب المباشر تعذر)":"المصدر: صحيفة الشرق الأوسط (خلاصتها الرسمية)";
  var head="<p class='text-xs "+(stale?"text-amber-600 dark:text-amber-400":"text-slate-500")+" mb-2'>"+
   esc(srcNote)+"<br>"+
   (stale?"تعذر تحديث الأخبار الآن؛ هذه آخر أخبار نجح جلبها في ":"آخر تحديث للأخبار: ")+
   esc(npNewsFmt(new Date(fetchedAt)))+" بتوقيت الرياض</p>";
- if(!items.length){box.innerHTML=head+"<p>لا أخبار متاحة الآن من العربية.نت؛ لا نعرض أخبارًا وهمية.</p>";return;}
+ if(!items.length){box.innerHTML=head+"<p>لا أخبار تقنية متاحة الآن من صحيفة الشرق الأوسط؛ لا نعرض أخبارًا وهمية.</p>";return;}
  box.innerHTML=head+items.map(function(h){
   var when=h.pubDate?esc(npNewsFmt(new Date(h.pubDate)))+" بتوقيت الرياض":"دون تاريخ من المصدر";
   return "<p>• <a class='font-bold text-brand-700 dark:text-sky-400 hover:underline' target='_blank' rel='noopener' href='"+esc(h.link||"#")+"'>"+esc(h.title)+"</a>"+
-   "<br><small class='text-slate-500'>"+when+" — العربية.نت</small></p>";}).join("");
+   "<br><small class='text-slate-500'>"+when+" — صحيفة الشرق الأوسط"+(h.category?" — "+esc(h.category):"")+"</small></p>";}).join("");
 }
-function npNewsParse(j,via){
- if(!j||j.status!=="ok")throw new Error("news feed");
- var items=(j.items||[]).filter(function(h){return h&&h.title&&/[\u0600-\u06FF]/.test(h.title);})
-  .map(function(h){var title=String(h.title);
-   if(via==="google"){var parts=title.split(" - ");
-    if(parts.length>1&&/العربية/.test(parts[parts.length-1])){parts.pop();title=parts.join(" - ");}}
-   var t=h.pubDate?Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(String(h.pubDate))?h.pubDate:String(h.pubDate).replace(" ","T")+"Z"):NaN;
-   return {title:title,link:h.link||"",source:"العربية.نت",
-    pubDate:isNaN(t)?null:new Date(t).toISOString()};})
+// v3.28.40 (Hussein): source is Asharq Al-Awsat newspaper (aawsat.com).
+// Its official feed carries every section, so keep technology/science
+// items only (by section, or a clear tech keyword in the headline).
+var NP_NEWS_TECH=/تكنولوجيا|علوم|تقنية|ذكاء اصطناعي|سيبراني|هواتف|هاتف|إنترنت|روبوت|رقمي|برمجيات|تطبيقات|أقمار|فضاء|بيانات/;
+function npNewsKeep(title,cats){
+ return NP_NEWS_TECH.test((cats||[]).join(" "))||NP_NEWS_TECH.test(title||"");}
+function npNewsFinish(items){
+ items=items.filter(function(h){return h&&h.title&&npNewsKeep(h.title,h.cats);})
+  .map(function(h){return {title:h.title,link:h.link||"",source:"صحيفة الشرق الأوسط",
+   category:(h.cats||[]).filter(function(c){return NP_NEWS_TECH.test(c);})[0]||"",
+   pubDate:h.pubDate||null};})
   .sort(function(a,b){return (b.pubDate?Date.parse(b.pubDate):0)-(a.pubDate?Date.parse(a.pubDate):0);})
   .slice(0,5);
  if(!items.length)throw new Error("news empty");
  return items;
 }
-function npNewsFetch(rss,via){
- return fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss)+"&_="+Date.now(),
+function npNewsDirect(){
+ return fetch("https://aawsat.com/feed?_="+Date.now(),{cache:"no-store"})
+ .then(function(r){if(!r.ok)throw new Error("news "+r.status);return r.text();})
+ .then(function(xml){
+  var doc=new DOMParser().parseFromString(xml,"text/xml");
+  var nodes=doc.querySelectorAll("item"),items=[];
+  nodes.forEach(function(n){
+   var g=function(t){var e=n.querySelector(t);return e?e.textContent.trim():"";};
+   var cats=[];n.querySelectorAll("category").forEach(function(c){cats.push(c.textContent.trim());});
+   var t=Date.parse(g("pubDate"));
+   items.push({title:g("title"),link:g("link"),cats:cats,
+    pubDate:isNaN(t)?null:new Date(t).toISOString()});});
+  return {items:npNewsFinish(items),via:"direct"};});
+}
+function npNewsProxy(){
+ var rss="https://aawsat.com/feed";
+ return fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss)+"&count=100&_="+Date.now(),
   {cache:"no-store"})
- .then(function(r){if(!r.ok)throw new Error("news "+r.status);return r.json()})
- .then(function(j){return {items:npNewsParse(j,via),via:via};});
+ .then(function(r){if(!r.ok)throw new Error("news "+r.status);return r.json();})
+ .then(function(j){
+  if(!j||j.status!=="ok")throw new Error("news feed");
+  var items=(j.items||[]).map(function(h){
+   var t=h.pubDate?Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(String(h.pubDate))?h.pubDate:String(h.pubDate).replace(" ","T")+"Z"):NaN;
+   return {title:String(h.title||""),link:h.link||"",cats:h.categories||[],
+    pubDate:isNaN(t)?null:new Date(t).toISOString()};});
+  return {items:npNewsFinish(items),via:"proxy"};});
 }
 function npNewsLoad(){
  var box=$("techNews"),btn=$("techNewsRefresh");if(!box)return;
  if(btn){btn.disabled=true;btn.textContent="جارٍ تحديث الأخبار…";}
- // v3.28.39 (Hussein): source is Al Arabiya. Try its official tech feed
- // first; alarabiya.net blocks direct/proxied fetching (Cloudflare), so
- // fall back to a news feed restricted to site:alarabiya.net and say so.
- var direct="https://www.alarabiya.net/feed/rss2/ar/technology.xml";
- var restricted="https://news.google.com/rss/search?q="+
-  encodeURIComponent("site:alarabiya.net تقنية OR تكنولوجيا OR ذكاء اصطناعي")+
-  "&hl=ar&gl=SA&ceid=SA:ar";
- npNewsFetch(direct,"alarabiya")
- .catch(function(){return npNewsFetch(restricted,"google");})
+ npNewsDirect()
+ .catch(function(){return npNewsProxy();})
  .then(function(res){
   var fetchedAt=new Date().toISOString();
-  try{localStorage.setItem("netpro_tech_news_last",JSON.stringify({items:res.items,fetchedAt:fetchedAt,via:res.via}));}catch(e){}
+  try{localStorage.setItem("netpro_tech_news_last",JSON.stringify({items:res.items,fetchedAt:fetchedAt,via:res.via,source:"aawsat"}));}catch(e){}
   npNewsRender(res.items,fetchedAt,false,res.via);})
  .catch(function(){
   var last=null;try{last=JSON.parse(localStorage.getItem("netpro_tech_news_last")||"null");}catch(e){}
-  if(last&&last.items&&last.items.length)npNewsRender(last.items,last.fetchedAt,true,last.via);
-  else box.innerHTML="<p>تعذر جلب أخبار العربية.نت الآن؛ تحقق من الإنترنت واضغط «تحديث الأخبار». لا نعرض أخبارًا وهمية.</p>";})
+  if(last&&last.source==="aawsat"&&last.items&&last.items.length)npNewsRender(last.items,last.fetchedAt,true,last.via);
+  else box.innerHTML="<p>تعذر جلب أخبار صحيفة الشرق الأوسط الآن؛ تحقق من الإنترنت واضغط «تحديث الأخبار». لا نعرض أخبارًا وهمية.</p>";})
  .then(function(){if(btn){btn.disabled=false;btn.textContent="🔄 تحديث الأخبار";}});
 }
 window.npNewsLoad=npNewsLoad;

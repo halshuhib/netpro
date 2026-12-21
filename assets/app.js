@@ -4331,16 +4331,16 @@
     var day = Math.floor(Date.now() / 86400000);
     var tip = $("#dailyTip"); if (tip) tip.textContent = tips[day % tips.length];
     var td = $("#dailyTipDate"); if (td) td.textContent = new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh", weekday: "long", day: "numeric", month: "long" }).format(new Date());
-    // Arabic tech news (Al Arabiya via site-restricted feed; sourced, honest empty state)
+    // Arabic tech news (Asharq Al-Awsat official feed via reader proxy; sourced, honest empty state)
     var news = $("#techNews");
     if (news) {
-      var rss = "https://news.google.com/rss/search?q=" + encodeURIComponent('site:alarabiya.net تقنية OR تكنولوجيا OR ذكاء اصطناعي') + "&hl=ar&gl=SA&ceid=SA:ar";
+      var rss = "https://aawsat.com/feed";
       fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(rss))
         .then(function (r) { if (!r.ok) throw new Error("news"); return r.json(); })
         .then(function (j) {
           var items = (j.items || []).filter(function (h) { return h.title && /[\u0600-\u06FF]/.test(h.title); }).slice(0, 5);
           news.innerHTML = items.length ? "<ul>" + items.map(function (h) {
-            var parts = String(h.title).split(" - "), source = parts.length > 1 ? parts.pop() : "العربية.نت", title = parts.join(" - ");
+            var parts = String(h.title).split(" - "), source = "صحيفة الشرق الأوسط", title = parts.join(" - ");
             return '<li><a href="' + esc(h.link || "#") + '" target="_blank" rel="noopener">' + esc(title) + "</a> <small>— " + esc(source) + "</small></li>"; }).join("") + "</ul>"
             : "<p>لا أخبار عربية متاحة الآن من المصدر.</p>"; })
         .catch(function () { news.innerHTML = "<p>تعذر جلب الأخبار العربية الآن؛ تحقق من الإنترنت وحدّث الصفحة. لا نعرض أخبارًا وهمية.</p>"; });
