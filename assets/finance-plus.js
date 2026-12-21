@@ -1,4 +1,4 @@
-// NetPro v3.28.17 — complete financial management details.
+// NetPro v3.28.18 — complete financial management details.
 // Wraps renderFinance: original panels stay, full details appended.
 (function(){
 "use strict";

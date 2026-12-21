@@ -924,7 +924,7 @@ window.openSupportTicket=function(prefill){
 
 // --- Role-based visibility: guest / subscriber / Administrator ---
 var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7","s10","s11"],subscriber:["s1","s3","s4","s5","s6","s7","s10","s11"],
- admin:["s1","s3","s4","s5","s6","s7","s8","s9","s10","s11"]};
+ admin:["s1","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12"]};
 var currentRole="guest",currentUser=null;
 function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
 window.goDashboard=function(){
@@ -937,7 +937,7 @@ window.applyRole=function(u,restore){
  document.querySelectorAll(".nav-btn").forEach(function(btn,i){
   var id=btn.dataset.screen||("s"+(i+1));btn.dataset.screen=id;
   btn.style.display=allowed.indexOf(id)>=0?"":"none";});
- ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11"].forEach(function(id){
+ ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12"].forEach(function(id){
   var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
  var active=document.querySelector(".screen.active");
  if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
@@ -1003,7 +1003,7 @@ function injectAccountMail(){
   ["tab-finance","tab-packages","tab-mail","tab-coupons"].forEach(function(id){
    var d=document.createElement("div");d.id=id;d.className="admin-tab hidden space-y-4";
    d.innerHTML=id==="tab-mail"?mailCard("adminMail","البريد الداخلي — مراسلة المشتركين"):
-    id==="tab-finance"?"<div id='financePanel' class='space-y-4'><div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold text-lg'>الإدارة المالية</h3><p class='text-sm' id='financeInfo'>جارٍ جلب البيانات المالية الحقيقية…</p></div></div>":
+    id==="tab-finance"?"<div class='bg-white dark:bg-slate-900 border-2 border-emerald-400 rounded-xl p-6 space-y-3'><h3 class='font-bold text-lg'>🏦 الإدارة المالية صفحة مستقلة</h3><p class='text-sm text-slate-500'>انتقلت المالية بكامل تفاصيلها إلى زر «🏦 الإدارة المالية» في القائمة الجانبية الرئيسية.</p><button onclick='openFinancePage()' class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-black text-sm'>فتح الإدارة المالية</button></div>":
     id==="tab-packages"?"<div id='planManager'></div>":
     "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold text-lg'>أكواد الخصم</h3><p class='text-sm text-slate-500'>تُدار أكواد الخصم من تبويب «إدارة الباقات» مع الأسعار، وتُطبق على الاشتراك السنوي فقط.</p><button onclick=\"showAdminTab('tab-packages',document.querySelectorAll('.admin-tab-btn')[3])\" class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح إدارة الباقات والأكواد</button></div>";
    var ov=$("tab-overview");if(ov&&ov.parentNode===s8)s8.insertBefore(d,ov.nextSibling);else s8.appendChild(d);});}
@@ -1477,7 +1477,7 @@ window.exportFinanceCsv=function(){
 injectTicketsTab();
 
  // Saudi finance settings: VAT by valid tax number, IBAN + 2 wallets
- (function(){var host=document.getElementById("tab-finance");if(!host||document.getElementById("finSettings"))return;
+ (function(){var host=document.getElementById("s12");if(!host||document.getElementById("finSettings"))return;
   var saved={};try{saved=JSON.parse(localStorage.getItem("netpro-finance")||"{}")}catch(e){}
   var div=document.createElement("div");div.id="finSettings";
   div.className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm mt-4";
@@ -2069,6 +2069,10 @@ window.contactSubscriber=function(uid,email){
   sel.value=uid;
   var sub=$("adminMailSubject");if(sub)sub.focus();
   toast("اخترت المشترك "+(email||"")+" في البريد الداخلي؛ اكتب رسالتك وأرسلها");},250);};
+window.openFinancePage=function(btn){
+ if(currentRole!=="admin"){toast("الإدارة المالية لمدير النظام فقط");return;}
+ showScreen("s12",btn||document.querySelector(".nav-btn[data-screen='s12']"));
+ if(window.loadAdmin)loadAdmin();};
 window.openSubscriberManager=function(btn){
  if(currentRole!=="admin"){toast("إدارة المشتركين لمدير النظام فقط");return;}
  showScreen("s8",btn||document.querySelector(".nav-btn[data-screen='s8']"));
