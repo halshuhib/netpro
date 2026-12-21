@@ -167,7 +167,7 @@
           <span id="liveDate">--/--/----</span>
         </span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.28.0
+          الإصدار v3.28.1
           <span id="connDot" title="حالة اتصال المودم" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;vertical-align:middle"></span>
           <span id="connTimer" title="مدة اتصال المودم">غير متصل</span>
           <span id="speedBadge" title="آخر فحص سرعة حقيقي">⚡ السرعة: --</span>
@@ -175,7 +175,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.0</a>
+        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.1</a>
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
           <span id="podcastLabel">تشغيل بودكاست تك الخليج</span>
@@ -184,14 +184,16 @@
     </div>
 
     <!-- Auto-Rotating Top Ad Banner Carousel -->
-    <div id="topAdBanner" class="mb-5 relative rounded-2xl overflow-hidden shadow-md text-white transition-all duration-500 bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500"
+    <div id="topAdBanner" class="mb-5 sm:-mx-3 lg:-mx-5 relative rounded-2xl overflow-hidden shadow-md text-white transition-all duration-500 bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500"
          onmouseenter="pauseAdCarousel()" onmouseleave="resumeAdCarousel()">
+      <img id="topAdImage" alt="" class="hidden absolute inset-0 w-full h-full object-cover" />
+      <div id="topAdImageOverlay" class="hidden absolute inset-0 bg-gradient-to-l from-slate-950/70 via-slate-950/35 to-transparent"></div>
       <!-- Progress Bar -->
-      <div class="absolute top-0 left-0 right-0 h-1 bg-white/20">
+      <div class="absolute top-0 left-0 right-0 h-1 bg-white/20 z-20">
         <div id="adProgressBar" class="h-full bg-white/90 w-0"></div>
       </div>
 
-      <div class="p-4 sm:px-6 sm:py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="relative z-10 p-5 sm:px-8 sm:py-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <!-- Ad Content -->
         <div class="flex items-start sm:items-center gap-3 flex-1 min-w-0">
           <span id="topAdBadge" class="shrink-0 px-3 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-bold border border-white/30">
@@ -227,7 +229,7 @@
       </div>
 
       <!-- Indicators / Dots -->
-      <div id="topAdDots" class="flex items-center justify-center gap-1.5 pb-2.5"></div>
+      <div id="topAdDots" class="relative z-10 flex items-center justify-center gap-1.5 pb-3"></div>
     </div>
 
     <!-- Button to restore banner if hidden -->
@@ -905,6 +907,30 @@
               </select>
             </div>
           </div>
+          <div class="border border-dashed border-sky-300 dark:border-sky-800 rounded-xl p-4 space-y-3 bg-white/60 dark:bg-slate-900/40">
+            <div class="font-bold text-sm">بنر إعلاني (اختياري) — صورة من جهازك أو رابط صورة</div>
+            <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              المقاس المناسب: <b>1200×300 بكسل</b> بنسبة عرض <b>4:1</b> (بنر عريض). يُقبل الرفع حتى <b>5 ميغابايت</b> ويُضغط تلقائيًا قبل الحفظ محليًا في متصفحك، ويُقصّ من المنتصف لملء اللافتة دون تشويه.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold mb-1">رفع صورة من الجهاز</label>
+                <input type="file" id="newAdImageFile" accept="image/*" onchange="onAdImageFile(this)" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">أو رابط صورة (https)</label>
+                <input type="url" id="newAdImageUrl" dir="ltr" placeholder="https://example.com/banner.jpg" onchange="onAdImageUrl(this)" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" />
+              </div>
+            </div>
+            <div id="adImagePreviewWrap" class="hidden space-y-2">
+              <div class="text-xs font-bold">معاينة البنر قبل الحفظ (بنسبة 4:1 كما سيظهر):</div>
+              <img id="adImagePreview" alt="معاينة البنر الإعلاني" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 object-cover" style="aspect-ratio:4/1" />
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="adImageMeta" class="text-xs text-slate-500 dark:text-slate-400"></span>
+                <button type="button" onclick="clearPendingAdImage()" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">حذف البنر</button>
+              </div>
+            </div>
+          </div>
           <div class="flex justify-end">
             <button type="submit" class="px-5 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
               إضافة وتفعيل في اللافتة العلوية
@@ -920,6 +946,7 @@
                 <th class="p-3 rounded-r-lg">العنوان</th>
                 <th class="p-3">النص</th>
                 <th class="p-3">الشارة</th>
+                <th class="p-3">البنر</th>
                 <th class="p-3">الحالة</th>
                 <th class="p-3 rounded-l-lg">إجراءات</th>
               </tr>
@@ -1028,7 +1055,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.28.0 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.28.1 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1225,6 +1252,78 @@
       }
     ];
 
+    try {
+      const savedAds = JSON.parse(localStorage.getItem('netpro-ads-v1') || 'null');
+      if (Array.isArray(savedAds) && savedAds.length) adItems = savedAds;
+    } catch (e) { /* keep defaults */ }
+    function saveAds() {
+      try { localStorage.setItem('netpro-ads-v1', JSON.stringify(adItems)); }
+      catch (e) { showToast('تعذر حفظ الإعلانات محليًا: مساحة المتصفح ممتلئة، جرّب بنرًا أصغر.'); }
+    }
+    let pendingAdImage = '';
+    function showAdImagePreview(src, meta) {
+      pendingAdImage = src || '';
+      const wrap = document.getElementById('adImagePreviewWrap');
+      if (!wrap) return;
+      if (!src) { wrap.classList.add('hidden'); return; }
+      document.getElementById('adImagePreview').src = src;
+      document.getElementById('adImageMeta').textContent = meta || '';
+      wrap.classList.remove('hidden');
+    }
+    function clearPendingAdImage() {
+      showAdImagePreview('', '');
+      const f = document.getElementById('newAdImageFile'); if (f) f.value = '';
+      const u = document.getElementById('newAdImageUrl'); if (u) u.value = '';
+    }
+    function compressAdImageFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !/^image\//.test(file.type)) return reject(new Error('اختر ملف صورة صالحًا.'));
+        if (file.size > 5 * 1024 * 1024) return reject(new Error('حجم الصورة أكبر من 5 ميغابايت.'));
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, 1200 / img.naturalWidth);
+            const w = Math.max(1, Math.round(img.naturalWidth * scale));
+            const h = Math.max(1, Math.round(img.naturalHeight * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const data = canvas.toDataURL('image/jpeg', 0.82);
+            URL.revokeObjectURL(url);
+            resolve({ data, meta: `الأصل ${img.naturalWidth}×${img.naturalHeight} — حُفظ مضغوطًا ${w}×${h} بنحو ${Math.round(data.length * 3 / 4096)} كيلوبايت. المقاس الأنسب 1200×300.` });
+          } catch (err) { URL.revokeObjectURL(url); reject(err); }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('تعذر قراءة الصورة.')); };
+        img.src = url;
+      });
+    }
+    async function onAdImageFile(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const r = await compressAdImageFile(file);
+        const u = document.getElementById('newAdImageUrl'); if (u) u.value = '';
+        showAdImagePreview(r.data, r.meta);
+        showToast('جاهز البنر للمعاينة، سيُحفظ عند إضافة الإعلان.');
+      } catch (err) { input.value = ''; showToast(err.message || 'تعذر رفع الصورة.'); }
+    }
+    function onAdImageUrl(input) {
+      const url = input.value.trim();
+      if (!url) { if (!pendingAdImage.startsWith('data:')) showAdImagePreview('', ''); return; }
+      if (!/^https:\/\//i.test(url)) { showToast('أدخل رابط صورة يبدأ بـ https://'); return; }
+      const img = new Image();
+      img.onload = () => {
+        const f = document.getElementById('newAdImageFile'); if (f) f.value = '';
+        showAdImagePreview(url, `صورة من رابط بمقاس ${img.naturalWidth}×${img.naturalHeight}. المقاس الأنسب 1200×300 بنسبة 4:1.`);
+        showToast('جاهز بنر الرابط للمعاينة، سيُحفظ عند إضافة الإعلان.');
+      };
+      img.onerror = () => showToast('تعذر تحميل صورة الرابط، تحقق أنه رابط صورة مباشر.');
+      img.src = url;
+    }
+
     let currentTopAdIdx = 0;
     let adIntervalSec = 5;
     let adAutoPlay = true;
@@ -1248,7 +1347,17 @@
       if (currentTopAdIdx >= activeAds.length) currentTopAdIdx = 0;
       const ad = activeAds[currentTopAdIdx];
 
-      banner.className = `mb-5 relative rounded-2xl overflow-hidden shadow-md text-white transition-all duration-500 ${ad.bgClass}`;
+      banner.className = `mb-5 sm:-mx-3 lg:-mx-5 relative rounded-2xl overflow-hidden shadow-md text-white transition-all duration-500 ${ad.bgClass}`;
+      const adImg = document.getElementById('topAdImage');
+      const adOverlay = document.getElementById('topAdImageOverlay');
+      if (ad.image) {
+        adImg.src = ad.image; adImg.alt = ad.title || '';
+        adImg.classList.remove('hidden'); adOverlay.classList.remove('hidden');
+        banner.style.minHeight = '190px';
+      } else {
+        adImg.removeAttribute('src'); adImg.classList.add('hidden');
+        adOverlay.classList.add('hidden'); banner.style.minHeight = '';
+      }
       document.getElementById('topAdBadge').textContent = ad.badge;
       document.getElementById('topAdTitle').textContent = ad.title;
       document.getElementById('topAdDesc').textContent = ad.desc;
@@ -1359,12 +1468,14 @@
       const tbody = document.getElementById('adminAdsTableBody');
       if (!tbody) return;
       tbody.innerHTML = '';
+      const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       adItems.forEach((ad) => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td class="p-3 font-bold">${ad.title}</td>
-          <td class="p-3 text-slate-600 dark:text-slate-400 max-w-xs truncate">${ad.desc}</td>
-          <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">${ad.badge}</span></td>
+          <td class="p-3 font-bold">${esc(ad.title)}</td>
+          <td class="p-3 text-slate-600 dark:text-slate-400 max-w-xs truncate">${esc(ad.desc)}</td>
+          <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">${esc(ad.badge)}</span></td>
+          <td class="p-3">${ad.image ? `<img src="${esc(ad.image)}" alt="" class="w-24 rounded-lg object-cover border border-slate-200 dark:border-slate-700" style="aspect-ratio:4/1" />` : '<span class="text-slate-400">--</span>'}</td>
           <td class="p-3">
             <span class="px-2.5 py-1 rounded-full text-xs font-bold ${ad.active ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'}">
               ${ad.active ? 'نشط' : 'مخفي'}
@@ -1374,6 +1485,13 @@
             <button onclick="toggleAdStatus(${ad.id})" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800">
               ${ad.active ? 'إخفاء' : 'تفعيل'}
             </button>
+            <button onclick="replaceAdBannerFile(${ad.id})" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800">
+              ${ad.image ? 'استبدال البنر من الجهاز' : 'إضافة بنر من الجهاز'}
+            </button>
+            <button onclick="replaceAdBannerUrl(${ad.id})" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800">
+              بنر من رابط
+            </button>
+            ${ad.image ? `<button onclick="removeAdBanner(${ad.id})" class="px-2.5 py-1 rounded-lg border border-red-300 text-red-700 dark:text-red-300 text-xs font-bold hover:bg-red-50 dark:hover:bg-red-900/30">حذف البنر</button>` : ''}
             <button onclick="deleteAd(${ad.id})" class="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">
               حذف
             </button>
@@ -1401,13 +1519,16 @@
         targetScreen: targetVal[0],
         targetIdx: parseInt(targetVal[1], 10),
         bgClass,
+        image: pendingAdImage || '',
         active: true
       });
+      saveAds();
 
       document.getElementById('newAdTitle').value = '';
       document.getElementById('newAdDesc').value = '';
       document.getElementById('newAdBadge').value = '';
       document.getElementById('newAdCtaText').value = '';
+      clearPendingAdImage();
 
       currentTopAdIdx = 0;
       restoreTopAdBanner();
@@ -1419,6 +1540,7 @@
       const ad = adItems.find(a => a.id === id);
       if (!ad) return;
       ad.active = !ad.active;
+      saveAds();
       renderAdminAdsTable();
       renderTopAdBanner();
       restartAdTimer();
@@ -1427,11 +1549,61 @@
 
     function deleteAd(id) {
       adItems = adItems.filter(a => a.id !== id);
+      saveAds();
       currentTopAdIdx = 0;
       renderAdminAdsTable();
       renderTopAdBanner();
       restartAdTimer();
       showToast('تم حذف الإعلان بنجاح');
+    }
+
+    let replaceBannerTargetId = null;
+    function replaceAdBannerFile(id) {
+      replaceBannerTargetId = id;
+      let input = document.getElementById('replaceAdImageInput');
+      if (!input) {
+        input = document.createElement('input');
+        input.type = 'file'; input.id = 'replaceAdImageInput'; input.accept = 'image/*';
+        input.className = 'hidden';
+        input.onchange = async () => {
+          const file = input.files && input.files[0];
+          input.value = '';
+          if (!file) return;
+          try {
+            const r = await compressAdImageFile(file);
+            const ad = adItems.find(a => a.id === replaceBannerTargetId);
+            if (!ad) return;
+            ad.image = r.data; saveAds();
+            renderAdminAdsTable(); renderTopAdBanner();
+            showToast('استُبدل بنر الإعلان وحُفظ مضغوطًا.');
+          } catch (err) { showToast(err.message || 'تعذر رفع الصورة.'); }
+        };
+        document.body.appendChild(input);
+      }
+      input.click();
+    }
+    async function replaceAdBannerUrl(id) {
+      const url = window.netproPrompt ? await netproPrompt('بنر إعلاني من رابط', 'رابط صورة مباشر يبدأ بـ https:// — المقاس الأنسب 1200×300 بنسبة 4:1', 'https://example.com/banner.jpg') : null;
+      if (!url) return;
+      const clean = String(url).trim();
+      if (!/^https:\/\//i.test(clean)) { showToast('أدخل رابط صورة يبدأ بـ https://'); return; }
+      const img = new Image();
+      img.onload = () => {
+        const ad = adItems.find(a => a.id === id);
+        if (!ad) return;
+        ad.image = clean; saveAds();
+        renderAdminAdsTable(); renderTopAdBanner();
+        showToast('استُبدل بنر الإعلان برابط الصورة.');
+      };
+      img.onerror = () => showToast('تعذر تحميل صورة الرابط، تحقق أنه رابط صورة مباشر.');
+      img.src = clean;
+    }
+    function removeAdBanner(id) {
+      const ad = adItems.find(a => a.id === id);
+      if (!ad) return;
+      ad.image = ''; saveAds();
+      renderAdminAdsTable(); renderTopAdBanner();
+      showToast('حُذف بنر الإعلان وبقي الإعلان النصي.');
     }
 
     // --- Live Clock, Date & Podcast Logic ---
@@ -1484,7 +1656,7 @@
 <script src="assets/cloud.js?v=3275"></script>
 <script src="assets/hussein-design.js?v=3279"></script>
 <script>
-(function(){var PAGE="3.28.0";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+(function(){var PAGE="3.28.1";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
 async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;
 for(var port=8765;port<=8784;port++){try{var r=await fetch('http://127.0.0.1:'+port+'/api/health',{signal:AbortSignal.timeout(700)});if(!r.ok)continue;var d=await r.json();var v=d.version||d.agentVersion||'';if(v&&cmp(v,PAGE)>=0){btn.style.display='none';return}if(v){btn.textContent='⬇️ تحديث الوسيط إلى v'+PAGE;btn.style.display='';return}}catch(e){}}
 btn.style.display='';}
