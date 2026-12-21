@@ -1487,7 +1487,9 @@ injectTicketsTab();
    "<label class='text-sm font-bold'>الرقم الضريبي (اختياري)<input id='finTax' dir='ltr' maxlength='15' value='"+esc(saved.tax||"")+"' placeholder='3xxxxxxxxxxxxx3' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
    "<label class='text-sm font-bold'>آيبان التحويل البنكي<input id='finIban' dir='ltr' value='"+esc(saved.iban||"")+"' placeholder='SA…' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
    "<label class='text-sm font-bold'>محفظة رقمية 1 (اسمها + رقم الجوال)<input id='finW1' value='"+esc(saved.w1||"")+"' placeholder='مثال: برق 05xxxxxxxx' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
-   "<label class='text-sm font-bold'>محفظة رقمية 2 (اسمها + رقم الجوال)<input id='finW2' value='"+esc(saved.w2||"")+"' placeholder='مثال: STC Pay 05xxxxxxxx' class='mt-1 w-full px-3 py-2 rounded-lg border'></label></div>"+
+   "<label class='text-sm font-bold'>محفظة رقمية 2 (اسمها + رقم الجوال)<input id='finW2' value='"+esc(saved.w2||"")+"' placeholder='مثال: STC Pay 05xxxxxxxx' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
+   "<label class='text-sm font-bold'>السجل التجاري (اختياري)<input id='finCr' dir='ltr' value='"+esc(saved.cr||"")+"' placeholder='10 أرقام' class='mt-1 w-full px-3 py-2 rounded-lg border'></label>"+
+   "<label class='text-sm font-bold'>العنوان الوطني (اختياري)<input id='finAddress' value='"+esc(saved.address||"")+"' placeholder='المدينة — الحي — الشارع' class='mt-1 w-full px-3 py-2 rounded-lg border'></label></div>"+
    "<div id='finPreview' class='mt-3 text-sm font-bold'></div>"+
    "<button id='finSave' class='mt-3 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>حفظ الإعدادات المالية</button>";
   host.appendChild(div);
@@ -1500,7 +1502,8 @@ injectTicketsTab();
    if(tax&&!/^3\d{13}3$/.test(tax)){toast("الرقم الضريبي غير صحيح؛ لم يُحفظ");return}
    var iban=$("finIban").value.replace(/\s/g,"").toUpperCase();
    if(iban&&!/^SA\d{22}$/.test(iban)){toast("الآيبان السعودي غير صحيح (SA + 22 رقمًا)؛ لم يُحفظ");return}
-   localStorage.setItem("netpro-finance",JSON.stringify({tax:tax,iban:iban,w1:$("finW1").value.trim(),w2:$("finW2").value.trim()}));
+   var prev={};try{prev=JSON.parse(localStorage.getItem("netpro-finance")||"{}")}catch(e){}
+   localStorage.setItem("netpro-finance",JSON.stringify(Object.assign(prev,{tax:tax,iban:iban,w1:$("finW1").value.trim(),w2:$("finW2").value.trim(),cr:$("finCr")?$("finCr").value.trim():"",address:$("finAddress")?$("finAddress").value.trim():""})));
    toast("حُفظت الإعدادات المالية");preview();};
  })();
  /* auth listener registered at load below */
@@ -1652,7 +1655,8 @@ document.addEventListener("DOMContentLoaded",function(){setTimeout(loadFinPublic
    b.parentNode.insertBefore(lab,b);}
   var orig=b.onclick;b.onclick=function(){if(orig)orig();
    var data={name:($("finName")?$("finName").value.trim():""),tax:$("finTax").value.trim(),
-    iban:$("finIban").value.replace(/\s/g,"").toUpperCase(),w1:$("finW1").value.trim(),w2:$("finW2").value.trim()};
+    iban:$("finIban").value.replace(/\s/g,"").toUpperCase(),w1:$("finW1").value.trim(),w2:$("finW2").value.trim(),
+    cr:$("finCr")?$("finCr").value.trim():"",address:$("finAddress")?$("finAddress").value.trim():""};
    try{var cur=JSON.parse(localStorage.getItem("netpro-finance")||"{}");
     localStorage.setItem("netpro-finance",JSON.stringify(Object.assign(cur,data)));}catch(e){}
    window._finPublic=data;
@@ -1708,6 +1712,8 @@ window.invoiceHtml=function(inv){
  "<div style='font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:4px'>"+
  headRow("اسم المنشأة:",esc(seller))+
  headRow("الرقم الضريبي:",tax?"<span dir='ltr'>"+esc(tax)+"</span>":"غير مفعّل حالياً")+
+ (fin.cr?headRow("السجل التجاري:","<span dir='ltr'>"+esc(fin.cr)+"</span>"):"")+
+ (fin.address?headRow("العنوان الوطني:",esc(fin.address)):"")+
  headRow("رقم الفاتورة والتاريخ:","<span dir='ltr'>"+esc(inv.invoiceNo)+"</span> • "+esc(fmtDateOnly(inv.issuedAt||new Date())))+
  headRow("العميل:",esc(inv.customerName||inv.email||"--"))+
  (inv.email?headRow("البريد الإلكتروني:","<span dir='ltr'>"+esc(inv.email)+"</span>"):"")+
@@ -2078,6 +2084,7 @@ window.openSubscriberManager=function(btn){
  showScreen("s8",btn||document.querySelector(".nav-btn[data-screen='s8']"));
  setTimeout(function(){
   showAdminTab("tab-subscribers",document.querySelectorAll(".admin-tab-btn")[1]);},120);};
+window.loadAdmin=loadAdmin;window.planSettings=planSettings;
 document.addEventListener("DOMContentLoaded",function(){
  injectSubscriberManager();renderAllServices("");
  var _ss=window.showScreen;
