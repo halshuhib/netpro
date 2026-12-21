@@ -1606,7 +1606,11 @@ function notifyPortalSubscriptionActivated(order){
 }
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_NEW_ORDER')syncOrdersFromPortal();});
 window.addEventListener('storage',e=>{if(e.key===SHARED_KEYS.ORDERS)syncOrdersFromPortal();});
-document.addEventListener('DOMContentLoaded',()=>{syncOrdersFromPortal();publishPaymentAccountsToPortal();});
+document.addEventListener('DOMContentLoaded',()=>{syncOrdersFromPortal();
+ // Recovery: if own state lost its banks but portal key still has accounts, restore them instead of overwriting with [].
+ try{if(!(state.banks||[]).length){const saved=JSON.parse(localStorage.getItem(SHARED_KEYS.ACCOUNTS)||'[]');
+  if(saved.length){state.banks=saved;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(typeof renderAll==='function')renderAll();}}}catch(e){}
+ publishPaymentAccountsToPortal();});
 </script>
 </body>
 </html>
