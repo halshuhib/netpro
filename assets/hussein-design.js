@@ -662,7 +662,7 @@ window.realTrial=function(){
    status:"trial",trialEndsAt:end.toISOString(),autoRenew:false}).then(function(){return u;});})
  .then(function(u){authMsg("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة",true);applyRole(u);goDashboard();return loadAccount(u);})
  .catch(function(e){authMsg("تعذر تفعيل التجربة: "+cloud().errAr(e));});};
-// v3.28.29 diagnostics: every cloud failure is named (operation + source +
+// v3.28.30 diagnostics: every cloud failure is named (operation + source +
 // reason code) for the Administrator and kept in a local admin-only log,
 // instead of a generic "unexpected error" that hides the real cause.
 window._npDiag=[];
@@ -708,7 +708,12 @@ function loadAccount(u){
     $("kpiPlanDays").textContent=days==null?"--":days+" يوم";
     if($("kpiPlanNote"))$("kpiPlanNote").textContent="باقتك: "+(sub.plan||"--")+" — تجديد تلقائي: "+(sub.autoRenew?"مفعّل":"معطل");
    }
-   if($("accountInfo"))$("accountInfo").textContent=u.email+" — "+(sub?(sub.plan||"")+" / "+(sub.status||""):"لا ملف اشتراك بعد");
+   if($("accountInfo"))$("accountInfo").innerHTML=esc(u.email)+(sub?
+    "<br><strong>باقتي الحالية: "+esc(planAr(sub.plan))+"</strong> — الحالة: "+
+    esc(sub.blocked||sub.status==="blocked"?"محظور":sub.status==="active"?"نشطة":sub.status==="trial"?"تجربة مجانية":sub.status||"--")+
+    "<br>البداية: "+esc(fmtDateOnly(sub.startsAt))+" — الانتهاء: "+esc(fmtDateOnly(sub.endsAt||sub.trialEndsAt))+
+    " — التجديد التلقائي: "+(sub.autoRenew?"مفعّل":"معطل")
+    :" — لا ملف اشتراك بعد");
    if(sub){if($("accountName"))$("accountName").value=sub.name||"";
     if($("accountPhone"))$("accountPhone").value=sub.phone||"";
     if($("accountAutoRenew"))$("accountAutoRenew").checked=!!sub.autoRenew;}
@@ -728,9 +733,20 @@ function loadAccount(u){
   .catch(function(e){toast(npErrText("تعذر جلب سجل اشتراكك من قاعدة البيانات (مستند subscribers)",e)+
    " بقية حسابك يعمل؛ إن تكرر الأمر أرسل رمز الخطأ للدعم داخل المنصة.");});
  var reqJob=Promise.resolve().then(function(){return cloud().myRequests(u.uid);})
-  .then(function(rs){if($("myRequests"))
-   $("myRequests").innerHTML=rs.length?"<strong>طلباتي:</strong> "+rs.map(function(r){
-    return esc(r.plan)+" ("+esc(r.status)+")";}).join("، "):"لا طلبات اشتراك بعد.";})
+  .then(function(rs){window._myReqs=rs||[];if($("myRequests"))
+   $("myRequests").innerHTML="<strong>اشتراكاتي وفواتيري:</strong>"+
+   (rs.length?rs.slice().reverse().map(function(r){
+    var st=r.status==="approved"||r.status==="paid"?"معتمدة — مفعّلة":r.status==="rejected"?"⛔ ملغاة":"بانتظار تأكيد التحويل واعتماد الإدارة";
+    return "<div class='border rounded-lg p-3 mt-2'><strong>"+esc(planAr(r.plan))+" — "+
+     esc(r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري")+"</strong> — "+st+
+     "<br>رقم الفاتورة: <span dir='ltr'>"+esc(r.invoiceNo||"--")+"</span> — المبلغ: "+fmtPrice(Number(r.price)||0)+" ر.س"+
+     (r.paymentProvider?" — وسيلة الدفع: "+esc(r.paymentProvider):"")+
+     "<br>تاريخ الطلب: "+esc(fmtDateOnly(r.createdAt))+
+     (r.startsAt?" — بداية الاشتراك: "+esc(fmtDateOnly(r.startsAt)):"")+
+     (r.endsAtPlanned?" — الانتهاء: "+esc(fmtDateOnly(r.endsAtPlanned)):"")+
+     (r.status==="rejected"?"<br><strong style='color:#e11d48'>⛔ فاتورة ملغاة</strong> — السبب: "+esc(r.cancelReason||"إلغاء الطلب")+" — التاريخ: "+esc(fmtDateOnly(r.cancelledAt||r.decidedAt))+" — بواسطة: "+esc(r.cancelledBy||"الإدارة"):"")+
+     "<br><button onclick=\"printMyInvoice('"+esc(r.id)+"')\" class='mt-2 px-4 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-bold'>طباعة / حفظ الفاتورة PDF</button></div>";
+   }).join(""):"<p class='text-sm text-slate-500 mt-1'>لا اشتراكات أو فواتير بعد؛ ستظهر هنا فور طلبك باقة.</p>");})
   .catch(function(e){if($("myRequests"))$("myRequests").textContent=
    "تعذر جلب طلبات اشتراكك: "+cloud().errAr(e);});
  try{loadMail();}catch(e){}
@@ -898,7 +914,7 @@ window.applyCoupon=function(){
 // v3.28.27: two wallets may share one mobile number (e.g. default Barq +
 // STCPay). Dedupe by provider+number, never by number alone, or the second
 // wallet silently disappears. Default account first, labelled, preselected.
-// v3.28.29 account logos: admin-uploaded image (small data URI) or a clear
+// v3.28.30 account logos: admin-uploaded image (small data URI) or a clear
 // provider-initials badge in a distinct colour. Never an empty square, and
 // the initials badge is not claimed to be the official logo.
 function payLogoHtml(a,size){
@@ -982,7 +998,7 @@ window.publishPaymentAccountsToCloud=function(){
     logo:/^data:image\//.test(String(a.logo||""))&&String(a.logo).length<120000?a.logo:""};});
   if(!accounts.length)return Promise.resolve(false);
   var want=JSON.stringify(accounts);
-  // v3.28.29: never trust a local "already published" flag. Read the cloud
+  // v3.28.30: never trust a local "already published" flag. Read the cloud
   // document, publish only when it actually differs, then re-read to verify
   // the wallets really arrived before claiming success.
   return cloud().getPricing().then(function(p){
@@ -1094,6 +1110,18 @@ function loadAdmin(){
    toast("وصلت بيانات الإدارة، لكن تعذر عرض قسم "+renderErrors.join(" و")+
     " بسبب صيغة أحد السجلات؛ بقية الأقسام تعمل، وأبلغ الدعم باسم القسم.");
   }
+  // v3.28.30: cloud requests reach finance.html on the admin device too,
+  // not only orders created in this same browser.
+  try{var localOrders=JSON.parse(localStorage.getItem("netpro_pending_orders")||"[]");
+   var byId={};localOrders.forEach(function(o){byId[o.id]=o;});
+   reqs.forEach(function(r){byId[r.id]={id:r.id,date:fmtDateOnly(r.createdAt),
+    customerName:r.customerName||r.email||"",phone:r.phone||"",packageId:r.plan||"",
+    packageName:planAr(r.plan),amount:Number(r.price)||0,discountCode:r.coupon||"",
+    bankName:r.paymentProvider||"تحويل بنكي / محفظة رقمية",transferRef:r.invoiceNo||"بانتظار المرجع",
+    status:(r.status==="approved"||r.status==="paid")?"confirmed":r.status==="rejected"?"rejected":"pending"};});
+   localStorage.setItem("netpro_pending_orders",JSON.stringify(Object.values(byId)));
+   var ff=document.getElementById("finance-iframe");
+   if(ff&&ff.contentWindow)ff.contentWindow.postMessage({type:"NETPRO_NEW_ORDER"},location.origin);}catch(e){}
   if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
  });}
 // Arabic news + daily tip injected in same design language
@@ -1643,7 +1671,11 @@ window.renderFinance=function(subs,reqs,ledger){
      (Number(r.discountAmount)>0?" − كود خصم "+fmtPrice(Number(r.discountAmount)):"")+
      (Number(r.creditAmount)>0?" − فرق أيام متبقية "+fmtPrice(Number(r.creditAmount)):"")+
      " + ضريبة مستخرجة "+fmtPrice(v.vat)+" = <strong>"+fmtPrice(Number(r.price)||0)+" ر.س</strong></span></div>";}).join("")
-   :"<p class='text-sm text-slate-500'>لا فواتير بعد؛ تُصدر تلقائيًا عند اعتماد طلب سداد. الضريبة بالرقم الضريبي الصحيح فقط، وفارغ يعني لا ضريبة.</p>")+"</div>"+
+   :"<p class='text-sm text-slate-500'>لا فواتير معتمدة بعد؛ تُصدر تلقائيًا عند اعتماد طلب سداد. الضريبة بالرقم الضريبي الصحيح فقط، وفارغ يعني لا ضريبة.</p>")+
+  (reqs.filter(function(r){return r.status==="rejected";}).length?
+   "<h4 class='font-bold mt-3'>فواتير ملغاة (موسومة — لا تُحذف ولا تُحتسب إيرادًا)</h4>"+
+   reqs.filter(function(r){return r.status==="rejected";}).map(function(r){
+    return "<div class='border border-red-300 rounded-lg p-3 text-sm'><strong style='color:#e11d48'>⛔ ملغاة</strong> — فاتورة <span dir='ltr'>"+esc(r.invoiceNo||"--")+"</span> — "+esc(r.email||"")+" — "+esc(planAr(r.plan))+" — "+fmtPrice(Number(r.price)||0)+" ر.س<br>السبب: "+esc(r.cancelReason||"إلغاء الطلب")+" — التاريخ: "+esc(fmtDateOnly(r.cancelledAt||r.decidedAt))+" — بواسطة: "+esc(r.cancelledBy||"الإدارة")+"</div>";}).join(""):"")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>المصروفات</h3>"+
   "<div class='grid grid-cols-1 sm:grid-cols-3 gap-3'><input id='expTitle' placeholder='بند المصروف' class='px-3 py-2 rounded-lg border text-sm'>"+
   "<input id='expAmount' type='number' min='0' step='0.01' placeholder='المبلغ ر.س' class='px-3 py-2 rounded-lg border text-sm'>"+
@@ -1667,35 +1699,82 @@ window.toggleBlockSubscriber=async function(uid,block){
    status:block?"blocked":(sub.plan&&sub.plan!=="trial"?"active":"trial")})
  .then(function(){toast(block?"حُظر المشترك «"+who+"» فعليًا":"فُك حظر المشترك «"+who+"» فعليًا");return loadAdmin();})
  .catch(function(e){toast("تعذر تنفيذ الحظر: "+cloud().errAr(e));});};
+
+// v3.28.30: subscriber prints own invoice from own requests only.
+window.printMyInvoice=function(id){
+ var r=(window._myReqs||[]).filter(function(x){return x.id===id;})[0];
+ if(!r){toast("لم تُوجد هذه الفاتورة في حسابك؛ حدّث الصفحة وحاول مرة أخرى");return;}
+ var sub=window._mySub||{};
+ showInvoice({invoiceNo:r.invoiceNo||"--",issuedAt:parseDateValue(r.decidedAt||r.createdAt)||new Date(),
+  customerName:r.customerName||sub.name||r.email||"",email:r.email||"",
+  planName:planAr(r.plan),periodAr:r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري",
+  basePrice:Number(r.basePrice)||Number(r.price)||0,discountAmount:Number(r.discountAmount)||0,
+  coupon:r.coupon||"",creditAmount:Number(r.creditAmount)||0,remainingDays:r.remainingDays||0,
+  total:Number(r.price)||0,status:r.status,paymentProvider:r.paymentProvider||null,
+  cancelReason:r.cancelReason||"",cancelledAt:r.cancelledAt||r.decidedAt||null,cancelledBy:r.cancelledBy||""});};
+// v3.28.30: ONE activation path. Approving payment anywhere (portal
+// finance tab or finance.html «تأكيد الحوالة») must move the subscriber
+// to the bought plan in the cloud, record revenue once, and issue the
+// invoice number — local-only confirmation was the reported break.
+window.activatePaidRequest=function(req){
+ if(!req||!req.tenantId||!req.plan)return Promise.reject(new Error("بيانات الطلب ناقصة (لا مشترك أو لا باقة)"));
+ var days=req.billingPeriod==="annual"?365:req.billingPeriod==="weekly"?7:30;
+ var subRec=(window._adminData&&window._adminData.subs||[]).filter(function(x){return x.id===req.tenantId;})[0];
+ var prevEnd=subRec?parseDateValue(subRec.endsAt||subRec.expiresAt):null;
+ var startMs=req.startsAt&&parseDateValue(req.startsAt)?parseDateValue(req.startsAt).getTime()
+  :(req.kind==="renew"&&prevEnd&&prevEnd.getTime()>Date.now()?prevEnd.getTime():Date.now());
+ var endMs=req.endsAtPlanned&&parseDateValue(req.endsAtPlanned)?parseDateValue(req.endsAtPlanned).getTime():startMs+days*864e5;
+ var _pfx="NP";try{_pfx=(JSON.parse(localStorage.getItem("netpro-finance")||"{}").invPrefix||"NP")}catch(e){}
+ var invoiceNo=req.invoiceNo||(_pfx+"-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase());
+ var stage="تحديث حالة الطلب";
+ return cloud().updateRequest(req.id,{status:"approved",decidedAt:new Date().toISOString(),
+   paymentConfirmedAt:new Date().toISOString(),invoiceNo:invoiceNo,
+   startsAt:new Date(startMs).toISOString(),endsAtPlanned:new Date(endMs).toISOString()})
+ .then(function(){stage="تفعيل باقة المشترك";
+  return cloud().updateSubscriber(req.tenantId,{plan:req.plan,status:"active",blocked:false,
+   email:req.email||(subRec&&subRec.email)||"",name:req.customerName||(subRec&&subRec.name)||"",
+   startsAt:new Date(startMs).toISOString(),endsAt:new Date(endMs).toISOString()});})
+ .then(function(){stage="تسجيل الإيراد في السجل المالي";
+  var led=(window._adminData&&window._adminData.ledger)||null;
+  var check=led?Promise.resolve(led):cloud().listLedger();
+  return check.then(function(rows){
+   if((rows||[]).some(function(e){return e.requestId===req.id&&e.type==="income";}))return null;
+   return cloud().addLedger({type:"income",title:"اشتراك "+planAr(req.plan),amount:Number(req.price)||0,
+    email:req.email||"",requestId:req.id,invoiceNo:invoiceNo});});})
+ .then(function(){
+  try{var orders=JSON.parse(localStorage.getItem("netpro_pending_orders")||"[]")
+   .map(function(o){return o.id===req.id?Object.assign({},o,{status:"confirmed"}):o;});
+   localStorage.setItem("netpro_pending_orders",JSON.stringify(orders));}catch(e){}
+  try{cloud().notify({toUid:req.tenantId,title:"تأكد الدفع وفُعّلت باقتك ✅",
+   body:"فُعّلت باقة "+planAr(req.plan)+" حتى "+fmtDateOnly(new Date(endMs).toISOString())+
+   ". فاتورتك "+invoiceNo+" في حسابك: اشتراكاتي وفواتيري."}).catch(function(){});}catch(e){}
+  return{invoiceNo:invoiceNo,endsAt:new Date(endMs).toISOString()};})
+ .catch(function(e){e._stage=stage;throw e;});};
 window.decideRequest=async function(id,approve){
  var req=(window._adminData&&window._adminData.reqs||[]).filter(function(r){return r.id===id;})[0];if(!req)return;
  if(approve&&(!req.tenantId||!req.plan)){toast("تعذر الاعتماد: بيانات الطلب ناقصة (لا مشترك أو لا باقة)؛ أبلغ الدعم داخل المنصة");return;}
- if(!await netproConfirm(approve?"اعتماد سداد":"رفض طلب",
+ if(!await netproConfirm(approve?"اعتماد سداد":"رفض وإلغاء طلب",
    approve?"اعتماد سداد "+(req.email||"")+" بمبلغ "+fmtPrice(Number(req.price)||0)+" ر.س وتفعيل باقة "+planAr(req.plan)+"؟ لا تعتمد إلا بعد استلام التحويل فعليًا."
-          :"رفض طلب "+(req.email||"")+"؟ سيظهر للمشترك أن الطلب مرفوض.",
-   approve?"اعتماد وتفعيل":"رفض الطلب",!approve))return;
- var stage="تحديث حالة الطلب";
- var _pfx="NP";try{_pfx=(JSON.parse(localStorage.getItem("netpro-finance")||"{}").invPrefix||"NP")}catch(e){}
- var invoiceNo=req.invoiceNo||(_pfx+"-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase());
- var job=cloud().updateRequest(id,{status:approve?"approved":"rejected",decidedAt:new Date().toISOString(),
-   invoiceNo:approve?invoiceNo:(req.invoiceNo||null)});
- if(approve){var days=req.billingPeriod==="annual"?365:req.billingPeriod==="weekly"?7:30;
-  var subRec=(window._adminData&&window._adminData.subs||[]).filter(function(x){return x.id===req.tenantId;})[0];
-  var prevEnd=subRec?parseDateValue(subRec.endsAt||subRec.expiresAt):null;
-  var startMs=req.startsAt&&parseDateValue(req.startsAt)?parseDateValue(req.startsAt).getTime()
-    :(req.kind==="renew"&&prevEnd&&prevEnd.getTime()>Date.now()?prevEnd.getTime():Date.now());
-  var endMs=req.endsAtPlanned&&parseDateValue(req.endsAtPlanned)?parseDateValue(req.endsAtPlanned).getTime():startMs+days*864e5;
-  job=job.then(function(){stage="تفعيل باقة المشترك";
-    // Upsert with identity fields: a missing subscriber profile doc used
-    // to fail approval entirely with a generic NP-DB-02.
-    return cloud().updateSubscriber(req.tenantId,{plan:req.plan,status:"active",blocked:false,
-     email:req.email||(subRec&&subRec.email)||"",name:req.customerName||(subRec&&subRec.name)||"",
-     startsAt:new Date(startMs).toISOString(),endsAt:new Date(endMs).toISOString()});})
-   .then(function(){stage="تسجيل الإيراد في السجل المالي";
-    return cloud().addLedger({type:"income",title:"اشتراك "+planAr(req.plan),amount:Number(req.price)||0,
-     email:req.email||"",requestId:id,invoiceNo:invoiceNo});});}
- job.then(function(){toast(approve?"اعتُمد السداد وفُعّلت الباقة وسُجل الإيراد والفاتورة فعليًا":"رُفض الطلب");return loadAdmin();})
- .catch(function(e){toast("تعذر التنفيذ عند خطوة «"+stage+"»: "+cloud().errAr(e));});};
+          :"رفض طلب "+(req.email||"")+"؟ ستُوسم فاتورته "+(req.invoiceNo||"")+" بأنها «ملغاة» بختم واضح وسبب وتاريخ، ولن تُحذف ولن تُحتسب إيرادًا ولا يمكن إعادة تفعيلها؛ أي طلب جديد بفاتورة جديدة برقم جديد.",
+   approve?"اعتماد وتفعيل":"رفض ووسم الفاتورة ملغاة",!approve))return;
+ if(approve){
+  return activatePaidRequest(req)
+   .then(function(r){toast("اعتُمد السداد وفُعّلت باقة "+planAr(req.plan)+" للمشترك وسُجل الإيراد والفاتورة "+r.invoiceNo+" فعليًا");return loadAdmin();})
+   .catch(function(e){toast("تعذر التنفيذ عند خطوة «"+(e._stage||"الاعتماد")+"»: "+cloud().errAr(e));});
+ }
+ // v3.28.30 Hussein rule: cancelling an order stamps its invoice
+ // «ملغاة» forever — never deleted, never revenue, never reactivated.
+ cloud().updateRequest(id,{status:"rejected",decidedAt:new Date().toISOString(),
+   invoiceStatus:"cancelled",cancelledAt:new Date().toISOString(),
+   cancelReason:"رفض/إلغاء من الإدارة قبل اعتماد السداد",cancelledBy:"Administrator"})
+  .then(function(){
+   try{var orders=JSON.parse(localStorage.getItem("netpro_pending_orders")||"[]")
+    .map(function(o){return o.id===id?Object.assign({},o,{status:"rejected"}):o;});
+    localStorage.setItem("netpro_pending_orders",JSON.stringify(orders));}catch(e){}
+   try{cloud().notify({toUid:req.tenantId,title:"أُلغي طلبك ووُسمت فاتورته ملغاة",
+    body:"فاتورة "+(req.invoiceNo||"")+" ملغاة ولا تصلح للإثبات؛ أنشئ طلبًا جديدًا بفاتورة جديدة إن رغبت."}).catch(function(){});}catch(e){}
+   toast("رُفض الطلب ووُسمت فاتورته «ملغاة» دون حذف");return loadAdmin();})
+  .catch(function(e){toast("تعذر رفض الطلب: "+cloud().errAr(e));});};
 window.addExpense=function(){
  var t=$("expTitle").value.trim(),a=Number($("expAmount").value);
  if(!t||!(a>0)){toast("أكمل بند المصروف ومبلغًا أكبر من صفر");return;}
@@ -1946,7 +2025,10 @@ window.invoiceHtml=function(inv){
  "<div style='border-bottom:1px solid #e2e8f0;padding-bottom:12px'>"+
  "<h2 style='margin:0;font-size:18px'>"+(tax?"فاتورة ضريبية مبسطة":"إيصال اشتراك إلكتروني (الضريبة غير مفعّلة)")+(cancelled?" — ⛔ ملغية":"")+"</h2>"+
  "<p style='margin:4px 0;color:#64748b;font-size:12px'>"+(tax?"فاتورة ضريبية مبسطة برقم ضريبي ورمز QR":"إيصال اشتراك دون ضريبة قيمة مضافة")+"</p></div>"+
- (cancelled?"<div style='background:#e11d48;color:#fff;border-radius:12px;padding:12px;text-align:center;font-weight:900;margin-top:12px'>⛔ هذه الفاتورة ملغية — مرتجعة ولا تصلح للإثبات أو الاستخدام</div>":"")+
+ (cancelled?"<div style='background:#e11d48;color:#fff;border-radius:12px;padding:12px;text-align:center;font-weight:900;margin-top:12px'>⛔ فاتورة ملغاة — لا تصلح للإثبات أو الاستخدام ولا تُحتسب إيرادًا"+
+  (inv.cancelReason?"<br><span style='font-size:12px'>السبب: "+esc(inv.cancelReason)+"</span>":"")+
+  (inv.cancelledAt?"<br><span style='font-size:12px'>تاريخ الإلغاء: "+esc(fmtDateOnly(inv.cancelledAt))+"</span>":"")+
+  (inv.cancelledBy?"<br><span style='font-size:12px'>ألغاها: "+esc(inv.cancelledBy)+"</span>":"")+"</div>":"")+
  (pending?"<div style='background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:12px;padding:12px;text-align:center;font-weight:900;margin-top:12px'>⏳ طلبك قيد المراجعة — سيتم التفعيل خلال 24 ساعة حداً أقصى بعد تأكيد التحويل</div>":"")+
  "<div style='font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-top:12px;display:grid;gap:4px'>"+
  headRow("اسم المنشأة:",esc(seller))+
@@ -2380,6 +2462,13 @@ window.addEventListener('storage',function(e){
 setTimeout(function(){if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();},6000);
 window.addEventListener('message',function(e){
  if(e.origin!==location.origin||!e.data||e.data.type!=='NETPRO_SUBSCRIPTION_ACTIVATED')return;
- toast("فُعّل اشتراك "+(e.data.payload.customerName||'')+" في النظام المالي؛ حدّثت البوابة حالته");
- if(window.loadAdmin)loadAdmin();});
+ var orderId=e.data.payload&&e.data.payload.orderId;
+ if(currentRole!=="admin"||!orderId){if(window.loadAdmin)loadAdmin();return;}
+ toast("جارٍ تفعيل اشتراك "+(e.data.payload.customerName||'')+" في حسابه سحابيًا…");
+ cloud().allRequests().then(function(reqs){
+  var req=(reqs||[]).filter(function(r){return r.id===orderId;})[0];
+  if(!req)throw new Error("لم يُوجد طلب الاشتراك السحابي المقابل؛ اعتمد الطلب من الإدارة المالية في البوابة");
+  return activatePaidRequest(req);})
+ .then(function(r){toast("فُعّلت الباقة في حساب المشترك فعليًا وسُجلت الفاتورة "+r.invoiceNo);return loadAdmin();})
+ .catch(function(err){toast("تعذر تفعيل الاشتراك عند خطوة «"+(err._stage||"التفعيل")+"»: "+cloud().errAr(err));});});
 })();

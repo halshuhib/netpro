@@ -1,4 +1,4 @@
-// v3.28.29: stale tab must not keep old build; publish verifies cloud;
+// v3.28.30: stale tab must not keep old build; publish verifies cloud;
 // account logos (uploaded or initials badge) in admin card + payment form.
 const fs=require("fs"),assert=require("assert");
 const idx=fs.readFileSync("index.html","utf8");
@@ -6,14 +6,14 @@ const hd=fs.readFileSync("assets/hussein-design.js","utf8");
 const fin=fs.readFileSync("finance.html","utf8");
 const sw=fs.readFileSync("sw.js","utf8");
 const health=JSON.parse(fs.readFileSync("health.json","utf8"));
-assert.strictEqual(health.version,"3.28.29","health version");
+assert.strictEqual(health.version,"3.28.30","health version");
 assert(idx.includes('window.__NP_PAGE_VERSION=PAGE')&&idx.includes("np-force-update"),
   "forced update guard missing");
 assert(idx.includes("updateViaCache:'none'")&&idx.includes("controllerchange"),
   "SW update wiring missing");
-assert(idx.includes("assets/hussein-design.js?v=32829")&&idx.includes("finance.html?v=3319"),
+assert(idx.includes("assets/hussein-design.js?v=32830")&&idx.includes("finance.html?v=3320"),
   "asset cache-bust missing");
-assert(sw.includes("netpro-shell-v3.28.29")&&sw.includes("ignoreSearch"),
+assert(sw.includes("netpro-shell-v3.28.30")&&sw.includes("ignoreSearch"),
   "SW shell stale");
 assert(hd.includes("npDiag")&&hd.includes("رمز السبب"),
   "named diagnostics missing");
