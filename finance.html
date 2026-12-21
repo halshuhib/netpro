@@ -1212,7 +1212,7 @@
                     <td class="px-5 py-3.5">${getStatusBadge(inv.status)}${inv.status!=='paid'&&inv.status!=='rejected'?(inv.transferConfirmedAt?'<div class="text-xs font-bold text-amber-700 mt-1">أكّد المشترك التحويل — بانتظار اعتمادك (لا يُرفض تلقائيًا)</div>':inv.paymentDeadlineAt?'<div class="text-xs font-bold text-amber-700 mt-1">مهلة تأكيد التحويل حتى '+String(inv.paymentDeadlineAt).slice(0,16).replace('T',' ')+'</div>':''):''}</td>
                     <td class="px-5 py-3.5 text-center sticky left-0 bg-white shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.25)]">
                         <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                            ${inv.status === 'rejected' ? `<button onclick="approveWithNewRequestFin('${inv.portalOrderId||inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="الفاتورة الملغاة لا تُعاد تفعيلها؛ ينشئ طلبًا وفاتورة جديدين ثم يعتمدهما">اعتماد بطلب جديد</button>` : (inv.status !== 'paid') ? `<button onclick="confirmTransfer('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="تحقق من وصول المبلغ في حسابك/محفظتك ثم اعتمد وفعّل">اعتماد وتفعيل</button>` : ''}
+                            ${inv.status === 'rejected' ? `<button onclick="approveWithNewRequestFin('${inv.portalOrderId||inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="الفاتورة الملغاة لا تُعاد تفعيلها؛ ينشئ طلبًا وفاتورة جديدين ثم يعتمدهما">اعتماد بطلب جديد</button>` : (inv.status !== 'paid') ? `<button onclick="confirmTransfer('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="تحقق من وصول المبلغ في حسابك/محفظتك ثم اعتمد وفعّل">اعتماد وتفعيل</button>` : `<button onclick="resendActivation('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="إن لم تُفعّل باقة المشترك في حسابه أعد إرسال التفعيل إلى البوابة">تفعيل في حساب المشترك</button>`}
                             <button onclick="previewInvoice('${inv.id}')" class="px-2.5 py-1.5 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded-lg"><i class="fa-solid fa-print"></i></button>
                         </div>
                     </td>
@@ -1310,8 +1310,11 @@
             if (sub) sub.status = 'active';
             createJournalForInvoice(inv);
             saveState(); renderAll();
+            const _inPortal=!!(window.parent&&window.parent!==window);
             if(typeof notifyPortalSubscriptionActivated==='function')notifyPortalSubscriptionActivated(inv);
-            showToast(`تم تأكيد استلام الحوالة للفاتورة ${inv.id} وتفعيل الاشتراك وتوليد القيد!`);
+            showToast(_inPortal
+              ? `تم تأكيد استلام الحوالة للفاتورة ${inv.id} وتوليد القيد، وأُرسل التفعيل إلى البوابة؛ انتظر رسالة «فُعّلت الباقة في حساب المشترك»`
+              : `تم تأكيد الاستلام محليًا فقط للفاتورة ${inv.id}؛ افتح النظام المالي من داخل بوابة NetPro بحساب المدير ليُفعّل اشتراك المشترك سحابيًا`, _inPortal?'success':'error');
         }
 
         function createJournalForInvoice(inv) {
@@ -1809,6 +1812,13 @@ function approveWithNewRequestFin(orderId){
     window.parent.postMessage({type:'NETPRO_APPROVE_NEW_REQUEST',payload:{orderId:orderId}},location.origin);
     showToast('أُرسل طلب الاعتماد بطلب جديد إلى البوابة؛ أكّد في النافذة التالية وانتظر رسالة النجاح');
   }else showToast('افتح النظام المالي من داخل بوابة NetPro لاعتماد طلب جديد','error');
+}
+function resendActivation(invId){
+  const inv=state.invoices.find(i=>i.id===invId);
+  if(!inv)return;
+  if(!(window.parent&&window.parent!==window)){showToast('افتح النظام المالي من داخل بوابة NetPro بحساب المدير ليُفعّل اشتراك المشترك سحابيًا','error');return;}
+  notifyPortalSubscriptionActivated(inv);
+  showToast('أُعيد إرسال التفعيل إلى البوابة؛ انتظر رسالة «فُعّلت الباقة في حساب المشترك»');
 }
 function notifyPortalSubscriptionActivated(order){
   try{

@@ -1124,6 +1124,11 @@ function loadAdmin(){
       tickets=npList(results[2].value),models=npList(results[3].value),
       ledger=npList(results[4].value);
   window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};
+ // v3.28.36: receipt confirmed locally in finance.html but cloud request
+ // still pending (lost postMessage / standalone finance) must activate.
+ if(window.reconcileLocallyConfirmed)reconcileLocallyConfirmed(reqs).then(function(n){
+  if(n){toast("فُعّلت "+n+" باقة كان تأكيد استلامها مسجلًا محليًا ولم يصل حساب المشترك؛ الآن مفعلة سحابيًا");
+   if(window.renderFinance)renderFinance(allSubs,reqs,ledger);}}).catch(function(){});
  if(window.expireUnpaidRequests)expireUnpaidRequests(reqs).then(function(n){
   if(n&&window.renderFinance)renderFinance(allSubs,reqs,ledger);}).catch(function(){});
   var _incFields={},_incCount=0;
@@ -1865,6 +1870,7 @@ window.activatePaidRequest=function(req){
  var invoiceNo=req.invoiceNo||(_pfx+"-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase());
  var stage="تحديث حالة الطلب";
  return cloud().updateRequest(req.id,{status:"approved",decidedAt:new Date().toISOString(),
+   transferConfirmedAt:req.transferConfirmedAt||new Date().toISOString(),
    paymentConfirmedAt:new Date().toISOString(),invoiceNo:invoiceNo,
    startsAt:new Date(startMs).toISOString(),endsAtPlanned:new Date(endMs).toISOString()})
  .then(function(){stage="تفعيل باقة المشترك";
@@ -1887,6 +1893,32 @@ window.activatePaidRequest=function(req){
    ". فاتورتك "+invoiceNo+" في حسابك: اشتراكاتي وفواتيري."}).catch(function(){});}catch(e){}
   return{invoiceNo:invoiceNo,endsAt:new Date(endMs).toISOString()};})
  .catch(function(e){e._stage=stage;throw e;});};
+// v3.28.36: admin receipt confirmation recorded only locally (finance.html
+// paid invoice / confirmed local order / active-subs record) while the
+// cloud request stayed pending left the subscriber on trial with an
+// «أكدت التحويل» button. On admin load, activate those cloud requests.
+window._reconciling={};
+window.reconcileLocallyConfirmed=function(reqs){
+ var confirmed={};
+ try{JSON.parse(localStorage.getItem("netpro_pending_orders")||"[]")
+  .forEach(function(o){if(o&&o.id&&o.status==="confirmed")confirmed[o.id]=1;});}catch(e){}
+ try{JSON.parse(localStorage.getItem("netpro_active_subscriptions")||"[]")
+  .forEach(function(o){if(o&&o.orderId)confirmed[o.orderId]=1;});}catch(e){}
+ try{var fin=JSON.parse(localStorage.getItem("netpro_zatca_finance_v2")||"{}");
+  (fin.invoices||[]).forEach(function(i){
+   if(i&&i.status==="paid"&&(i.portalOrderId||i.id))confirmed[i.portalOrderId||i.id]=1;});}catch(e){}
+ var todo=(reqs||[]).filter(function(r){return r&&confirmed[r.id]&&
+  (r.status==="pending"||r.status==="pending_payment")&&r.tenantId&&r.plan&&
+  !window._reconciling[r.id];});
+ if(!todo.length)return Promise.resolve(0);
+ return Promise.all(todo.map(function(r){
+  window._reconciling[r.id]=1;
+  return activatePaidRequest(r).then(function(){r.status="approved";return 1;})
+   .catch(function(e){delete window._reconciling[r.id];
+    toast("تعذر تفعيل باقة أكّدتَ استلامها محليًا عند خطوة «"+(e._stage||"التفعيل")+"»: "+
+     cloud().errAr(e)+" الخطوة التالية: اضغط «اعتماد وتفعيل» بجانب الطلب في الإدارة المالية.");
+    return 0;});}))
+  .then(function(ns){return ns.reduce(function(a,b){return a+b;},0);});};
 window.approveWithNewRequest=async function(id){
  var old=(window._adminData&&window._adminData.reqs||[]).filter(function(r){return r.id===id;})[0];
  if(!old||old.status!=="rejected"){toast("هذا المسار للطلبات الملغاة فقط");return;}
@@ -2672,7 +2704,10 @@ window.addEventListener('message',function(e){
   return;}
  if(e.origin!==location.origin||!e.data||e.data.type!=='NETPRO_SUBSCRIPTION_ACTIVATED')return;
  var orderId=e.data.payload&&e.data.payload.orderId;
- if(currentRole!=="admin"||!orderId){if(window.loadAdmin)loadAdmin();return;}
+ var _u=null;try{_u=cloud().currentUser();}catch(e){}
+ if((currentRole!=="admin"&&!(_u&&cloud().isOwner(_u)))||!orderId){
+  toast("سُجل تأكيد الاستلام محليًا فقط؛ افتح البوابة بحساب المدير ليُفعّل اشتراك المشترك سحابيًا");
+  if(window.loadAdmin)loadAdmin();return;}
  toast("جارٍ تفعيل اشتراك "+(e.data.payload.customerName||'')+" في حسابه سحابيًا…");
  cloud().allRequests().then(function(reqs){
   var req=(reqs||[]).filter(function(r){return r.id===orderId;})[0];
