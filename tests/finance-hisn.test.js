@@ -1,11 +1,11 @@
-// v3.28.20 Hisn-grade finance: KPIs/MRR/charts/P&L/tx form/ledger
+// v3.28.21 Hisn-grade finance: KPIs/MRR/charts/P&L/tx form/ledger
 // reversal/double-entry journal+ledger+trial balance, local helpers
 // (finance-plus must not depend on IIFE-private globals).
 const fs=require('fs'),assert=require('assert');
 const fin=fs.readFileSync('assets/finance-plus.js','utf8');
 const js=fs.readFileSync('assets/hussein-design.js','utf8');
 const html=fs.readFileSync('index.html','utf8');
-assert(html.includes('v3.28.20')&&html.includes('finance-plus.js?v=32820'));
+assert(html.includes('v3.28.21')&&html.includes('finance-plus.js?v=32821'));
 for(const x of ['الإيراد الشهري المتكرر (MRR)','هامش الربح',
  'تطور الإيرادات والمصروفات وصافي الربح (آخر 6 أشهر)','توزيع مصادر الدخل',
  'تسجيل قيد مالي جديد (إيراد / مصروف / عمولة)','finTxType','finTxMethod',

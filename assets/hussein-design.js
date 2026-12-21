@@ -1442,7 +1442,8 @@ window.decideRequest=async function(id,approve){
           :"رفض طلب "+(req.email||"")+"؟ سيظهر للمشترك أن الطلب مرفوض.",
    approve?"اعتماد وتفعيل":"رفض الطلب",!approve))return;
  var stage="تحديث حالة الطلب";
- var invoiceNo=req.invoiceNo||("NP-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase());
+ var _pfx="NP";try{_pfx=(JSON.parse(localStorage.getItem("netpro-finance")||"{}").invPrefix||"NP")}catch(e){}
+ var invoiceNo=req.invoiceNo||(_pfx+"-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase());
  var job=cloud().updateRequest(id,{status:approve?"approved":"rejected",decidedAt:new Date().toISOString(),
    invoiceNo:approve?invoiceNo:(req.invoiceNo||null)});
  if(approve){var days=req.billingPeriod==="annual"?365:req.billingPeriod==="weekly"?7:30;

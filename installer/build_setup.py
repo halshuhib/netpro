@@ -3,7 +3,7 @@
 hard timeouts, safe stop of the old agent before replacing files."""
 import base64, io, os, zipfile
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES=["sw.js","manifest.webmanifest","assets/icons/icon-192.png","assets/icons/icon-512.png","agent/netpro_agent.py","agent/huawei_h155.py","agent/modem_registry.py","agent/modem_adapters.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/insights.js","assets/cloud.js","assets/console.js","assets/console.css","assets/console-data.js","assets/hussein-design.js","assets/services-plus.js","assets/finance-plus.js"]
+FILES=["sw.js","manifest.webmanifest","assets/icons/icon-192.png","assets/icons/icon-512.png","agent/netpro_agent.py","agent/huawei_h155.py","agent/modem_registry.py","agent/modem_adapters.py","agent/netpro_launcher.py","index.html","assets/app.js","assets/app.css","assets/core.js","assets/insights.js","assets/cloud.js","assets/console.js","assets/console.css","assets/console-data.js","assets/hussein-design.js","assets/services-plus.js","assets/finance-plus.js","assets/finance-pro.js"]
 INSTALLER=r'''
 import base64, concurrent.futures, io, os, subprocess, sys, time, urllib.request, zipfile
 for _s in (sys.stdout,sys.stderr):

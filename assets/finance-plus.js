@@ -1,4 +1,4 @@
-// NetPro v3.28.20 — Hisn-grade financial management, adapted to NetPro.
+// NetPro v3.28.21 — Hisn-grade financial management, adapted to NetPro.
 // Comparison vs archived Hisn (netguard-pro) finance: KPIs incl. MRR and
 // margin, 6-month trend + income-source charts, detailed P&L, full
 // transaction form (subscription/ad/expense/commission), ledger with
@@ -105,8 +105,9 @@ function journalLines(t,byId){
   lines=[{account:"عمولات تسويق",debit:amt,credit:0},
          {account:"النقدية والبنك",debit:0,credit:amt}];
  }else if(t.type==="refund"){
-  lines=[{account:"مردودات الاشتراكات",debit:amt,credit:0},
-         {account:"النقدية والبنك",debit:0,credit:amt}];
+  lines=[{account:"مردودات الاشتراكات / إشعارات دائنة",debit:v.base,credit:0}];
+  if(v.vat>0)lines.push({account:"ضريبة قيمة مضافة مستحقة",debit:v.vat,credit:0});
+  lines.push({account:"النقدية والبنك",debit:0,credit:amt});
  }else if(t.type==="reversal"&&byId[t.reversalOf]){
   lines=journalLines(byId[t.reversalOf],byId).map(function(l){
    return{account:l.account,debit:l.credit,credit:l.debit}});

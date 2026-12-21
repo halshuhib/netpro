@@ -17,7 +17,7 @@ for(const x of ['window.openService','window.backToServices','restoreServiceTool
 const openBody=js.slice(js.indexOf('window.openService'),js.indexOf('window.renderAllServices'));
 assert(!openBody.includes('scrollIntoView'),'openService must not scroll within a generic page');
 console.log('SERVICE PAGES TESTS PASSED: 28/28');
-// v3.28.20 finance independent main-menu page
+// v3.28.21 finance independent main-menu page
 assert(html.includes('data-screen="s12"')&&html.includes('🏦 الإدارة المالية')&&html.includes('id="s12"'));
 assert(html.indexOf('id="financePanel"')>html.indexOf('id="s12"'),'financePanel inside independent page');
 assert(js.includes('window.openFinancePage'));
