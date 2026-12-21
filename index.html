@@ -81,6 +81,8 @@
 .badge-basic{background:#e0f2fe;color:#0369a1}.badge-silver{background:linear-gradient(90deg,#6366f1,#0ea5e9);color:#fff}.badge-vip{background:linear-gradient(90deg,#f59e0b,#fbbf24);color:#78350f}
 @media (prefers-reduced-motion:reduce){.plan-card,.plan-silver,.plan-vip::before{animation:none;transition:none}}
 </style>
+<script>try{if(localStorage.getItem("netpro-role-hint")==="admin")document.documentElement.classList.add("role-admin-hint")}catch(e){}</script>
+<style>.admin-nav{display:none!important}body.role-admin .admin-nav,html.role-admin-hint .admin-nav{display:flex!important}</style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
 
@@ -146,19 +148,19 @@
         <span>🧩 كل الخدمات</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/25 text-sky-200">28 خدمة</span>
       </button>
-      <button data-screen="s8" onclick="showScreen('s8', this)" class="nav-btn w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
+      <button data-screen="s8" onclick="showScreen('s8', this)" class="nav-btn admin-nav w-full text-right px-3 py-2.5 rounded-lg text-sm font-bold flex items-center justify-between text-slate-200 hover:bg-slate-800 transition">
         <span>لوحة مدير النظام</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10">Admin</span>
       </button>
-      <button data-screen="s8" onclick="openSubscriberManager(this)" class="nav-btn w-full text-right px-3 py-3 rounded-lg text-sm font-black flex items-center justify-between text-amber-100 bg-amber-500/20 hover:bg-amber-500/30 transition border-2 border-amber-400/70 shadow">
+      <button data-screen="s8" onclick="openSubscriberManager(this)" class="nav-btn admin-nav w-full text-right px-3 py-3 rounded-lg text-sm font-black flex items-center justify-between text-amber-100 bg-amber-500/20 hover:bg-amber-500/30 transition border-2 border-amber-400/70 shadow">
         <span>👥 إدارة المشتركين</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black">مدير النظام</span>
       </button>
-      <button data-screen="s12" onclick="openFinancePage(this)" class="nav-btn w-full text-right px-3 py-3 rounded-lg text-sm font-black flex items-center justify-between text-emerald-100 bg-emerald-500/20 hover:bg-emerald-500/30 transition border-2 border-emerald-400/70 shadow">
+      <button data-screen="s12" onclick="openFinancePage(this)" class="nav-btn admin-nav w-full text-right px-3 py-3 rounded-lg text-sm font-black flex items-center justify-between text-emerald-100 bg-emerald-500/20 hover:bg-emerald-500/30 transition border-2 border-emerald-400/70 shadow">
         <span>🏦 الإدارة المالية</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 font-black">مدير النظام</span>
       </button>
-      <button data-screen="s13" onclick="openFinanceSection(this); return false;" class="nav-btn w-full text-right px-3 py-3 rounded-lg text-sm font-black flex items-center justify-between text-indigo-100 bg-indigo-500/20 hover:bg-indigo-500/30 transition border-2 border-indigo-400/70 shadow">
+      <button data-screen="s13" onclick="openFinanceSection(this); return false;" class="nav-btn admin-nav w-full text-right px-3 py-3 rounded-lg text-sm font-black flex items-center justify-between text-indigo-100 bg-indigo-500/20 hover:bg-indigo-500/30 transition border-2 border-indigo-400/70 shadow">
         <span>🧾 النظام المالي والاشتراكات</span>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-400 text-slate-950 font-black">مدير النظام</span>
       </button>
@@ -197,7 +199,7 @@
         <span class="text-slate-300 dark:text-slate-700">|</span>
         <span id="userGreeting" class="text-brand-700 dark:text-sky-300">مرحبًا: زائر</span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.28.22
+          الإصدار v3.28.23
           <span id="connDot" title="حالة اتصال المودم" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;vertical-align:middle"></span>
           <span id="connTimer" title="مدة اتصال المودم">غير متصل</span>
           <span id="speedBadge" title="آخر فحص سرعة حقيقي">⚡ السرعة: --</span>
@@ -205,7 +207,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.22</a>
+        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.23</a>
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
           <span id="podcastLabel">تشغيل بودكاست تك الخليج</span>
@@ -1074,7 +1076,7 @@
         <p class="text-sm text-white/90 mt-1">منظومة واحدة متزامنة مع البوابة: طلبات الاشتراك تصل هنا، والحسابات البنكية والمحافظ تُقرأ منها في شاشة الدفع، وتفعيل الاشتراك يحدّث البوابة. قاعدة البيانات السحابية مصدر الحقيقة بين الأجهزة، والمزامنة المحلية على هذا الجهاز.</p>
       </div>
       <div id="finance-section" style="width:100%;height:calc(100vh - 70px);min-height:640px">
-        <iframe id="finance-iframe" src="./finance.html?v=3312" style="width:100%;height:100%;border:none;border-radius:12px" title="النظام المالي وإدارة الاشتراكات - NetPro"></iframe>
+        <iframe id="finance-iframe" src="./finance.html?v=3313" style="width:100%;height:100%;border:none;border-radius:12px" title="النظام المالي وإدارة الاشتراكات - NetPro"></iframe>
       </div>
     </section>
 
@@ -1118,7 +1120,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.28.22 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.28.23 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1749,14 +1751,14 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=32822"></script>
-<script src="assets/cloud.js?v=32822"></script>
-<script src="assets/hussein-design.js?v=32822"></script>
-<script src="assets/services-plus.js?v=32822"></script>
-<script src="assets/finance-plus.js?v=32822"></script>
-<script src="assets/finance-pro.js?v=32822"></script>
+<script src="assets/core.js?v=32823"></script>
+<script src="assets/cloud.js?v=32823"></script>
+<script src="assets/hussein-design.js?v=32823"></script>
+<script src="assets/services-plus.js?v=32823"></script>
+<script src="assets/finance-plus.js?v=32823"></script>
+<script src="assets/finance-pro.js?v=32823"></script>
 <script>
-(function(){var PAGE="3.28.22";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+(function(){var PAGE="3.28.23";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
 async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;
 for(var port=8765;port<=8784;port++){try{var r=await fetch('http://127.0.0.1:'+port+'/api/health',{signal:AbortSignal.timeout(700)});if(!r.ok)continue;var d=await r.json();var v=d.version||d.agentVersion||'';if(v&&cmp(v,PAGE)>=0){btn.style.display='none';return}if(v){btn.textContent='⬇️ تحديث الوسيط إلى v'+PAGE;btn.style.display='';return}}catch(e){}}
 btn.style.display='';}

@@ -926,7 +926,7 @@ window.openSupportTicket=function(prefill){
 
 // --- Role-based visibility: guest / subscriber / Administrator ---
 var ROLE_SCREENS={guest:["s1","s2","s5","s6","s7","s10","s11"],subscriber:["s1","s3","s4","s5","s6","s7","s10","s11"],
- admin:["s1","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12"]};
+ admin:["s1","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12","s13"]};
 var currentRole="guest",currentUser=null;
 function roleOf(u){if(!u)return "guest";try{return cloud().isOwner(u)?"admin":"subscriber"}catch(e){return "subscriber"}}
 window.goDashboard=function(){
@@ -935,11 +935,13 @@ window.goDashboard=function(){
  return showScreenByIndex("s2",1);};
 window.applyRole=function(u,restore){
  currentUser=u||null;currentRole=roleOf(u);
+ document.body.classList.toggle("role-admin",currentRole==="admin");if(currentRole!=="admin")document.documentElement.classList.remove("role-admin-hint");
+ try{if(u)localStorage.setItem("netpro-role-hint",currentRole);else localStorage.removeItem("netpro-role-hint")}catch(e){}
  var allowed=ROLE_SCREENS[currentRole];
  document.querySelectorAll(".nav-btn").forEach(function(btn,i){
   var id=btn.dataset.screen||("s"+(i+1));btn.dataset.screen=id;
   btn.style.display=allowed.indexOf(id)>=0?"":"none";});
- ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12"].forEach(function(id){
+ ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12","s13"].forEach(function(id){
   var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
  var active=document.querySelector(".screen.active");
  if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
