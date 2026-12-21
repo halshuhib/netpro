@@ -872,7 +872,7 @@ function injectAccountMail(){
     id==="tab-finance"?"<div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold'>الإدارة المالية</h3><p class='text-sm' id='financeInfo'>تُحسب من طلبات الاشتراك الحقيقية عند دخول Administrator.</p></div>":
     id==="tab-packages"?"<div id='planManager'></div>":
     "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold text-lg'>أكواد الخصم</h3><p class='text-sm text-slate-500'>تُدار أكواد الخصم من تبويب «إدارة الباقات» مع الأسعار، وتُطبق على الاشتراك السنوي فقط.</p><button onclick=\"showAdminTab('tab-packages',document.querySelectorAll('.admin-tab-btn')[2])\" class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح إدارة الباقات والأكواد</button></div>";
-   s8.appendChild(d);});}
+   var ov=$("tab-overview");if(ov&&ov.parentNode===s8)s8.insertBefore(d,ov.nextSibling);else s8.appendChild(d);});}
 }
 window.saveAccount=function(){
  var u=currentUser;if(!u){toast("سجّل الدخول أولًا");return}
