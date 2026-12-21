@@ -662,24 +662,59 @@ window.realTrial=function(){
    status:"trial",trialEndsAt:end.toISOString(),autoRenew:false}).then(function(){return u;});})
  .then(function(u){authMsg("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة",true);applyRole(u);goDashboard();return loadAccount(u);})
  .catch(function(e){authMsg("تعذر تفعيل التجربة: "+cloud().errAr(e));});};
+// v3.28.27 (NP-PAY-03): the Administrator is not a subscriber. Never fetch
+// a subscription for the owner, and never let one source (subscription,
+// admin data, mail, payment publishing) block or mislabel another.
 function loadAccount(u){
  if(!u)return Promise.resolve();
- return cloud().getSubscriber(u.uid).then(function(sub){
-  if(sub&&$("kpiPlanDays")){
-   var end=parseDateValue(sub.trialEndsAt||sub.endsAt),days=end?Math.max(0,Math.ceil((end-new Date())/864e5)):null;
-   $("kpiPlanDays").textContent=days==null?"--":days+" يوم";
-   $("kpiPlanNote").textContent="باقتك: "+(sub.plan||"--")+" — تجديد تلقائي: "+(sub.autoRenew?"مفعّل":"معطل");
-  }
-  if($("accountInfo"))$("accountInfo").textContent=u.email+" — "+(sub?(sub.plan||"")+" / "+(sub.status||""):"لا ملف اشتراك بعد");
-  if(sub){if($("accountName"))$("accountName").value=sub.name||"";
-   if($("accountPhone"))$("accountPhone").value=sub.phone||"";
-   if($("accountAutoRenew"))$("accountAutoRenew").checked=!!sub.autoRenew;}
-  cloud().myRequests(u.uid).then(function(rs){if($("myRequests"))
+ var owner=false;try{owner=cloud().isOwner(u);}catch(e){}
+ if(owner){
+  window._mySub=null;
+  if($("accountInfo"))$("accountInfo").textContent=u.email+" — مدير النظام، كامل خدمات أعلى باقة دون اشتراك";
+  if($("kpiPlanDays"))$("kpiPlanDays").textContent="--";
+  if($("kpiPlanNote"))$("kpiPlanNote").textContent="مدير النظام — لا باقة ولا تجديد";
+  // Publish payment accounts immediately and independently of admin load.
+  try{if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();}catch(e){}
+  try{loadMail();}catch(e){}
+  return Promise.resolve().then(function(){return loadAdmin();})
+   .catch(function(e){toast("تعذر تحميل بيانات الإدارة: "+cloud().errAr(e)+
+    " حسابات الدفع المنشورة تبقى ظاهرة للمشتركين؛ أعد فتح قسم الإدارة لإعادة المحاولة.");});
+ }
+ function renderSub(sub){
+  window._mySub=sub||null;
+  try{
+   if(sub&&$("kpiPlanDays")){
+    var end=parseDateValue(sub.trialEndsAt||sub.endsAt),days=end?Math.max(0,Math.ceil((end-new Date())/864e5)):null;
+    $("kpiPlanDays").textContent=days==null?"--":days+" يوم";
+    if($("kpiPlanNote"))$("kpiPlanNote").textContent="باقتك: "+(sub.plan||"--")+" — تجديد تلقائي: "+(sub.autoRenew?"مفعّل":"معطل");
+   }
+   if($("accountInfo"))$("accountInfo").textContent=u.email+" — "+(sub?(sub.plan||"")+" / "+(sub.status||""):"لا ملف اشتراك بعد");
+   if(sub){if($("accountName"))$("accountName").value=sub.name||"";
+    if($("accountPhone"))$("accountPhone").value=sub.phone||"";
+    if($("accountAutoRenew"))$("accountAutoRenew").checked=!!sub.autoRenew;}
+  }catch(e){toast("وصل سجل اشتراكك لكن تعذر عرض بياناته بسبب صيغة أحد الحقول؛ بقية حسابك يعمل، وأبلغ الدعم.");}
+ }
+ var subJob=Promise.resolve().then(function(){return cloud().getSubscriber(u.uid);})
+  .then(function(sub){
+   if(sub)return sub;
+   // Signed-in subscriber whose profile doc is missing (partial sign-up):
+   // create the trial record the rules allow, never a paid plan.
+   var end=new Date(Date.now()+14*864e5);
+   return cloud().createSubscriber(u.uid,{name:u.displayName||"",phone:"",email:u.email,
+    plan:"trial",status:"trial",trialEndsAt:end.toISOString(),autoRenew:false})
+    .then(function(){return cloud().getSubscriber(u.uid);});
+  })
+  .then(renderSub)
+  .catch(function(e){toast("تعذر جلب سجل اشتراكك من قاعدة البيانات: "+cloud().errAr(e)+
+   " بقية حسابك يعمل؛ إن تكرر الأمر أرسل رمز الخطأ للدعم داخل المنصة.");});
+ var reqJob=Promise.resolve().then(function(){return cloud().myRequests(u.uid);})
+  .then(function(rs){if($("myRequests"))
    $("myRequests").innerHTML=rs.length?"<strong>طلباتي:</strong> "+rs.map(function(r){
-    return esc(r.plan)+" ("+esc(r.status)+")";}).join("، "):"لا طلبات اشتراك بعد.";}).catch(function(){});
-  loadMail();
-  if(cloud().isOwner(u))return loadAdmin();
- }).catch(function(e){toast("تعذر جلب اشتراكك: "+cloud().errAr(e));});}
+    return esc(r.plan)+" ("+esc(r.status)+")";}).join("، "):"لا طلبات اشتراك بعد.";})
+  .catch(function(e){if($("myRequests"))$("myRequests").textContent=
+   "تعذر جلب طلبات اشتراكك: "+cloud().errAr(e);});
+ try{loadMail();}catch(e){}
+ return Promise.all([subJob,reqJob]);}
 // ===== إدارة الباقات: الشهري فقط يُدخل، والأسبوعي والسنوي يُحسبان تلقائيًا + أكواد خصم للسنوي فقط =====
 function derivePlanPrices(monthly){monthly=Math.max(0,+monthly||0);
  return {weekly:Math.round(monthly/4),monthly:monthly,annual:monthly*10};}
@@ -810,17 +845,32 @@ window.applyCoupon=function(){
 // v3.28.26: payment accounts must reach every device, not only the admin's
 // browser. Sources merged: finance.html published key, finance.html own state,
 // cloud platform/pricing finance.accounts (published by admin), legacy iban/w1/w2.
+// v3.28.27: two wallets may share one mobile number (e.g. default Barq +
+// STCPay). Dedupe by provider+number, never by number alone, or the second
+// wallet silently disappears. Default account first, labelled, preselected.
+function payAccountKey(a){
+ var provider=String(a.provider||a.bankName||a.name||a.type||"").trim().toLowerCase();
+ var num=String(a.iban||a.accNumber||a.accountNumber||a.phone||a.mobile||"").replace(/\s/g,"").toUpperCase();
+ return provider+"|"+num;}
 window.allPaymentAccounts=function(){
  var out=[],seen={};
- function push(a){if(!a)return;var k=String(a.iban||a.accNumber||a.accountNumber||a.phone||a.id||"").replace(/\s/g,"").toUpperCase();
-  if(k&&seen[k])return;if(k)seen[k]=1;out.push(a);}
+ function push(a){if(!a)return;var k=payAccountKey(a);
+  if(seen[k]){var prev=seen[k];
+   if(a.isDefault)prev.isDefault=true;
+   if(a.active!==false)prev.active=true;
+   if(!prev.id&&a.id)prev.id=a.id;
+   if(!prev.holder&&(a.holder||a.beneficiary))prev.holder=a.holder||a.beneficiary;
+   return;}
+  var copy=Object.assign({},a);seen[k]=copy;out.push(copy);}
  try{(JSON.parse(localStorage.getItem("netpro_finance_accounts")||"[]")||[]).forEach(push);}catch(e){}
  try{var st=JSON.parse(localStorage.getItem("netpro_zatca_finance_v2")||"{}");(st.banks||[]).forEach(push);}catch(e){}
  try{var fin=finPublic();(fin.accounts||[]).forEach(push);}catch(e){}
+ out.sort(function(x,y){return (y.isDefault?1:0)-(x.isDefault?1:0);});
  return out;};
 window.paymentAccountStatus=function(){
- var fin=finPublic(),lines=[],seen={},notice="";
- function add(line,key){key=String(key||line).replace(/\s/g,"").toUpperCase();if(!key||seen[key])return;seen[key]=1;lines.push(line);}
+ var fin=finPublic(),options=[],seen={},notice="";
+ function add(opt){var k=String(opt.key).replace(/\s/g,"").toUpperCase();
+  if(!k||seen[k])return;seen[k]=1;options.push(opt);}
  var accounts=window.allPaymentAccounts(),inactive=0,incomplete=[];
  accounts.forEach(function(a){
   if(a.active===false){inactive++;return;}
@@ -830,18 +880,24 @@ window.paymentAccountStatus=function(){
   var iban=a.iban||a.IBAN||"";
   if(!iban&&!acc){incomplete.push(provider);return;}
   var label=(a.type==="wallet"?"محفظة رقمية — ":"تحويل بنكي — ")+esc(provider);
+  if(a.isDefault)label+=" <span class='px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black'>افتراضي</span>";
   if(holder)label+=" — المستفيد: "+esc(holder);
   if(iban)label+="<br>آيبان: <span dir='ltr'>"+esc(iban)+"</span>";
   if(acc)label+="<br>"+(a.type==="wallet"?"رقم المحفظة: ":"رقم الحساب: ")+"<span dir='ltr'>"+esc(acc)+"</span>";
-  add(label,iban||acc);});
- if(fin.iban)add("تحويل بنكي — آيبان: <span dir='ltr'>"+esc(fin.iban)+"</span>",fin.iban);
- if(fin.w1)add("محفظة رقمية: "+esc(fin.w1),fin.w1);
- if(fin.w2)add("محفظة رقمية: "+esc(fin.w2),fin.w2);
- if(!lines.length){
+  add({id:a.id||payAccountKey(a),key:payAccountKey(a),provider:provider,
+   type:a.type||"bank",isDefault:!!a.isDefault,html:label});});
+ if(fin.iban)add({id:"legacy-iban",key:"legacy-iban|"+fin.iban,provider:"تحويل بنكي",
+  type:"bank",isDefault:false,html:"تحويل بنكي — آيبان: <span dir='ltr'>"+esc(fin.iban)+"</span>"});
+ if(fin.w1)add({id:"legacy-w1",key:"legacy-w1|"+fin.w1,provider:"محفظة رقمية",
+  type:"wallet",isDefault:false,html:"محفظة رقمية: "+esc(fin.w1)});
+ if(fin.w2)add({id:"legacy-w2",key:"legacy-w2|"+fin.w2,provider:"محفظة رقمية",
+  type:"wallet",isDefault:false,html:"محفظة رقمية: "+esc(fin.w2)});
+ options.sort(function(x,y){return (y.isDefault?1:0)-(x.isDefault?1:0);});
+ if(!options.length){
   if(incomplete.length)notice="يوجد حساب مضاف في النظام المالي ("+esc(incomplete.join("، "))+") لكن ينقصه رقم الحساب أو الآيبان؛ أكمله من «النظام المالي والاشتراكات ← الحسابات البنكية والمحافظ» وسيظهر هنا فورًا.";
   else if(inactive)notice="يوجد "+inactive+" حساب مضاف في النظام المالي لكنه غير مفعّل؛ فعّله من «النظام المالي والاشتراكات ← الحسابات البنكية والمحافظ» وسيظهر هنا فورًا.";
   else notice="لم تُضبط بيانات الدفع بعد من الإدارة؛ لن يُخصم شيء الآن، والتفعيل بعد تأكيد التحويل واعتماد الإدارة.";}
- return{lines:lines,notice:notice};};
+ return{lines:options.map(function(o){return o.html;}),options:options,notice:notice};};
 window.paymentAccountLines=function(){return window.paymentAccountStatus().lines;};
 // Admin: publish local finance accounts to cloud so subscribers on any
 // device see them. Rules allow only the owner to write platform/pricing.
@@ -851,7 +907,7 @@ window.publishPaymentAccountsToCloud=function(){
   if(!u||!cloud().isOwner(u))return; // subscribers/guests never publish; retry happens on owner sign-in
   var accounts=window.allPaymentAccounts().filter(function(a){return a.active!==false&&(a.iban||a.accNumber||a.accountNumber||a.phone);})
    .map(function(a){return{id:a.id||"",type:a.type||"bank",provider:a.provider||a.bankName||a.name||"",holder:a.holder||a.beneficiary||"",
-    accNumber:a.accNumber||a.accountNumber||a.phone||"",iban:a.iban||a.IBAN||"",active:true};});
+    accNumber:a.accNumber||a.accountNumber||a.phone||"",iban:a.iban||a.IBAN||"",active:true,isDefault:!!a.isDefault};});
   if(!accounts.length)return;
   var hash=JSON.stringify(accounts);
   if(localStorage.getItem("netpro-accounts-published")===hash)return;
@@ -1747,9 +1803,11 @@ document.addEventListener("DOMContentLoaded",function(){setTimeout(loadFinPublic
     cr:$("finCr")?$("finCr").value.trim():"",address:$("finAddress")?$("finAddress").value.trim():""};
    try{var cur=JSON.parse(localStorage.getItem("netpro-finance")||"{}");
     localStorage.setItem("netpro-finance",JSON.stringify(Object.assign(cur,data)));}catch(e){}
-   window._finPublic=data;
+   window._finPublic=Object.assign({},window._finPublic||{},data);
    try{cloud().getPricing().then(function(p){var doc=p||{};delete doc.id;
-     doc.finance=data;return cloud().savePricing(doc);})
+     // Preserve published payment accounts; saving seller/tax settings
+     // must never wipe finance.accounts from the public pricing doc.
+     doc.finance=Object.assign({},doc.finance||{},data);return cloud().savePricing(doc);})
     .then(function(){toast("نُشرت بيانات الدفع والفاتورة للمشتركين فعليًا");})
     .catch(function(e){toast("حُفظت محليًا؛ تعذر النشر للمشتركين: "+cloud().errAr(e));});}catch(e){}};},700);});
 function vatSplit2(total){var tax=finPublic().tax||"";
@@ -1805,6 +1863,7 @@ window.invoiceHtml=function(inv){
  headRow("رقم الفاتورة والتاريخ:","<span dir='ltr'>"+esc(inv.invoiceNo)+"</span> • "+esc(fmtDateOnly(inv.issuedAt||new Date())))+
  headRow("العميل:",esc(inv.customerName||inv.email||"--"))+
  (inv.email?headRow("البريد الإلكتروني:","<span dir='ltr'>"+esc(inv.email)+"</span>"):"")+
+ (inv.paymentProvider?headRow("وسيلة الدفع المختارة:",esc(inv.paymentProvider)):"")+
  headRow("حالة الفاتورة:",cancelled?"⛔ ملغية — مرتجعة":pending?"⏳ قيد المراجعة":"فاعلة — معتمدة")+
  "</div>"+
  "<table style='width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-top:12px;font-size:12px;text-align:right'>"+
@@ -1854,7 +1913,17 @@ window.choosePlan=async function(plan){
  var period=billingPeriod,appliedCoupon=coupon;
  var wrap=document.createElement("div");
  wrap.className="fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/50 p-4";
- var payStatus=window.paymentAccountStatus(),payLines=payStatus.lines;
+ var payStatus=window.paymentAccountStatus();
+ function payOptionsHtml(st,selectedId){
+  if(!st.options.length)return st.notice;
+  var sel=selectedId||(st.options.filter(function(o){return o.isDefault;})[0]||st.options[0]).id;
+  return "<p class='text-xs font-bold text-slate-500 mb-2'>اختر وسيلة الدفع التي ستحوّل إليها:</p>"+
+   st.options.map(function(o){
+    return "<label class='flex items-start gap-2 rounded-lg border p-3 mb-2 cursor-pointer "+
+     (o.id===sel?"border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20":"border-slate-200 dark:border-slate-700")+"'>"+
+     "<input type='radio' name='ord-pay' value='"+esc(o.id)+"' data-pay-provider='"+esc(o.provider)+
+     "' data-pay-type='"+esc(o.type)+"' class='mt-1 accent-emerald-600'"+(o.id===sel?" checked":"")+">"+
+     "<span>"+o.html+"</span></label>";}).join("");}
  wrap.innerHTML="<div class='bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl shadow-2xl w-full max-w-lg my-6 overflow-hidden'>"+
  "<div class='flex items-center justify-between px-5 py-4 bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500 text-white'>"+
  "<h3 class='font-bold'>طلب اشتراك — "+esc(p.name)+"</h3>"+
@@ -1868,7 +1937,7 @@ window.choosePlan=async function(plan){
  "<p data-ord-coupon-msg class='text-xs font-bold mt-1 text-slate-500'>بلا خصم حتى تطبق كودًا صحيحًا.</p></div>"+
  "<div data-ord-summary class='rounded-xl border p-4 space-y-1 bg-slate-50 dark:bg-slate-800'></div>"+
  "<div class='rounded-xl border p-4'><strong>بيانات الدفع</strong><div data-pay-lines>"+
- (payLines.length?payLines.join("<hr class='my-2'>"):payStatus.notice)+"</div>"+
+ payOptionsHtml(payStatus)+"</div>"+
  "<span class='text-xs text-slate-500'>لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة خلال 24 ساعة حدًا أقصى.</span></div>"+
  "<p data-ord-error class='hidden font-bold text-red-600'></p></div>"+
  "<div class='flex gap-3 px-5 pb-5'>"+
@@ -1877,8 +1946,8 @@ window.choosePlan=async function(plan){
  document.body.appendChild(wrap);
  var periodSel=wrap.querySelector("[data-ord-period]");periodSel.value=period;
  function refreshPayLines(){if(!wrap.isConnected)return;var box=wrap.querySelector("[data-pay-lines]");if(!box)return;
-  var st=window.paymentAccountStatus();
-  box.innerHTML=st.lines.length?st.lines.join("<hr class='my-2'>"):st.notice;}
+  var cur=wrap.querySelector("input[name='ord-pay']:checked");
+  box.innerHTML=payOptionsHtml(window.paymentAccountStatus(),cur?cur.value:null);}
  window.addEventListener("storage",function(e){if(e.key==="netpro_finance_accounts"||e.key==="netpro-finance"||e.key==="netpro_zatca_finance_v2")refreshPayLines();});
  window.addEventListener("message",function(e){if(e.origin===location.origin&&e.data&&e.data.type==="NETPRO_ACCOUNTS_UPDATED"){refreshPayLines();if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();}});
  var couponInput=wrap.querySelector("[data-ord-coupon]");
@@ -1931,7 +2000,11 @@ window.choosePlan=async function(plan){
   var c=compute(),v=vatSplit2(c.total);
   var invoiceNo="NP-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase();
   try{
+   var paySel=wrap.querySelector("input[name='ord-pay']:checked");
    var id=await cloud().createRequest({tenantId:u.uid,email:u.email,
+    paymentMethod:paySel?paySel.dataset.payType:null,
+    paymentProvider:paySel?paySel.dataset.payProvider:null,
+    paymentAccountId:paySel?paySel.value:null,
     customerName:(sub&&sub.name)||u.email,plan:plan,billingPeriod:period,
     basePrice:c.base,discountAmount:c.d,price:c.total,kind:c.calc.kind,
     creditAmount:c.calc.credit,remainingDays:c.calc.remainingDays,
@@ -1941,12 +2014,13 @@ window.choosePlan=async function(plan){
     invoiceNo:invoiceNo,vatAmount:v.vat,taxNumber:v.tax||null,
     status:"pending",autoRenew:false});
    close();
-   if(window.sendOrderToFinance)sendOrderToFinance({id:id,customerName:(sub&&sub.name)||u.email,phone:(sub&&sub.phone)||"",packageId:plan,packageName:p.name,amount:c.total,discountCode:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",bankName:"تحويل بنكي / محفظة رقمية"});
+   if(window.sendOrderToFinance)sendOrderToFinance({id:id,customerName:(sub&&sub.name)||u.email,phone:(sub&&sub.phone)||"",packageId:plan,packageName:p.name,amount:c.total,discountCode:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",bankName:paySel?paySel.dataset.payProvider:"تحويل بنكي / محفظة رقمية"});
    toast("أُنشئ طلب اشتراكك فعليًا بانتظار تأكيد التحويل، وهذه فاتورتك");
    showInvoice({invoiceNo:invoiceNo,issuedAt:new Date(),customerName:(sub&&sub.name)||u.email,
     email:u.email,planName:p.name,periodAr:period==="annual"?"سنوي":period==="weekly"?"أسبوعي":"شهري",
     basePrice:c.base,discountAmount:c.d,coupon:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",
-    creditAmount:c.calc.credit,remainingDays:c.calc.remainingDays,total:c.total,status:"pending"});
+    creditAmount:c.calc.credit,remainingDays:c.calc.remainingDays,total:c.total,status:"pending",
+    paymentProvider:paySel?paySel.dataset.payProvider:null});
   }catch(e){btn.disabled=false;btn.textContent="إنشاء الطلب وإصدار الفاتورة";
    var errEl=wrap.querySelector("[data-ord-error]");
    errEl.textContent="تعذر إنشاء الطلب: "+cloud().errAr(e);errEl.classList.remove("hidden");}};};

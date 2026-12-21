@@ -2,8 +2,8 @@ const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8');
 const js=fs.readFileSync('assets/hussein-design.js','utf8');
 const fin=fs.readFileSync('assets/finance-plus.js','utf8');
-// v3.28.26 all services + subscriber manager + Hisn finance/invoice design
-assert(html.includes('v3.28.26')&&html.includes('id="s10"')&&html.includes('كل الخدمات'));
+// v3.28.27 all services + subscriber manager + Hisn finance/invoice design
+assert(html.includes('v3.28.27')&&html.includes('id="s10"')&&html.includes('كل الخدمات'));
 assert(html.includes('👥 إدارة المشتركين')&&html.includes("showAdminTab('tab-subscribers'"));
 assert(html.includes('openSubscriberManager(this)'));
 const catalog=[...js.matchAll(/\["([a-z-]+)","[^"]+"\]/g)].map(m=>m[1]);

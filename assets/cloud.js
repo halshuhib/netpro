@@ -25,7 +25,7 @@
   function ts() { return root.firebase.firestore.FieldValue.serverTimestamp(); }
   function docs(snap) { var out = []; snap.forEach(function (d) { var o = d.data(); o.id = d.id; out.push(o); }); return out; }
   function errAr(e) {
-    var c = (e && e.code) || "";
+    var c = String((e && e.code) || "").replace(/^firestore\//, "");
     if (c === "auth/email-already-in-use") return "هذا البريد مسجل أصلًا؛ سجّل دخولك بدل إنشاء حساب جديد.";
     if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found")
       return "البريد أو كلمة المرور غير صحيحة؛ تحقق منهما أو استخدم «نسيت كلمة المرور».";
