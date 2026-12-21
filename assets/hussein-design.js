@@ -3,7 +3,7 @@
 "use strict";
 var base="http://127.0.0.1:8765",token=null,audio=null,state=null,coupon=null;
 function $(id){return document.getElementById(id)}
-// v3.28.33: real records arrive with mixed field types (numeric phone,
+// v3.28.34: real records arrive with mixed field types (numeric phone,
 // Timestamp dates, map/array/empty fields). Display helpers must never
 // throw or print [object Object]; an invalid value reads "--".
 function npText(v,fb){try{
@@ -37,7 +37,7 @@ function parseDateValue(v){try{
   var dn=new Date(Math.abs(v)<1e12?v*1000:v);return isNaN(dn)?null:dn;}
  if(typeof v!=="string")return null;
  var d2=new Date(v.trim());return isNaN(d2)?null:d2;}catch(e){return null;}}
-// v3.28.33: planAr must exist in the top scope. Its later declaration
+// v3.28.34: planAr must exist in the top scope. Its later declaration
 // sat in a narrower scope, so subscriber management + admin counters
 // threw "planAr is not defined" and the whole section failed to render
 // (NP-DB-02 on Hussein's screen) while finance rendered fine.
@@ -764,7 +764,7 @@ function loadAccount(u){
   .then(function(rs){window._myReqs=rs||[];if($("myRequests"))
    $("myRequests").innerHTML="<strong>اشتراكاتي وفواتيري:</strong>"+
    (rs.length?rs.slice().reverse().map(function(r){
-    var st=r.status==="approved"||r.status==="paid"?"معتمدة — مفعّلة":r.status==="rejected"?"⛔ ملغاة":"بانتظار تأكيد التحويل واعتماد الإدارة";
+    var st=r.status==="approved"||r.status==="paid"?"معتمدة — مفعّلة":r.status==="rejected"?"⛔ ملغاة":(r.status==="pending_payment"||r.transferConfirmedAt)?"أكّدت التحويل — بانتظار اعتماد الإدارة":"بانتظار تأكيد تحويلك";
     return "<div class='border rounded-lg p-3 mt-2'><strong>"+esc(planAr(r.plan))+" — "+
      esc(r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري")+"</strong> — "+st+
      "<br>رقم الفاتورة: <span dir='ltr'>"+esc(r.invoiceNo||"--")+"</span> — المبلغ: "+fmtPrice(npNum(r.price))+" ر.س"+
@@ -772,6 +772,8 @@ function loadAccount(u){
      "<br>تاريخ الطلب: "+esc(fmtDateOnly(r.createdAt))+
      (r.startsAt?" — بداية الاشتراك: "+esc(fmtDateOnly(r.startsAt)):"")+
      (r.endsAtPlanned?" — الانتهاء: "+esc(fmtDateOnly(r.endsAtPlanned)):"")+
+     (paymentDeadlineText(r)?"<br><strong>"+esc(paymentDeadlineText(r))+"</strong>":"")+
+     (r.status==="pending"&&!r.transferConfirmedAt?"<br><button onclick=\"confirmMyTransfer('"+esc(r.id)+"')\" class='mt-2 px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold'>أكدت التحويل</button>":"")+
      (r.status==="rejected"?"<br><strong style='color:#e11d48'>⛔ فاتورة ملغاة</strong> — السبب: "+esc(r.cancelReason||"إلغاء الطلب")+" — التاريخ: "+esc(fmtDateOnly(r.cancelledAt||r.decidedAt))+" — بواسطة: "+esc(r.cancelledBy||"الإدارة"):"")+
      "<br><button onclick=\"printMyInvoice('"+esc(r.id)+"')\" class='mt-2 px-4 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-bold'>طباعة / حفظ الفاتورة PDF</button></div>";
    }).join(""):"<p class='text-sm text-slate-500 mt-1'>لا اشتراكات أو فواتير بعد؛ ستظهر هنا فور طلبك باقة.</p>");})
@@ -833,6 +835,7 @@ function normalizePlanSettings(st){if(!st.services)st.services=JSON.parse(JSON.s
  ["trial","basic","silver","vip"].forEach(function(id){if(!Array.isArray(st.services[id]))st.services[id]=SERVICE_DEFAULTS[id].slice();});["basic","silver","vip"].forEach(function(id){
   var d=derivePlanPrices(st.plans[id].monthly);
   st.plans[id].weekly=d.weekly;st.plans[id].monthly=d.monthly;st.plans[id].annual=d.annual;});
+ st.paymentDeadlineHours=Math.min(720,Math.max(1,Math.round(+st.paymentDeadlineHours)||24));
  return st;}
 var planSettings=normalizePlanSettings(loadPlanSettings());
 // v3.28.28: ONE editing authority for plan pricing/policies: portal admin,
@@ -840,7 +843,8 @@ var planSettings=normalizePlanSettings(loadPlanSettings());
 // Coupons are never published (codes stay private; validated via coupons/).
 // finance.html reads this source read-only and cannot edit packages.
 function publicPlanSettings(){return{version:planSettings.version||2,
- updatedAt:planSettings.updatedAt,plans:planSettings.plans,services:planSettings.services};}
+ updatedAt:planSettings.updatedAt,plans:planSettings.plans,services:planSettings.services,
+ paymentDeadlineHours:planSettings.paymentDeadlineHours||24};}
 function publishPlanSettingsToCloud(){
  try{var u=cloud().currentUser();if(!u||!cloud().isOwner(u))return Promise.resolve(false);
   return cloud().publishPlanSettings(publicPlanSettings()).then(function(){return true;})
@@ -867,6 +871,15 @@ function syncPlanSettingsFromCloud(){
   return publishPlanSettingsToCloud();
  }).catch(function(){return false;});}catch(e){return Promise.resolve(false);}}
 window.syncPlanSettingsFromCloud=syncPlanSettingsFromCloud;
+function paymentDeadlineHours(){return Math.min(720,Math.max(1,Math.round(+planSettings.paymentDeadlineHours)||24));}
+function paymentDeadlineText(r){
+ if(r.status==="pending_payment"||r.transferConfirmedAt)return "أكّد المشترك التحويل — بانتظار اعتماد الإدارة (لا يُرفض تلقائيًا)";
+ if(r.status!=="pending")return "";
+ var dl=parseDateValue(r.paymentDeadlineAt);if(!dl)return "مهلة الدفع: لم تُضبط لهذا الطلب السابق";
+ var ms=dl.getTime()-Date.now();
+ if(ms<=0)return "انتهت مهلة الدفع — سيُرفض الطلب وتُوسم فاتورته ملغاة";
+ var h=Math.floor(ms/36e5),m=Math.floor(ms%36e5/6e4);
+ return "مهلة تأكيد التحويل: متبقٍ "+(h>0?h+" ساعة ":"")+m+" دقيقة (تنتهي "+fmtDateOnly(dl.toISOString())+")";}
 function fmtPrice(n){return (Math.round(n*100)/100).toLocaleString("ar-SA-u-nu-latn",{maximumFractionDigits:2});}
 function couponDiscountFor(planId,basePrice){
  if(!coupon||billingPeriod!=="annual")return 0;
@@ -1103,13 +1116,15 @@ function loadAdmin(){
    function(e){return{name:src[0],value:[],error:e};});}))
  .then(function(results){
   var failed=results.filter(function(r){return r.error;});
-  // v3.28.33: normalize at the boundary. One malformed record (numeric
+  // v3.28.34: normalize at the boundary. One malformed record (numeric
   // phone, Timestamp date, map/array/empty field, non-object entry) must
   // never take down subscriber management or the admin counters.
   var allSubs=npList(results[0].value),reqs=npList(results[1].value),
       tickets=npList(results[2].value),models=npList(results[3].value),
       ledger=npList(results[4].value);
   window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};
+ if(window.expireUnpaidRequests)expireUnpaidRequests(reqs).then(function(n){
+  if(n&&window.renderFinance)renderFinance(allSubs,reqs,ledger);}).catch(function(){});
   var _incFields={},_incCount=0;
   allSubs.forEach(function(x){var miss=[];
    if(!npText(x.name,""))miss.push("الاسم");
@@ -1157,7 +1172,7 @@ function loadAdmin(){
      " (رمز السبب: "+String((r.error&&r.error.code)||"unknown").replace(/^firestore\//,"")+")";}).join("؛ ")+
     " ما نجح من بيانات الإدارة ظاهر أمامك. الخطوة التالية: تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم اضغط تحديث البيانات؛ وإن تكرر الرفض فالقواعد المنشورة في قاعدة البيانات تحتاج تحديثًا من الإدارة.");
   }else if(renderErrors.length){
-   // v3.28.33: a record-format hiccup is an inline note inside the
+   // v3.28.34: a record-format hiccup is an inline note inside the
    // section, never a blocking popup; the rest of admin keeps working.
    npDiag("loadAdminRender",new Error(renderErrors.join(",")));
    var _note=$("subMgrNotice");
@@ -1176,7 +1191,8 @@ function loadAdmin(){
     discountCode:npText(r.coupon,""),
     bankName:npText(r.paymentProvider,"")||"تحويل بنكي / محفظة رقمية",
     paymentProvider:npText(r.paymentProvider,""),paymentAccountId:npText(r.paymentAccountId,""),
-    transferRef:npText(r.invoiceNo,"")||"بانتظار المرجع",
+    transferRef:npText(r.transferRef,""),invoiceNo:npText(r.invoiceNo,""),
+    paymentDeadlineAt:npText(r.paymentDeadlineAt,""),transferConfirmedAt:npText(r.transferConfirmedAt,""),
     status:(r.status==="approved"||r.status==="paid")?"confirmed":r.status==="rejected"?"rejected":"pending"};});
    localStorage.setItem("netpro_pending_orders",JSON.stringify(Object.values(byId)));
    // v3.28.31: subscribers list in finance.html reads the SAME cloud
@@ -1521,6 +1537,9 @@ function planManagerHtml(){
   "<div><h3 class='text-lg font-bold'>إدارة الباقات</h3>"+
   "<p class='text-sm text-slate-500 dark:text-slate-400'>أدخل السعر الشهري فقط لكل باقة؛ النظام يحسب الأسبوعي (الشهري ÷ 4 مقربًا لأقرب ريال) والسنوي (الشهري × 10) تلقائيًا ويعرضهما للقراءة فقط. المعاينة تتحدث فورًا أثناء الكتابة، والحفظ يحدّث بطاقات الباقات مباشرة.</p></div>"+
   "<div class='grid grid-cols-1 xl:grid-cols-3 gap-4'>"+rows+"</div>"+
+  "<div class='border border-amber-200 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-4'><label class='text-sm font-bold block'>مهلة الدفع بالساعات (سياسة البوابة الواحدة)"+
+  "<input id='paymentDeadlineHours' type='number' min='1' max='720' step='1' value='"+esc(planSettings.paymentDeadlineHours||24)+"' class='mt-1 w-full sm:w-48 px-3 py-2 rounded-lg border text-sm'></label>"+
+  "<p class='text-xs text-slate-500 mt-1'>من إنشاء الطلب: إن لم يؤكد المشترك تحويله خلالها يُرفض الطلب تلقائيًا وتُوسم فاتورته ملغاة. طلب أكّد تحويله ينتظر اعتمادك ولا يُرفض بتأخرك. الافتراضي 24 ساعة.</p></div>"+
   "<div class='flex flex-wrap gap-3'><button onclick='savePlanManager()' class='px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm'>حفظ أسعار الباقات</button>"+
   "<button onclick='resetPlanManager()' class='px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm'>استعادة الأسعار الافتراضية</button>"+
   "<button onclick=\"showScreenByIndex('s6',5)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>معاينة بطاقات الباقات</button></div>"+
@@ -1586,8 +1605,10 @@ window.savePlanManager=function(){
   var monthlyEl=document.querySelector("[data-plan-input='"+id+":monthly']");
   var d=derivePlanPrices(monthlyEl?monthlyEl.value:planSettings.plans[id].monthly);
   planSettings.plans[id].weekly=d.weekly;planSettings.plans[id].monthly=d.monthly;planSettings.plans[id].annual=d.annual;});
+ var dlEl=document.getElementById('paymentDeadlineHours');
+ if(dlEl)planSettings.paymentDeadlineHours=Math.min(720,Math.max(1,Math.round(+dlEl.value)||24));
  savePlanSettings();renderPlanCards();renderPlanManager();
- toast("حُفظت أسعار الباقات وحُدّثت البطاقات فورًا");};
+ toast("حُفظت أسعار الباقات ومهلة الدفع ("+planSettings.paymentDeadlineHours+" ساعة) وحُدّثت البطاقات فورًا");};
 window.resetPlanManager=async function(){
  if(currentRole!=="admin"){toast("إدارة الباقات لمدير النظام فقط");return}
  if(!await netproConfirm("استعادة الأسعار الافتراضية","استعادة أسعار الباقات الافتراضية؟ تبقى أكواد الخصم كما هي.","استعادة الأسعار"))return;
@@ -1733,13 +1754,13 @@ window.renderFinance=function(subs,reqs,ledger){
   kpi("طلبات بانتظار الاعتماد",pending.length||"--","تحويل بانتظار تأكيدك")+
   kpi("مصروفات مسجلة",expenses?fmtPrice(expenses)+" ر.س":"--","من سجل المصروفات")+
   kpi("صافي (إيراد − مصروف)",(approved.length||expenses)?fmtPrice(revenue-expenses)+" ر.س":"--","ضريبة مستخرجة: "+(vat?fmtPrice(vat)+" ر.س":"لا ضريبة"))+"</div>"+
-  "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>طلبات الاشتراك والسداد — اعتماد / رفض</h3>"+
-  (reqs.length?"<div class='overflow-x-auto'><table class='w-full text-sm'><thead><tr class='text-slate-500'><th class='p-2 text-right'>المشترك</th><th class='p-2 text-right'>الباقة/المدة</th><th class='p-2 text-right'>المبلغ</th><th class='p-2 text-right'>الحالة</th><th class='p-2 text-right'>إجراء</th></tr></thead><tbody>"+
+  "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>طلبات الاشتراك والسداد — اعتماد / رفض</h3><p class='text-sm text-slate-500'>للاعتماد: تحقق أولًا من وصول المبلغ فعليًا في حسابك أو محفظتك، ثم اضغط «اعتماد وتفعيل». رقم مرجع التحويل اختياري؛ غيابه لا يمنع الاعتماد.</p>"+
+  (reqs.length?"<div class='overflow-x-auto'><table class='w-full text-sm'><thead><tr class='text-slate-500'><th class='p-2 text-right'>المشترك</th><th class='p-2 text-right'>الباقة/المدة</th><th class='p-2 text-right'>المبلغ</th><th class='p-2 text-right'>وسيلة الدفع</th><th class='p-2 text-right'>مرجع التحويل</th><th class='p-2 text-right'>الحالة</th><th class='p-2 text-right'>إجراء</th></tr></thead><tbody>"+
    reqs.map(function(r){var st=r.status==="approved"?"معتمد":r.status==="rejected"?"مرفوض":"بانتظار تأكيد التحويل";
     return "<tr class='border-t'><td class='p-2 font-bold'>"+esc(r.email||r.tenantId||"--")+"</td><td class='p-2'>"+esc(planAr(r.plan))+" / "+esc(r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري")+"</td>"+
-    "<td class='p-2'>"+fmtPrice(npNum(r.price))+" ر.س"+(r.coupon?" (كود "+esc(r.coupon)+")":"")+"</td><td class='p-2'>"+st+"</td><td class='p-2'>"+
+    "<td class='p-2'>"+fmtPrice(npNum(r.price))+" ر.س"+(r.coupon?" (كود "+esc(r.coupon)+")":"")+"</td><td class='p-2'>"+esc(npText(r.paymentProvider,"")||"--")+"</td><td class='p-2'>"+(npText(r.transferRef,"")?"<span dir='ltr'>"+esc(r.transferRef)+"</span>":"لم يُدخل مرجع التحويل (اختياري)")+"</td><td class='p-2'>"+st+(paymentDeadlineText(r)?"<div class='text-xs font-bold text-amber-700'>"+esc(paymentDeadlineText(r))+"</div>":"")+"</td><td class='p-2 sticky left-0 bg-white dark:bg-slate-900 shadow'>"+
     (r.status==="pending_payment"||r.status==="pending"
-      ?"<button onclick=\"decideRequest('"+esc(r.id)+"',true)\" class='px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold'>اعتماد بعد الاستلام</button> <button onclick=\"decideRequest('"+esc(r.id)+"',false)\" class='px-3 py-1 rounded-lg border text-xs font-bold'>رفض بملاحظة</button>"
+      ?"<button onclick=\"decideRequest('"+esc(r.id)+"',true)\" class='px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold'>اعتماد وتفعيل</button> <button onclick=\"decideRequest('"+esc(r.id)+"',false)\" class='px-3 py-1 rounded-lg border text-xs font-bold'>رفض بملاحظة</button>"
       :"--")+"</td></tr>";}).join("")+"</tbody></table></div>"
    :"<p class='text-sm text-slate-500'>لا طلبات اشتراك بعد؛ ستظهر هنا عند طلب مشترك باقة. لا قيم وهمية.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>حسابات المشتركين وسدادهم</h3>"+
@@ -1801,6 +1822,30 @@ window.printMyInvoice=function(id){
   coupon:r.coupon||"",creditAmount:Number(r.creditAmount)||0,remainingDays:r.remainingDays||0,
   total:npNum(r.price),status:r.status,paymentProvider:r.paymentProvider||null,
   cancelReason:r.cancelReason||"",cancelledAt:r.cancelledAt||r.decidedAt||null,cancelledBy:r.cancelledBy||""});};
+window.confirmMyTransfer=async function(id){
+ if(!await netproConfirm("تأكيد التحويل","هل حوّلت المبلغ فعليًا إلى وسيلة الدفع المختارة؟ بعد التأكيد ينتظر طلبك اعتماد الإدارة ولا يُرفض تلقائيًا بانتهاء المهلة.","أكدت التحويل"))return;
+ cloud().updateRequest(id,{status:"pending_payment",transferConfirmedAt:new Date().toISOString()})
+ .then(function(){toast("سُجل تأكيد تحويلك فعليًا؛ طلبك بانتظار اعتماد الإدارة ولن يُرفض تلقائيًا");if(window.renderSub)renderSub();})
+ .catch(function(e){toast("تعذر تسجيل تأكيد التحويل: "+cloud().errAr(e)+" الخطوة التالية: أبلغ الدعم داخل المنصة بوقت التحويل ووسيلته.");});};
+// v3.28.34 payment deadline: unconfirmed orders expire; confirmed never do.
+window.expireUnpaidRequests=function(reqs){
+ var now=Date.now(),expired=(reqs||[]).filter(function(r){
+  if(r.status!=="pending"||r.transferConfirmedAt)return false;
+  var dl=parseDateValue(r.paymentDeadlineAt);return dl&&dl.getTime()<=now;});
+ if(!expired.length)return Promise.resolve(0);
+ return Promise.all(expired.map(function(r){
+  return cloud().updateRequest(r.id,{status:"rejected",decidedAt:new Date().toISOString(),
+   invoiceStatus:"cancelled",cancelledAt:new Date().toISOString(),
+   cancelReason:"مرفوض لانتهاء مهلة الدفع دون تأكيد تحويل",cancelledBy:"النظام"})
+  .then(function(){r.status="rejected";r.invoiceStatus="cancelled";
+   r.cancelReason="مرفوض لانتهاء مهلة الدفع دون تأكيد تحويل";
+   r.cancelledAt=new Date().toISOString();r.cancelledBy="النظام";
+   try{cloud().notify({toUid:r.tenantId,title:"رُفض طلبك لانتهاء مهلة الدفع",
+    body:"انتهت مهلة تأكيد التحويل، فوُسمت فاتورتك "+(r.invoiceNo||"")+" ملغاة ولا تُحتسب. أنشئ طلبًا جديدًا بفاتورة جديدة إن رغبت."}).catch(function(){});}catch(e){}
+   return 1;}).catch(function(){return 0;});}))
+ .then(function(ns){var n=ns.reduce(function(a,b){return a+b;},0);
+  if(n)toast("رُفض "+n+" طلب لانتهاء مهلة الدفع دون تأكيد تحويل، ووُسمت فواتيرها ملغاة");
+  return n;});};
 // v3.28.31: ONE activation path. Approving payment anywhere (portal
 // finance tab or finance.html «تأكيد الحوالة») must move the subscriber
 // to the bought plan in the cloud, record revenue once, and issue the
@@ -1843,7 +1888,7 @@ window.decideRequest=async function(id,approve){
  var req=(window._adminData&&window._adminData.reqs||[]).filter(function(r){return r.id===id;})[0];if(!req)return;
  if(approve&&(!req.tenantId||!req.plan)){toast("تعذر الاعتماد: بيانات الطلب ناقصة (لا مشترك أو لا باقة)؛ أبلغ الدعم داخل المنصة");return;}
  if(!await netproConfirm(approve?"اعتماد سداد":"رفض وإلغاء طلب",
-   approve?"اعتماد سداد "+(req.email||"")+" بمبلغ "+fmtPrice(Number(req.price)||0)+" ر.س وتفعيل باقة "+planAr(req.plan)+"؟ لا تعتمد إلا بعد استلام التحويل فعليًا."
+   approve?"اعتماد سداد المشترك "+(req.customerName||req.email||"")+" لباقة "+planAr(req.plan)+" ("+(req.billingPeriod==="annual"?"سنوي":req.billingPeriod==="weekly"?"أسبوعي":"شهري")+") بمبلغ "+fmtPrice(Number(req.price)||0)+" ر.س عبر "+(req.paymentProvider||"وسيلة الدفع المختارة")+"؟ "+(npText(req.transferRef,"")?"مرجع التحويل: "+req.transferRef+". ":"لم يُدخل المشترك مرجع التحويل (اختياري) ولا يمنع الاعتماد. ")+"تحقق من وصول المبلغ في حسابك/محفظتك أولًا، ولا تعتمد إلا بعد الاستلام فعليًا؛ عند الاعتماد تُفعّل الباقة ويُسجل الإيراد وتُصدر الفاتورة."
           :"رفض طلب "+(req.email||"")+"؟ ستُوسم فاتورته "+(req.invoiceNo||"")+" بأنها «ملغاة» بختم واضح وسبب وتاريخ، ولن تُحذف ولن تُحتسب إيرادًا ولا يمكن إعادة تفعيلها؛ أي طلب جديد بفاتورة جديدة برقم جديد.",
    approve?"اعتماد وتفعيل":"رفض ووسم الفاتورة ملغاة",!approve))return;
  if(approve){
@@ -2202,7 +2247,8 @@ window.choosePlan=async function(plan){
  "<div data-ord-summary class='rounded-xl border p-4 space-y-1 bg-slate-50 dark:bg-slate-800'></div>"+
  "<div class='rounded-xl border p-4'><strong>بيانات الدفع</strong><div data-pay-lines>"+
  payOptionsHtml(payStatus)+"</div>"+
- "<span class='text-xs text-slate-500'>لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة خلال 24 ساعة حدًا أقصى.</span></div>"+
+ "<label class='block font-bold mt-3'>رقم مرجع التحويل (اختياري)<input data-ord-ref dir='ltr' placeholder='رقم عملية التحويل إن وجد — يمكنك تركه فارغًا' class='mt-1 w-full px-3 py-2.5 rounded-lg border font-normal'></label>"+
+ "<span class='text-xs text-slate-500'>حوّل المبلغ إلى الوسيلة المختارة ثم اضغط «أكدت التحويل» في حسابك خلال "+paymentDeadlineHours()+" ساعة من إنشاء الطلب، وإلا رُفض الطلب تلقائيًا ووُسمت فاتورته ملغاة. وإن أردت أدخل رقم مرجع التحويل؛ تركه فارغًا لا يمنع الاعتماد. لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة.</span></div>"+
  "<p data-ord-error class='hidden font-bold text-red-600'></p></div>"+
  "<div class='flex gap-3 px-5 pb-5'>"+
  "<button data-ord-submit class='flex-1 px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>إنشاء الطلب وإصدار الفاتورة</button>"+
@@ -2275,10 +2321,12 @@ window.choosePlan=async function(plan){
     previousPlan:sub?sub.plan:null,previousEndsAt:c.calc.previousEndsAt||null,
     startsAt:c.calc.startsAt,endsAtPlanned:c.calc.endsAt,
     coupon:c.d>0?(appliedCoupon.code||appliedCoupon.id):null,
+    transferRef:(wrap.querySelector('[data-ord-ref]')?wrap.querySelector('[data-ord-ref]').value.trim():''),
+    paymentDeadlineAt:new Date(Date.now()+paymentDeadlineHours()*36e5).toISOString(),
     invoiceNo:invoiceNo,vatAmount:v.vat,taxNumber:v.tax||null,
     status:"pending",autoRenew:false});
    close();
-   if(window.sendOrderToFinance)sendOrderToFinance({id:id,customerName:(sub&&sub.name)||u.email,phone:(sub&&sub.phone)||"",packageId:plan,packageName:p.name,amount:c.total,discountCode:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",bankName:paySel?paySel.dataset.payProvider:"تحويل بنكي / محفظة رقمية"});
+   if(window.sendOrderToFinance)sendOrderToFinance({id:id,customerName:(sub&&sub.name)||u.email,phone:(sub&&sub.phone)||"",packageId:plan,packageName:p.name,amount:c.total,discountCode:c.d>0?(appliedCoupon.code||appliedCoupon.id):"",bankName:paySel?paySel.dataset.payProvider:"تحويل بنكي / محفظة رقمية",transferRef:(wrap.querySelector('[data-ord-ref]')?wrap.querySelector('[data-ord-ref]').value.trim():"")});
    toast("أُنشئ طلب اشتراكك فعليًا بانتظار تأكيد التحويل، وهذه فاتورتك");
    showInvoice({invoiceNo:invoiceNo,issuedAt:new Date(),customerName:(sub&&sub.name)||u.email,
     email:u.email,planName:p.name,periodAr:period==="annual"?"سنوي":period==="weekly"?"أسبوعي":"شهري",
@@ -2502,7 +2550,7 @@ window.renderSubscriberManager=function(){
     "<td class='p-2.5 font-bold'>"+esc(planAr(x.plan))+"</td>"+
     "<td class='p-2.5'>"+esc(subStatusAr(x,!!pend))+"<div class='text-xs text-slate-500'>ينتهي: "+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+"</div></td>"+
     "<td class='p-2.5'><div class='flex flex-wrap gap-1.5'>"+
-    (pend&&npText(pend.id,"")?"<button onclick=\"decideRequest('"+esc(pend.id)+"',true)\" class='px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-black'>اعتماد بعد الاستلام</button>"+
+    (pend&&npText(pend.id,"")?"<button onclick=\"decideRequest('"+esc(pend.id)+"',true)\" class='px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-black'>اعتماد وتفعيل</button>"+
           "<button onclick=\"decideRequest('"+esc(pend.id)+"',false)\" class='px-2.5 py-1.5 rounded-lg border text-xs font-bold'>رفض</button>":"")+
     (hasId?"<button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-2.5 py-1.5 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-black'>"+(blk?"فك الحظر":"حظر المشترك")+"</button>":"")+
     (hasId?"<button onclick=\"contactSubscriber('"+esc(x.id)+"','"+esc(npText(x.email,""))+"')\" class='px-2.5 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-black'>بريد داخلي</button>":"")+
@@ -2572,7 +2620,7 @@ window.sendOrderToFinance=function(o){
   var order={id:o.id||('ORD-'+Date.now()),date:new Date().toISOString().split('T')[0],
    customerName:(o.customerName||'').trim(),phone:(o.phone||'').trim(),packageId:o.packageId||'',
    packageName:o.packageName||'',amount:Number(o.amount)||0,discountCode:(o.discountCode||'').trim(),
-   bankName:o.bankName||'تحويل بنكي',transferRef:(o.transferRef||'').trim()||'بانتظار المرجع',status:'pending'};
+   bankName:o.bankName||'تحويل بنكي',transferRef:(o.transferRef||'').trim(),status:'pending'};
   orders=orders.filter(function(x){return x.id!==order.id});orders.unshift(order);
   localStorage.setItem(NETPRO_ORDERS_KEY,JSON.stringify(orders));
   var f=document.getElementById('finance-iframe');

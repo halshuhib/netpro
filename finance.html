@@ -313,6 +313,7 @@
                 </div>
 
                 <p id="subs-sync-status" class="text-xs font-bold text-slate-500">مصدر القائمة: سحابة NetPro (نفس مصدر حساب المشترك). اضغط «تحديث / مزامنة» لإعادة الجلب.</p>
+                <p class="text-sm text-slate-600 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">للاعتماد: تحقق أولًا من وصول المبلغ فعليًا في حسابك أو محفظتك، ثم اضغط «اعتماد وتفعيل» بجانب الطلب. رقم مرجع التحويل اختياري؛ غيابه لا يمنع الاعتماد.</p>
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm text-right">
@@ -323,7 +324,7 @@
                                     <th class="px-5 py-3.5 font-bold">الباقة</th>
                                     <th class="px-5 py-3.5 font-bold">تاريخ الانتهاء</th>
                                     <th class="px-5 py-3.5 font-bold">حالة الاشتراك</th>
-                                    <th class="px-5 py-3.5 font-bold text-center">إجراءات</th>
+                                    <th class="px-5 py-3.5 font-bold text-center sticky left-0 bg-slate-50 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.25)]">إجراءات</th>
                                 </tr>
                             </thead>
                             <tbody id="subscriptions-table-body" class="divide-y divide-slate-100"></tbody>
@@ -358,7 +359,7 @@
                                     <th class="px-5 py-3.5 font-bold">رقم الفاتورة</th>
                                     <th class="px-5 py-3.5 font-bold">العميل / المحول</th>
                                     <th class="px-5 py-3.5 font-bold">وسيلة التحويل</th>
-                                    <th class="px-5 py-3.5 font-bold">رقم المرجع</th>
+                                    <th class="px-5 py-3.5 font-bold">مرجع التحويل</th>
                                     <th class="px-5 py-3.5 font-bold">الإجمالي</th>
                                     <th class="px-5 py-3.5 font-bold">الضريبة</th>
                                     <th class="px-5 py-3.5 font-bold">الحالة</th>
@@ -785,7 +786,7 @@
         };
 
         let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || JSON.parse(JSON.stringify(DEFAULT_STATE));
-        // v3.28.33: tolerate malformed local/cloud records (numeric phone,
+        // v3.28.34: tolerate malformed local/cloud records (numeric phone,
         // Timestamp-shaped dates, map/array/empty fields) without crashing.
         function finText(v,fb){try{if(v==null)return fb||'';
             if(typeof v==='string')return v.trim()?v:(fb||'');
@@ -1205,13 +1206,13 @@
                         <div class="text-xs text-slate-500">المحول: ${inv.senderName || '-'}</div>
                     </td>
                     <td class="px-5 py-3.5 text-xs font-semibold">${bank ? `${bank.provider} (${bank.type === 'bank' ? 'بنك' : 'محفظة'})` : '-'}</td>
-                    <td class="px-5 py-3.5 font-mono text-xs" dir="ltr">${inv.refNum || '—'}</td>
+                    <td class="px-5 py-3.5 text-xs">${(inv.refNum && inv.refNum !== 'بانتظار المرجع') ? `<span class="font-mono" dir="ltr">${inv.refNum}</span>` : 'لم يُدخل مرجع التحويل (اختياري)'}</td>
                     <td class="px-5 py-3.5 font-mono font-bold text-navy-900">${fmtSAR(inv.total)}</td>
                     <td class="px-5 py-3.5 font-mono text-xs ${inv.vat > 0 ? 'text-emerald-700 font-bold' : 'text-slate-400'}">${inv.vat > 0 ? fmtSAR(inv.vat) : '0%'}</td>
-                    <td class="px-5 py-3.5">${getStatusBadge(inv.status)}</td>
-                    <td class="px-5 py-3.5 text-center">
+                    <td class="px-5 py-3.5">${getStatusBadge(inv.status)}${inv.status!=='paid'&&inv.status!=='rejected'?(inv.transferConfirmedAt?'<div class="text-xs font-bold text-amber-700 mt-1">أكّد المشترك التحويل — بانتظار اعتمادك (لا يُرفض تلقائيًا)</div>':inv.paymentDeadlineAt?'<div class="text-xs font-bold text-amber-700 mt-1">مهلة تأكيد التحويل حتى '+String(inv.paymentDeadlineAt).slice(0,16).replace('T',' ')+'</div>':''):''}</td>
+                    <td class="px-5 py-3.5 text-center sticky left-0 bg-white shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.25)]">
                         <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                            ${(inv.status === 'reviewing' || inv.status === 'waiting') ? `<button onclick="confirmTransfer('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="تأكيد استلام الحوالة وتفعيل الاشتراك">تأكيد الحوالة</button>` : ''}
+                            ${(inv.status !== 'paid' && inv.status !== 'rejected') ? `<button onclick="confirmTransfer('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="تحقق من وصول المبلغ في حسابك/محفظتك ثم اعتمد وفعّل">اعتماد وتفعيل</button>` : ''}
                             <button onclick="previewInvoice('${inv.id}')" class="px-2.5 py-1.5 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded-lg"><i class="fa-solid fa-print"></i></button>
                         </div>
                     </td>
@@ -1297,7 +1298,9 @@
         function confirmTransfer(invId) {
             const inv = state.invoices.find(i => i.id === invId);
             if (!inv) return;
-            if (!confirm('تأكيد استلام حوالة ' + inv.customerName + ' بمبلغ ' + inv.total + ' ر.س وتفعيل باقته في حسابه؟ لا تؤكد إلا بعد الاستلام الفعلي.')) return;
+            const _prov=(state.banks.find(b=>b.id===inv.bankId)||{}).provider||inv.paymentProvider||'وسيلة الدفع المختارة';
+            const _ref=(inv.refNum&&inv.refNum!=='بانتظار المرجع')?('مرجع التحويل: '+inv.refNum+'. '):'لم يُدخل المشترك مرجع التحويل (اختياري) ولا يمنع الاعتماد. ';
+            if (!confirm('اعتماد سداد المشترك ' + inv.customerName + ' لباقة ' + (inv.pkgName||'') + ' بمبلغ ' + inv.total + ' ر.س عبر ' + _prov + '؟ ' + _ref + 'تحقق من وصول المبلغ في حسابك/محفظتك أولًا، ولا تعتمد إلا بعد الاستلام فعليًا؛ عند الاعتماد تُفعّل الباقة ويُسجل الإيراد وتُصدر الفاتورة.')) return;
             if (!inv.bankId && inv.paymentProvider) {
                 const bk = state.banks.find(b => String(b.provider||'').trim().toLowerCase() === String(inv.paymentProvider).trim().toLowerCase());
                 if (bk) inv.bankId = bk.id;
@@ -1363,7 +1366,7 @@
                     <div>
                         <div class="text-xs text-slate-500 font-bold mb-1">حالة السداد والتحويل</div>
                         <div>${getStatusBadge(inv.status)}</div>
-                        ${inv.refNum ? `<div class="text-xs mt-1">مرجع الحوالة: <span class="font-mono font-semibold">${inv.refNum}</span></div>` : ''}
+                        ${(inv.refNum && inv.refNum !== 'بانتظار المرجع') ? `<div class="text-xs mt-1">مرجع التحويل: <span class="font-mono font-semibold">${inv.refNum}</span></div>` : '<div class="text-xs mt-1">لم يُدخل مرجع التحويل (اختياري)</div>'}
                     </div>
                 </div>
 
@@ -1734,19 +1737,23 @@ window.importExternalOrders=function(orders){
       let touched=false;
       if(bank&&existing.bankId!==bank.id){existing.bankId=bank.id;touched=true;}
       if(o.bankName&&existing.paymentProvider!==o.bankName){existing.paymentProvider=o.bankName;touched=true;}
+      const _ref=(o.transferRef&&o.transferRef!=='بانتظار المرجع')?o.transferRef:'';
+      if((existing.refNum||'')!==_ref){existing.refNum=_ref;touched=true;}
       if(paid&&existing.status!=='paid'){existing.status='paid';touched=true;
         if(typeof createJournalForInvoice==='function'&&
            !state.journals.some(j=>String(j.ref||'').startsWith(existing.id+' ')))
           createJournalForInvoice(existing);}
       if(o.status==='rejected'&&existing.status!=='rejected'){existing.status='rejected';touched=true;}
+      if((existing.paymentDeadlineAt||'')!==(o.paymentDeadlineAt||'')){existing.paymentDeadlineAt=o.paymentDeadlineAt||'';touched=true;}
+      if((existing.transferConfirmedAt||'')!==(o.transferConfirmedAt||'')){existing.transferConfirmedAt=o.transferConfirmedAt||'';touched=true;}
       if(touched)changed=true;
       return;
     }
     const inv={id:o.id,portalOrderId:o.id,customerName:o.customerName||'--',phone:o.phone||'',pkgName:o.packageName||'--',
       bankId:bank?bank.id:'',paymentProvider:o.bankName||(bank?bank.provider:''),
-      senderName:o.customerName||'',refNum:o.transferRef||'',transferDate:o.date||'',
+      senderName:o.customerName||'',refNum:(o.transferRef&&o.transferRef!=='بانتظار المرجع')?o.transferRef:'',transferDate:o.date||'',
       amount:Number(o.amount)||0,vatRate:getVatRate(),vat:isTaxEnabled()?Number(((Number(o.amount)||0)*15/115).toFixed(2)):0,
-      total:Number(o.amount)||0,status:paid?'paid':o.status==='rejected'?'rejected':'reviewing',
+      total:Number(o.amount)||0,status:paid?'paid':o.status==='rejected'?'rejected':'reviewing',paymentDeadlineAt:o.paymentDeadlineAt||'',transferConfirmedAt:o.transferConfirmedAt||'',
       date:new Date().toISOString(),discountCode:o.discountCode||''};
     state.invoices.unshift(inv);
     if(paid&&typeof createJournalForInvoice==='function')createJournalForInvoice(inv);
