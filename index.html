@@ -66,6 +66,21 @@
     body[data-season="eid"] .bg-brand-700{background-color:#b45309!important}
     body[data-season="night"]{background:#020617!important}
   </style>
+<style>
+.plan-card{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s;will-change:transform}
+.plan-card:hover{transform:translateY(-10px) scale(1.02)}
+.plan-basic:hover{box-shadow:0 18px 40px -12px rgba(14,165,233,.55)}
+.plan-silver{animation:planFloat 4s ease-in-out infinite}
+.plan-silver:hover{animation-play-state:paused;box-shadow:0 22px 48px -12px rgba(99,102,241,.65)}
+.plan-vip{position:relative;overflow:hidden}
+.plan-vip::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(251,191,36,.28) 50%,transparent 70%);transform:translateX(120%);animation:planShine 3.5s ease-in-out infinite;pointer-events:none}
+.plan-vip:hover{box-shadow:0 22px 50px -12px rgba(245,158,11,.7)}
+@keyframes planFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes planShine{0%,60%{transform:translateX(120%)}100%{transform:translateX(-120%)}}
+.plan-badge{display:inline-block;padding:.25rem .7rem;border-radius:999px;font-size:.72rem;font-weight:800}
+.badge-basic{background:#e0f2fe;color:#0369a1}.badge-silver{background:linear-gradient(90deg,#6366f1,#0ea5e9);color:#fff}.badge-vip{background:linear-gradient(90deg,#f59e0b,#fbbf24);color:#78350f}
+@media (prefers-reduced-motion:reduce){.plan-card,.plan-silver,.plan-vip::before{animation:none;transition:none}}
+</style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
 
@@ -167,7 +182,7 @@
           <span id="liveDate">--/--/----</span>
         </span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.28.2
+          الإصدار v3.28.3
           <span id="connDot" title="حالة اتصال المودم" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;vertical-align:middle"></span>
           <span id="connTimer" title="مدة اتصال المودم">غير متصل</span>
           <span id="speedBadge" title="آخر فحص سرعة حقيقي">⚡ السرعة: --</span>
@@ -175,7 +190,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.2</a>
+        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.3</a>
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
           <span id="podcastLabel">تشغيل بودكاست تك الخليج</span>
@@ -286,7 +301,7 @@
 
       <button onclick="connectModem()" class="w-full py-4 rounded-xl bg-gradient-to-l from-brand-700 to-emerald-600 text-white text-lg font-extrabold shadow">🔌 اربط مودمك مجانًا قبل الاشتراك — افحص دعمه الآن</button>
       <!-- Free Tools Cards -->
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 max-w-5xl mx-auto w-full">
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div class="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold mb-4">⚡</div>
@@ -422,7 +437,7 @@
     <!-- SCREEN 3: SUBSCRIBER DASHBOARD -->
     <section id="s3" class="screen space-y-6">
       <!-- KPI Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 max-w-5xl mx-auto w-full">
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
           <div class="text-xs font-bold text-slate-500 dark:text-slate-400">حالة الشبكة والمودم</div>
           <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2" id="kpiModemState">--</div>
@@ -638,25 +653,11 @@
         <button type="button" data-billing-btn="annual" onclick="setBillingPeriod('annual')" class="billing-btn px-5 py-2.5 rounded-full font-bold text-sm border border-slate-300 dark:border-slate-700">سنوي</button>
       </div>
       <p class="text-center text-sm text-slate-500 dark:text-slate-400 -mt-3">أكواد الخصم تُطبق على الاشتراك السنوي فقط، والافتراضي بلا خصم.</p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <!-- Free -->
-        <div data-plan-card="trial" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
-          <div>
-            <h3 class="text-lg font-bold">تجربة 14 يومًا</h3>
-            <div class="text-3xl font-bold text-slate-900 dark:text-white my-3">0 ر.س</div>
-            <ul data-plan-features class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
-              <li>✓ أدوات فحص Ping و DNS</li>
-              <li>✓ أدلة المودمات السعودية</li>
-              <li>✓ حتى 3 أجهزة للمراقبة</li>
-            </ul>
-          </div>
-          <button onclick="choosePlan('trial',0)" class="mt-6 w-full py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm">ابدأ التجربة</button>
-        </div>
-
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 max-w-5xl mx-auto w-full">
         <!-- Basic -->
-        <div data-plan-card="basic" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+        <div data-plan-card="basic" class="plan-card plan-basic bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
-            <h3 class="text-lg font-bold">الباقة الأساسية</h3>
+            <span class="plan-badge badge-basic">🌱 للبداية</span><h3 class="text-lg font-bold mt-2">الباقة الأساسية</h3>
             <div data-plan-price="basic" class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">29 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
             <ul data-plan-features class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
               <li>✓ إدارة حتى 10 أجهزة</li>
@@ -668,9 +669,9 @@
         </div>
 
         <!-- Silver (Featured) -->
-        <div data-plan-card="silver" class="bg-white dark:bg-slate-900 border-2 border-brand-700 dark:border-sky-500 rounded-xl p-6 shadow-md flex flex-col justify-between relative">
+        <div data-plan-card="silver" class="plan-card plan-silver bg-white dark:bg-slate-900 border-2 border-brand-700 dark:border-sky-500 rounded-xl p-6 shadow-md flex flex-col justify-between relative">
           <div>
-            <h3 class="text-lg font-bold">الباقة الفضية</h3>
+            <span class="plan-badge badge-silver">⭐ الأكثر اختيارًا</span><h3 class="text-lg font-bold mt-2">الباقة الفضية</h3>
             <div data-plan-price="silver" class="text-3xl font-bold text-brand-700 dark:text-sky-400 my-3">59 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
             <ul data-plan-features class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
               <li>✓ إدارة حتى 20 جهازاً</li>
@@ -682,9 +683,9 @@
         </div>
 
         <!-- Gold VIP -->
-        <div data-plan-card="vip" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+        <div data-plan-card="vip" class="plan-card plan-vip bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
           <div>
-            <h3 class="text-lg font-bold">الذهبية VIP</h3>
+            <span class="plan-badge badge-vip">👑 كل الخدمات</span><h3 class="text-lg font-bold mt-2">الذهبية VIP</h3>
             <div data-plan-price="vip" class="text-3xl font-bold text-amber-600 dark:text-amber-400 my-3">99 ر.س <span class="text-xs font-normal text-slate-500">/ شهر</span></div>
             <ul data-plan-features class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-4">
               <li>✓ أجهزة غير محدودة</li>
@@ -781,7 +782,7 @@
     <!-- SCREEN 8: ADMIN PANEL -->
     <section id="s8" class="screen space-y-6">
       <!-- Admin KPIs -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 max-w-5xl mx-auto w-full">
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
           <div class="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي المشتركين</div>
           <div class="text-3xl font-bold text-brand-700 dark:text-sky-400 mt-2">--</div>
@@ -1055,7 +1056,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.28.2 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.28.3 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1665,7 +1666,7 @@
 <script src="assets/cloud.js?v=3275"></script>
 <script src="assets/hussein-design.js?v=3279"></script>
 <script>
-(function(){var PAGE="3.28.2";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+(function(){var PAGE="3.28.3";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
 async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;
 for(var port=8765;port<=8784;port++){try{var r=await fetch('http://127.0.0.1:'+port+'/api/health',{signal:AbortSignal.timeout(700)});if(!r.ok)continue;var d=await r.json();var v=d.version||d.agentVersion||'';if(v&&cmp(v,PAGE)>=0){btn.style.display='none';return}if(v){btn.textContent='⬇️ تحديث الوسيط إلى v'+PAGE;btn.style.display='';return}}catch(e){}}
 btn.style.display='';}
