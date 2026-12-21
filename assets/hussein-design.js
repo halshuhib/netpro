@@ -1444,3 +1444,25 @@ try{var _firstAuth=true;cloud().onAuth(function(u){
  if(!u&&cloud().currentUser())return;
  window._authResolved=true;applyRole(u,_firstAuth);_firstAuth=false;if(u)loadAccount(u);});}
 catch(e){window._authResolved=true;applyRole(null);}
+
+// Robust admin tabs: panel directly under the tab bar, only its content
+// visible, ads only with overview, scroll to it. Overrides inline version
+// so stale panel placement (appended after ads) can never recur.
+window.showAdminTab=function(tabId,btn){
+ var bar=$("adminTabBar"),panel=$(tabId);if(!panel)return;
+ if(bar&&panel.parentNode!==bar.parentNode)bar.parentNode.insertBefore(panel,bar.nextSibling);
+ else if(bar&&panel.previousElementSibling!==bar)bar.parentNode.insertBefore(panel,bar.nextSibling);
+ document.querySelectorAll(".admin-tab").forEach(function(t){
+  var on=t===panel;t.classList.toggle("hidden",!on);t.style.display=on?"":"none";});
+ var ads=$("adminAds");
+ if(ads){var showAds=tabId==="tab-overview";ads.classList.toggle("hidden",!showAds);ads.style.display=showAds?"":"none";
+  if(showAds&&panel.nextElementSibling!==ads)panel.parentNode.insertBefore(ads,panel.nextSibling);}
+ document.querySelectorAll(".admin-tab-btn").forEach(function(b){
+  b.classList.remove("bg-brand-700","text-white");
+  b.classList.add("text-slate-600","dark:text-slate-300");});
+ if(btn){btn.classList.remove("text-slate-600","dark:text-slate-300");btn.classList.add("bg-brand-700","text-white");}
+ panel.style.scrollMarginTop="90px";panel.style.transition="box-shadow .4s";
+ panel.style.boxShadow="0 0 0 3px rgba(14,165,233,.55)";
+ setTimeout(function(){panel.style.boxShadow="";},1400);
+ requestAnimationFrame(function(){panel.scrollIntoView({behavior:"smooth",block:"start"});});
+};
