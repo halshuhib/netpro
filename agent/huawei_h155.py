@@ -88,12 +88,21 @@ class HuaweiH155:
             status,hdrs,data=self.transport(method,"/api/"+path,body,headers)
             return self._finish(status,hdrs,data)
         except ModemError as e:
-            # 125001/125002 = expired token/session on HiLink, not unsupported.
-            if e.code in ("modem_125001","modem_125002") and self.authenticated and not self._retrying and path not in ("webserver/SesTokInfo","user/challenge_login","user/authentication_login","user/login"):
+            # 125001/125002 = expired token/session, 125003 = wrong session
+            # token (huawei-lte-api ResponseErrorWrongSessionToken). All three
+            # mean the session/token died — e.g. WLAN restart after a MAC
+            # filter write — not that the request is unsupported. Fetch a
+            # fresh SesTokInfo, log in again, and retry the request once.
+            if e.code in ("modem_125001","modem_125002","modem_125003") and self.authenticated and not self._retrying and path not in ("webserver/SesTokInfo","user/challenge_login","user/authentication_login","user/login"):
                 self._retrying=True
                 try:
                     self.authenticated=False; self.cookie=""; self.token=""; self.login()
                     return self.request(method,path,fields)
+                except Exception:
+                    # Re-login failed mid WLAN-restart: surface the original
+                    # session-token error so callers (block write) can treat
+                    # it as applied-but-unverified, not a hard failure.
+                    raise e
                 finally: self._retrying=False
             raise
     def _finish(self,status,hdrs,data):
@@ -503,7 +512,7 @@ class HuaweiH155:
             except ModemError as e:
                 # The modem may drop the connection mid-restart; that is
                 # not proof the write failed. Recover and verify by read.
-                if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002"):
+                if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
                     raise
                 sent=True
             now=self._recover_session()
@@ -562,7 +571,7 @@ class HuaweiH155:
         try:
             self.request("POST",path,payload(kept))
         except ModemError as e:
-            if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002"):
+            if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
                 raise
         # No rollback write: a second write restarts Wi-Fi again.
         now=self._recover_session()

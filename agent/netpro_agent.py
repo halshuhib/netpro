@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.29"
+VERSION = "3.28.43"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -1152,7 +1152,11 @@ class Handler(BaseHTTPRequestHandler):
                         try:
                             result=adapter.set_blocked(data.get("mac"),action=="device.block")
                         except ModemError as e:
-                            if getattr(e,"code","")=="verify_pending":
+                            # Applied-but-unverified is NOT a failure: the write
+                            # was sent, only the read-back could not confirm it
+                            # (session-token codes 125001/125002/125003 after the
+                            # WLAN restart). Report applied, never "تعذر الحظر".
+                            if getattr(e,"code","") in ("verify_pending","modem_125001","modem_125002","modem_125003"):
                                 threading.Thread(target=auto_reconnect_modem,daemon=True).start()
                                 return self.send_json(200,{"ok":True,"result":{"verified":False,"applied":True},
                                     "message":"أُرسل "+("الحظر" if action=="device.block" else "فك الحظر")+" لشبكة الجهاز، والمودم يعيد تشغيل الواي فاي ثواني ثم يعود ويعيد الوسيط الربط تلقائيًا دون تدخلك. لا تضغط الزر مرة أخرى؛ حدّث الأجهزة بعد قليل للتحقق."})

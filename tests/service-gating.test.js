@@ -1,11 +1,11 @@
-// v3.28.42 (Hussein): services gated by plan; ONE admin-controlled
+// v3.28.43 (Hussein): services gated by plan; ONE admin-controlled
 // distribution (add/remove per plan + enable/disable service) with a
 // confirmation before save, applied immediately everywhere.
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8');
 const js=fs.readFileSync('assets/hussein-design.js','utf8');
 const plus=fs.readFileSync('assets/services-plus.js','utf8');
-assert(html.includes('v3.28.42'),'version bumped');
+assert(html.includes('v3.28.43'),'version bumped');
 // single source: distribution + disabled list in planSettings, published
 assert(js.includes('disabledServices:[]')&&js.includes('disabledServices:planSettings.disabledServices'),
  'disabled services in the one plan-settings source');

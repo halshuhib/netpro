@@ -1,10 +1,10 @@
-// v3.28.42 (Hussein): plan badge under the sidebar title + mobile header,
+// v3.28.43 (Hussein): plan badge under the sidebar title + mobile header,
 // symbolising the current plan from the real subscription, live-updated.
 const fs=require('fs'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8');
 const js=fs.readFileSync('assets/hussein-design.js','utf8');
 const cloud=fs.readFileSync('assets/cloud.js','utf8');
-assert(html.includes('v3.28.42'),'version bumped');
+assert(html.includes('v3.28.43'),'version bumped');
 // badge hosts: sidebar (under NetPro Portal title) and mobile header
 assert(html.includes('id="planBadgeSidebar"'),'sidebar badge host');
 assert(html.includes('id="planBadgeMobile"'),'mobile badge host');

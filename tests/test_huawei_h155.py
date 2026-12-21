@@ -191,3 +191,37 @@ class BlockT(unittest.TestCase):
         r=a.set_blocked("AA:BB:CC:DD:EE:FF",False)
         self.assertTrue(r["verified"]); self.assertEqual(f.lists["1"],[])
         self.assertEqual(f.lists["0"],["11:22:33:44:55:66"])
+
+class Block125003T(unittest.TestCase):
+    """125003 = wrong session token after WLAN restart (Hussein screenshot).
+    The write was applied; verification must re-login with a fresh token
+    and confirm, never report failure."""
+    def test_125003_on_verify_read_recovers_and_verifies(self):
+        f=BlockFake(); state={"armed":False,"hits":0}
+        orig=f.__call__
+        def transport(method,path,body,headers):
+            if method=="POST" and path.endswith("multi-macfilter-settings"):
+                state["armed"]=True
+            elif state["armed"] and method=="GET" and path.endswith("multi-macfilter-settings"):
+                state["hits"]+=1
+                if state["hits"]<=2:
+                    return 200,{},b"<error><code>125003</code><message>wrong session token</message></error>"
+            return orig(method,path,body,headers)
+        a=HuaweiH155("192.168.8.1","admin","new-secret",transport); a.login()
+        r=a.set_blocked("AA:BB:CC:DD:EE:FF",True)
+        self.assertTrue(r["verified"]); self.assertEqual(f.lists["1"],["AA:BB:CC:DD:EE:FF"])
+        self.assertGreaterEqual(state["hits"],1)
+    def test_125003_on_write_is_applied_unverified_not_failure(self):
+        f=BlockFake(); state={"writes":0}
+        orig=f.__call__
+        def transport(method,path,body,headers):
+            if method=="POST" and path.endswith("multi-macfilter-settings"):
+                state["writes"]+=1
+                if state["writes"]==1:
+                    # modem applied it, then WLAN restart killed the token
+                    orig(method,path,body,headers)
+                    return 200,{},b"<error><code>125003</code><message>wrong session token</message></error>"
+            return orig(method,path,body,headers)
+        a=HuaweiH155("192.168.8.1","admin","new-secret",transport); a.login()
+        r=a.set_blocked("AA:BB:CC:DD:EE:FF",True)
+        self.assertTrue(r["verified"]); self.assertEqual(f.lists["1"],["AA:BB:CC:DD:EE:FF"])

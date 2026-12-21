@@ -236,7 +236,7 @@ function req(path,data,timeout,retried){
  try{o.targetAddressSpace="loopback"}catch(e){}
  return fetch(base+path,o).then(function(r){return r.json().then(function(j){j._status=r.status;
    if(r.status===401&&!retried&&path.indexOf("/api/pair")!==0){token="";return pair(true).then(function(){return req(path,data,timeout,true)})}
-   if(!j.ok)throw new Error(j.error||("HTTP "+r.status));return j})})
+   if(!j.ok){var err=new Error(j.error||("HTTP "+r.status));err.code=j.code||"";err.status=r.status;throw err}return j})})
  .catch(function(e){if(e.name==="AbortError")throw new Error("انتهت مهلة الوسيط؛ تأكد أنه يعمل على كمبيوترك");throw e})
  .finally(function(){if(t)clearTimeout(t)});
 }
@@ -614,12 +614,17 @@ window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-b
  if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","سيُطبق "+(blocked?"الحظر":"فك الحظر")+" على شبكة هذا الجهاز فقط. قد يعيد المودم تشغيل الواي فاي ثواني فينقطع اتصال كمبيوترك لحظات، ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك — لا تضغط الزر مرة أخرى أثناء الانتظار. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
  var done=busy(btn,"جارٍ التطبيق على شبكة الجهاز… قد ينقطع الواي فاي ثواني ويعود تلقائيًا");
  pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},120000)})
- .then(function(j){toast(j.message||"تم التنفيذ على المودم وعاد الاتصال تلقائيًا");
+ .then(function(j){toast(j.message||((j.result&&j.result.verified===false)?"طُبّق على المودم ولم يُتحقق منه بعد؛ حدّث الأجهزة بعد قليل":"تم التنفيذ على المودم وتُحقق منه"));
   var tries=0;var again=function(){return refreshServices(false).catch(function(){
    if(++tries<10)return new Promise(function(r){setTimeout(r,3000)}).then(again);
    toast("الوسيط يعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل للتحقق");});};
   return again();})
- .catch(function(e){toast("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message+" — الوسيط سيعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل قبل إعادة المحاولة");
+ .catch(function(e){
+  // v3.28.43: 125003 = wrong session token after WLAN restart. If the
+  // write was sent, this is applied-but-unverified, never a failure.
+  var applied=/أُرسل|verify_pending|125001|125002|125003/.test(String(e.code||"")+" "+String(e.message||""));
+  toast(applied?("طُبّق "+(blocked?"الحظر":"فك الحظر")+" على المودم ولم يُتحقق منه بعد؛ الوسيط يعيد الربط تلقائيًا، حدّث الأجهزة بعد قليل للتحقق ولا تضغط الزر مرة أخرى")
+               :("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message+" — الوسيط سيعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل قبل إعادة المحاولة"));
   var tries=0;var again=function(){return refreshServices(false).catch(function(){
    if(++tries<10)return new Promise(function(r){setTimeout(r,3000)}).then(again);});};
   setTimeout(again,5000);})
