@@ -807,7 +807,7 @@ window.applyCoupon=function(){
   var target=c.planId||c.package||"all";
   toast("طُبق كود الخصم على السنوي"+(target==="all"?" لكل الباقات":" لباقة "+(planSettings.plans[target]?planSettings.plans[target].name:target)+" فقط"));})
  .catch(function(e){coupon=null;renderPlanCards();toast("تعذر تطبيق الكود: "+e.message)});};
-// v3.28.25: payment accounts must reach every device, not only the admin's
+// v3.28.26: payment accounts must reach every device, not only the admin's
 // browser. Sources merged: finance.html published key, finance.html own state,
 // cloud platform/pricing finance.accounts (published by admin), legacy iban/w1/w2.
 window.allPaymentAccounts=function(){
@@ -847,19 +847,22 @@ window.paymentAccountLines=function(){return window.paymentAccountStatus().lines
 // device see them. Rules allow only the owner to write platform/pricing.
 window.publishPaymentAccountsToCloud=function(){
  try{
+  var u=cloud().currentUser();
+  if(!u||!cloud().isOwner(u))return; // subscribers/guests never publish; retry happens on owner sign-in
   var accounts=window.allPaymentAccounts().filter(function(a){return a.active!==false&&(a.iban||a.accNumber||a.accountNumber||a.phone);})
    .map(function(a){return{id:a.id||"",type:a.type||"bank",provider:a.provider||a.bankName||a.name||"",holder:a.holder||a.beneficiary||"",
     accNumber:a.accNumber||a.accountNumber||a.phone||"",iban:a.iban||a.IBAN||"",active:true};});
   if(!accounts.length)return;
   var hash=JSON.stringify(accounts);
   if(localStorage.getItem("netpro-accounts-published")===hash)return;
-  cloud().getPricing().then(function(p){var doc=p||{};delete doc.id;
-   doc.finance=Object.assign({},doc.finance||{},{accounts:accounts});
-   return cloud().savePricing(doc);})
+  cloud().publishPaymentAccounts(accounts)
   .then(function(){try{localStorage.setItem("netpro-accounts-published",hash);}catch(e){}
    window._finPublic=Object.assign({},window._finPublic||{},{accounts:accounts});
    toast("نُشرت حسابات الدفع للمشتركين على كل الأجهزة فعليًا");})
-  .catch(function(){}); // non-admin or offline: local lines still work
+  .catch(function(e){
+   var key=hash+"|"+((e&&e.code)||"");
+   if(window._accountsPublishErr===key)return;window._accountsPublishErr=key;
+   toast("تعذر نشر حسابات الدفع سحابيًا: "+cloud().errAr(e)+" حساباتك محفوظة على هذا الجهاز؛ الخطوة التالية: تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم حدّث الصفحة لإعادة النشر تلقائيًا.");});
  }catch(e){}};
 window.choosePlan=async function(plan){
  if(plan==="trial"){var u0;try{u0=cloud().currentUser()}catch(e){toast(e.message);return}
@@ -895,11 +898,28 @@ window.choosePlan=async function(plan){
  .then(function(id){toast("أُنشئ طلب اشتراكك فعليًا برقم "+id+" بانتظار تأكيد التحويل");})
  .catch(function(e){toast("تعذر إنشاء الطلب: "+cloud().errAr(e));});};
 function loadAdmin(){
- return Promise.all([cloud().listSubscribers(),cloud().allRequests(),cloud().allTickets(),cloud().listModelRequests(),cloud().listLedger().catch(function(){return[]})])
- .then(function(a){
-  var allSubs=a[0],reqs=a[1],tickets=a[2],models=a[3],ledger=a[4]||[];window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};renderTickets(tickets);renderFinance(allSubs,reqs,ledger);if(window.renderSubscriberManager)renderSubscriberManager();
+ var sources=[
+  ["المشتركون",function(){return cloud().listSubscribers();}],
+  ["طلبات الاشتراك",function(){return cloud().allRequests();}],
+  ["تذاكر الدعم",function(){return cloud().allTickets();}],
+  ["طلبات طرازات المودم",function(){return cloud().listModelRequests();}],
+  ["السجل المالي",function(){return cloud().listLedger();}]];
+ return Promise.all(sources.map(function(src){
+  return Promise.resolve().then(src[1]).then(
+   function(v){return{name:src[0],value:v||[]};},
+   function(e){return{name:src[0],value:[],error:e};});}))
+ .then(function(results){
+  var failed=results.filter(function(r){return r.error;});
+  var allSubs=results[0].value,reqs=results[1].value,tickets=results[2].value,
+      models=results[3].value,ledger=results[4].value;
+  window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};
+  var renderErrors=[];
+  [["تذاكر الدعم",function(){renderTickets(tickets);}],
+   ["الإدارة المالية",function(){renderFinance(allSubs,reqs,ledger);}],
+   ["إدارة المشتركين",function(){if(window.renderSubscriberManager)renderSubscriberManager();}]]
+  .forEach(function(r){try{r[1]();}catch(e){renderErrors.push(r[0]);}});
   var subs=allSubs.filter(function(x){var e=String(x.email||"").toLowerCase();
-   return e&&e!=="halshuhiyb@gmail.com"&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone)});
+   return e&&e!==cloud().OWNER_EMAIL&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone);});
   document.querySelectorAll("#s8 .text-3xl,#s9 .text-3xl").forEach(function(el,i){
    var vals=[subs.length,reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending"}).length,models.length,
     subs.filter(function(x){return x.archived}).length,subs.filter(function(x){return x.plan&&x.plan!=="trial"}).length,
@@ -918,7 +938,15 @@ function loadAdmin(){
    "</td><td class='p-3.5'>"+esc(blk?"محظور":x.status||"--")+"</td>"+
    "<td class='p-3.5'><button onclick=\"toggleBlockSubscriber('"+esc(x.id)+"',"+(blk?"false":"true")+")\" class='px-3 py-1 rounded-lg "+(blk?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(blk?"فك الحظر":"حظر المشترك")+"</button></td></tr>";}).join("")
    :"<tr><td colspan='6' class='p-3.5'>لا مشتركين حقيقيين بعد.</td></tr>";
- }).catch(function(e){toast("تعذر جلب بيانات الإدارة الحقيقية: "+cloud().errAr(e));});}
+  if(failed.length){
+   toast("تعذر جلب "+failed.map(function(r){return r.name;}).join(" و")+" من قاعدة البيانات: "+
+    cloud().errAr(failed[0].error)+" بقية بيانات الإدارة ظاهرة أمامك؛ حدّث الصفحة لإعادة جلب الناقص فقط.");
+  }else if(renderErrors.length){
+   toast("وصلت بيانات الإدارة، لكن تعذر عرض قسم "+renderErrors.join(" و")+
+    " بسبب صيغة أحد السجلات؛ بقية الأقسام تعمل، وأبلغ الدعم باسم القسم.");
+  }
+  if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
+ });}
 // Arabic news + daily tip injected in same design language
 function injectNews(){
  var s1=$("s1");if(!s1||$("techNewsCard"))return;

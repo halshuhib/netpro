@@ -36,6 +36,12 @@
     if (c === "permission-denied") return "رفضت قاعدة البيانات العملية لعدم كفاية الصلاحية؛ تأكد أنك مسجل بالحساب الصحيح ثم حاول مرة أخرى.";
     if (c === "not-found") return "لم يُوجد سجل المشترك في قاعدة البيانات؛ حدّث الصفحة وحاول مرة أخرى.";
     if (c === "unavailable") return "قاعدة البيانات غير متاحة مؤقتًا؛ أعد المحاولة بعد قليل.";
+    if (c === "resource-exhausted") return "بلغت قاعدة البيانات حد الاستخدام المجاني اليومي مؤقتًا؛ انتظر ثم أعد المحاولة، ولا حاجة لتغيير أي إعداد.";
+    if (c === "unauthenticated") return "انتهت جلسة الدخول؛ سجّل دخولك من جديد ثم حاول مرة أخرى.";
+    if (c === "failed-precondition") return "تعذر تنفيذ العملية لأن شرطًا في قاعدة البيانات غير مكتمل؛ حدّث الصفحة وحاول مرة أخرى.";
+    if (c === "deadline-exceeded" || c === "cancelled") return "انتهت مهلة الاتصال بقاعدة البيانات؛ تحقق من الإنترنت وحاول مرة أخرى.";
+    if (c === "internal" || c === "unknown" || c === "data-loss") return "حدث عطل مؤقت في خدمة قاعدة البيانات؛ أعد المحاولة بعد قليل.";
+    if (c === "invalid-argument") return "رفضت قاعدة البيانات صيغة أحد الحقول؛ راجع البيانات المدخلة ثم حاول مرة أخرى.";
     var m=String((e&&e.message)||"");
     if(/permission|insufficient/i.test(m))return "رفضت قاعدة البيانات العملية لعدم كفاية الصلاحية؛ تأكد أنك مسجل بالحساب الصحيح ثم حاول مرة أخرى.";
     if(/network|offline|unavailable|failed to fetch/i.test(m))return "تعذر الاتصال بالخادم؛ تحقق من الإنترنت ثم أعد المحاولة.";
@@ -80,6 +86,10 @@
       .then(function (d) { return d.exists ? d.data() : null; }); },
     savePricing: function (pricing) { return need() || db().doc("platform/pricing")
       .set(Object.assign({}, pricing, { updatedAt: ts() })); },
+    // Narrow merge: publish only payment accounts inside platform/pricing,
+    // preserving pricing and finance identity fields. Owner-only by rules.
+    publishPaymentAccounts: function (accounts) { return need() || db().doc("platform/pricing")
+      .set({ finance: { accounts: accounts }, updatedAt: ts() }, { merge: true }); },
     ensureOwnerRecord: function () { return need() || db().doc("platform/owner").set({
       email: OWNER_EMAIL, role: "platform_owner", primary: true, updatedAt: ts() }, { merge: true }); },
     createSubscriber: function (uid, profile) { return need() || db().doc("subscribers/" + uid)
