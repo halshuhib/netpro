@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert');
 const js=fs.readFileSync('assets/hussein-design.js','utf8');
 const html=fs.readFileSync('index.html','utf8');
-// v3.28.38 (Hussein): source is Al Arabiya — official tech feed first,
+// v3.28.39 (Hussein): source is Al Arabiya — official tech feed first,
 // site-restricted fallback disclosed because alarabiya.net blocks fetching.
 assert(js.includes('alarabiya.net/feed/rss2/ar/technology.xml'),'official Al Arabiya tech feed first');
 assert(js.includes('site:alarabiya.net'),'fallback restricted to alarabiya.net');
@@ -13,5 +13,5 @@ assert(js.includes('netpro_tech_news_last')&&js.includes('تعذر تحديث ا
 assert(js.includes('.sort(function(a,b)'),'newest first');
 // Daily tip rotates by Riyadh calendar date and shows its date.
 assert(js.includes('npRiyadhYmd')&&js.includes('npTipDateAr'),'tip by Riyadh date with date shown');
-assert(html.includes('v3.28.38'),'version bumped');
+assert(html.includes('v3.28.39'),'version bumped');
 console.log('LIVE NEWS TESTS PASSED');

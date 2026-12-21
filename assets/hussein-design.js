@@ -1236,7 +1236,7 @@ function loadAdmin(){
   if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();
  });}
 // Arabic news + daily tip injected in same design language
-// v3.28.38 (Hussein): news must be live on every page open/refresh, each
+// v3.28.39 (Hussein): news must be live on every page open/refresh, each
 // item carrying its own source date/time (Asia/Riyadh) and source name.
 // Fetch is no-store with a cache-busting stamp; items sorted newest first.
 // On fetch failure show the last successful fetch with its fetch time and an
@@ -1282,7 +1282,7 @@ function npNewsFetch(rss,via){
 function npNewsLoad(){
  var box=$("techNews"),btn=$("techNewsRefresh");if(!box)return;
  if(btn){btn.disabled=true;btn.textContent="جارٍ تحديث الأخبار…";}
- // v3.28.38 (Hussein): source is Al Arabiya. Try its official tech feed
+ // v3.28.39 (Hussein): source is Al Arabiya. Try its official tech feed
  // first; alarabiya.net blocks direct/proxied fetching (Cloudflare), so
  // fall back to a news feed restricted to site:alarabiya.net and say so.
  var direct="https://www.alarabiya.net/feed/rss2/ar/technology.xml";
@@ -1327,7 +1327,7 @@ function npTipDateAr(){
  catch(e){return new Date().toLocaleDateString("ar-SA");}
 }
 // Daily tip: deterministic by Riyadh calendar date — same all day, new
-// tomorrow. (Before v3.28.38 it rotated by UTC day with no date shown.)
+// tomorrow. (Before v3.28.39 it rotated by UTC day with no date shown.)
 function dailyTip(){var tips=["ضع المودم في مكان مرتفع ومفتوح بعيدًا عن الجدران الخرسانية.",
 "غيّر كلمة مرور الواي فاي دوريًا ولا تشاركها إلا عبر QR الضيوف.",
 "شبكة الضيوف تحمي أجهزتك الرئيسية من أجهزة الزوار.",
@@ -1399,7 +1399,13 @@ window.applyRole=function(u,restore){
  ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10","s11","s12","s13"].forEach(function(id){
   var el=$(id);if(el&&allowed.indexOf(id)<0)el.classList.remove("active");});
  var active=document.querySelector(".screen.active");
- if(u&&(restore||!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
+ // v3.28.39 (Hussein): home page is the default on open/refresh, for
+ // guest, subscriber and admin alike; session/account state is untouched.
+ // An explicit deep link (#s6 etc.) in the URL is respected instead.
+ if(restore){var deep=(location.hash||"").replace("#","");
+  if(/^s\d+$/.test(deep)&&allowed.indexOf(deep)>=0)showScreenByIndex(deep,parseInt(deep.slice(1),10)-1);
+  else showScreenByIndex("s1",0);}
+ else if(u&&(!active||active.id==="s2"||allowed.indexOf(active.id)<0))goDashboard();
  else if(!active||allowed.indexOf(active.id)<0)showScreenByIndex("s1",0);
  var box=$("roleBox");
  if(!box){box=document.createElement("div");box.id="roleBox";
