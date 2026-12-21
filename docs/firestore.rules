@@ -64,9 +64,10 @@ service cloud.firestore {
     // owner approves/rejects. No sale/collection before legal clearance is
     // enforced in the UI; approval never implies payment received.
     match /subscriptionRequests/{id} {
-      allow create: if notOwner()
+      allow create: if hasPerm('subscriptions.manage')
+        || (notOwner()
         && request.resource.data.tenantId == request.auth.uid
-        && request.resource.data.status in ['pending', 'pending_payment'];
+        && request.resource.data.status in ['pending', 'pending_payment']);
       allow read: if hasPerm('subscriptions.manage')
         || (signedIn() && resource.data.tenantId == request.auth.uid);
       allow update: if hasPerm('subscriptions.manage')

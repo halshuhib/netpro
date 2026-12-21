@@ -786,7 +786,7 @@
         };
 
         let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || JSON.parse(JSON.stringify(DEFAULT_STATE));
-        // v3.28.34: tolerate malformed local/cloud records (numeric phone,
+        // v3.28.35: tolerate malformed local/cloud records (numeric phone,
         // Timestamp-shaped dates, map/array/empty fields) without crashing.
         function finText(v,fb){try{if(v==null)return fb||'';
             if(typeof v==='string')return v.trim()?v:(fb||'');
@@ -1212,7 +1212,7 @@
                     <td class="px-5 py-3.5">${getStatusBadge(inv.status)}${inv.status!=='paid'&&inv.status!=='rejected'?(inv.transferConfirmedAt?'<div class="text-xs font-bold text-amber-700 mt-1">أكّد المشترك التحويل — بانتظار اعتمادك (لا يُرفض تلقائيًا)</div>':inv.paymentDeadlineAt?'<div class="text-xs font-bold text-amber-700 mt-1">مهلة تأكيد التحويل حتى '+String(inv.paymentDeadlineAt).slice(0,16).replace('T',' ')+'</div>':''):''}</td>
                     <td class="px-5 py-3.5 text-center sticky left-0 bg-white shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.25)]">
                         <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                            ${(inv.status !== 'paid' && inv.status !== 'rejected') ? `<button onclick="confirmTransfer('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="تحقق من وصول المبلغ في حسابك/محفظتك ثم اعتمد وفعّل">اعتماد وتفعيل</button>` : ''}
+                            ${inv.status === 'rejected' ? `<button onclick="approveWithNewRequestFin('${inv.portalOrderId||inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="الفاتورة الملغاة لا تُعاد تفعيلها؛ ينشئ طلبًا وفاتورة جديدين ثم يعتمدهما">اعتماد بطلب جديد</button>` : (inv.status !== 'paid') ? `<button onclick="confirmTransfer('${inv.id}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg" title="تحقق من وصول المبلغ في حسابك/محفظتك ثم اعتمد وفعّل">اعتماد وتفعيل</button>` : ''}
                             <button onclick="previewInvoice('${inv.id}')" class="px-2.5 py-1.5 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded-lg"><i class="fa-solid fa-print"></i></button>
                         </div>
                     </td>
@@ -1802,6 +1802,13 @@ function syncSubscribersFromPortal(){
   if(changed)localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
   if(typeof renderAll==='function')renderAll();
  }catch(e){}
+}
+function approveWithNewRequestFin(orderId){
+  if(!confirm('أكّد المشترك بعد الإلغاء؟ الفاتورة الملغاة لا تُعاد تفعيلها ولا تُعدّل وستبقى موسومة «ملغاة». سيُنشأ طلب وفاتورة جديدان برقم جديد بنفس المشترك والباقة والمبلغ ووسيلة الدفع، مرتبطين بالملغي كمرجع، ثم يُعتمد فيُفعّل الاشتراك ويُسجل الإيراد مرة واحدة. تحقق من وصول المبلغ في حسابك/محفظتك أولًا.'))return;
+  if(window.parent&&window.parent!==window){
+    window.parent.postMessage({type:'NETPRO_APPROVE_NEW_REQUEST',payload:{orderId:orderId}},location.origin);
+    showToast('أُرسل طلب الاعتماد بطلب جديد إلى البوابة؛ أكّد في النافذة التالية وانتظر رسالة النجاح');
+  }else showToast('افتح النظام المالي من داخل بوابة NetPro لاعتماد طلب جديد','error');
 }
 function notifyPortalSubscriptionActivated(order){
   try{

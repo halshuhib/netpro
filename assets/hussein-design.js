@@ -3,7 +3,7 @@
 "use strict";
 var base="http://127.0.0.1:8765",token=null,audio=null,state=null,coupon=null;
 function $(id){return document.getElementById(id)}
-// v3.28.34: real records arrive with mixed field types (numeric phone,
+// v3.28.35: real records arrive with mixed field types (numeric phone,
 // Timestamp dates, map/array/empty fields). Display helpers must never
 // throw or print [object Object]; an invalid value reads "--".
 function npText(v,fb){try{
@@ -37,7 +37,7 @@ function parseDateValue(v){try{
   var dn=new Date(Math.abs(v)<1e12?v*1000:v);return isNaN(dn)?null:dn;}
  if(typeof v!=="string")return null;
  var d2=new Date(v.trim());return isNaN(d2)?null:d2;}catch(e){return null;}}
-// v3.28.34: planAr must exist in the top scope. Its later declaration
+// v3.28.35: planAr must exist in the top scope. Its later declaration
 // sat in a narrower scope, so subscriber management + admin counters
 // threw "planAr is not defined" and the whole section failed to render
 // (NP-DB-02 on Hussein's screen) while finance rendered fine.
@@ -775,6 +775,7 @@ function loadAccount(u){
      (paymentDeadlineText(r)?"<br><strong>"+esc(paymentDeadlineText(r))+"</strong>":"")+
      (r.status==="pending"&&!r.transferConfirmedAt?"<br><button onclick=\"confirmMyTransfer('"+esc(r.id)+"')\" class='mt-2 px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold'>أكدت التحويل</button>":"")+
      (r.status==="rejected"?"<br><strong style='color:#e11d48'>⛔ فاتورة ملغاة</strong> — السبب: "+esc(r.cancelReason||"إلغاء الطلب")+" — التاريخ: "+esc(fmtDateOnly(r.cancelledAt||r.decidedAt))+" — بواسطة: "+esc(r.cancelledBy||"الإدارة"):"")+
+     (r.status==="rejected"?"<br><span class='text-xs'>أكّدت التحويل بعد الإلغاء؟ الفاتورة الملغاة لا تُعاد تفعيلها؛ أنشئ طلبًا جديدًا بفاتورة جديدة أو أبلغ الإدارة لتعتمده بطلب جديد.</span><br><button onclick=\"showScreenByIndex('s6',5)\" class='mt-2 px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold'>إنشاء طلب جديد</button>":"")+
      "<br><button onclick=\"printMyInvoice('"+esc(r.id)+"')\" class='mt-2 px-4 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-bold'>طباعة / حفظ الفاتورة PDF</button></div>";
    }).join(""):"<p class='text-sm text-slate-500 mt-1'>لا اشتراكات أو فواتير بعد؛ ستظهر هنا فور طلبك باقة.</p>");})
   .catch(function(e){if($("myRequests"))$("myRequests").textContent=
@@ -1116,7 +1117,7 @@ function loadAdmin(){
    function(e){return{name:src[0],value:[],error:e};});}))
  .then(function(results){
   var failed=results.filter(function(r){return r.error;});
-  // v3.28.34: normalize at the boundary. One malformed record (numeric
+  // v3.28.35: normalize at the boundary. One malformed record (numeric
   // phone, Timestamp date, map/array/empty field, non-object entry) must
   // never take down subscriber management or the admin counters.
   var allSubs=npList(results[0].value),reqs=npList(results[1].value),
@@ -1172,7 +1173,7 @@ function loadAdmin(){
      " (رمز السبب: "+String((r.error&&r.error.code)||"unknown").replace(/^firestore\//,"")+")";}).join("؛ ")+
     " ما نجح من بيانات الإدارة ظاهر أمامك. الخطوة التالية: تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم اضغط تحديث البيانات؛ وإن تكرر الرفض فالقواعد المنشورة في قاعدة البيانات تحتاج تحديثًا من الإدارة.");
   }else if(renderErrors.length){
-   // v3.28.34: a record-format hiccup is an inline note inside the
+   // v3.28.35: a record-format hiccup is an inline note inside the
    // section, never a blocking popup; the rest of admin keeps working.
    npDiag("loadAdminRender",new Error(renderErrors.join(",")));
    var _note=$("subMgrNotice");
@@ -1761,6 +1762,8 @@ window.renderFinance=function(subs,reqs,ledger){
     "<td class='p-2'>"+fmtPrice(npNum(r.price))+" ر.س"+(r.coupon?" (كود "+esc(r.coupon)+")":"")+"</td><td class='p-2'>"+esc(npText(r.paymentProvider,"")||"--")+"</td><td class='p-2'>"+(npText(r.transferRef,"")?"<span dir='ltr'>"+esc(r.transferRef)+"</span>":"لم يُدخل مرجع التحويل (اختياري)")+"</td><td class='p-2'>"+st+(paymentDeadlineText(r)?"<div class='text-xs font-bold text-amber-700'>"+esc(paymentDeadlineText(r))+"</div>":"")+"</td><td class='p-2 sticky left-0 bg-white dark:bg-slate-900 shadow'>"+
     (r.status==="pending_payment"||r.status==="pending"
       ?"<button onclick=\"decideRequest('"+esc(r.id)+"',true)\" class='px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold'>اعتماد وتفعيل</button> <button onclick=\"decideRequest('"+esc(r.id)+"',false)\" class='px-3 py-1 rounded-lg border text-xs font-bold'>رفض بملاحظة</button>"
+:r.status==="rejected"
+      ?"<button onclick=\"approveWithNewRequest('"+esc(r.id)+"')\" class='px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold'>اعتماد بطلب جديد</button><div class='text-xs text-slate-500 mt-1'>أكّد بعد الإلغاء؟ الفاتورة الملغاة لا تُعاد تفعيلها؛ هذا ينشئ طلبًا وفاتورة جديدين برقم جديد ثم يعتمدهما.</div>"
       :"--")+"</td></tr>";}).join("")+"</tbody></table></div>"
    :"<p class='text-sm text-slate-500'>لا طلبات اشتراك بعد؛ ستظهر هنا عند طلب مشترك باقة. لا قيم وهمية.</p>")+"</div>"+
   "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>حسابات المشتركين وسدادهم</h3>"+
@@ -1827,7 +1830,7 @@ window.confirmMyTransfer=async function(id){
  cloud().updateRequest(id,{status:"pending_payment",transferConfirmedAt:new Date().toISOString()})
  .then(function(){toast("سُجل تأكيد تحويلك فعليًا؛ طلبك بانتظار اعتماد الإدارة ولن يُرفض تلقائيًا");if(window.renderSub)renderSub();})
  .catch(function(e){toast("تعذر تسجيل تأكيد التحويل: "+cloud().errAr(e)+" الخطوة التالية: أبلغ الدعم داخل المنصة بوقت التحويل ووسيلته.");});};
-// v3.28.34 payment deadline: unconfirmed orders expire; confirmed never do.
+// v3.28.35 payment deadline: unconfirmed orders expire; confirmed never do.
 window.expireUnpaidRequests=function(reqs){
  var now=Date.now(),expired=(reqs||[]).filter(function(r){
   if(r.status!=="pending"||r.transferConfirmedAt)return false;
@@ -1884,6 +1887,33 @@ window.activatePaidRequest=function(req){
    ". فاتورتك "+invoiceNo+" في حسابك: اشتراكاتي وفواتيري."}).catch(function(){});}catch(e){}
   return{invoiceNo:invoiceNo,endsAt:new Date(endMs).toISOString()};})
  .catch(function(e){e._stage=stage;throw e;});};
+window.approveWithNewRequest=async function(id){
+ var old=(window._adminData&&window._adminData.reqs||[]).filter(function(r){return r.id===id;})[0];
+ if(!old||old.status!=="rejected"){toast("هذا المسار للطلبات الملغاة فقط");return;}
+ if(!old.tenantId||!old.plan){toast("تعذر إنشاء طلب جديد: بيانات الطلب الملغي ناقصة (لا مشترك أو لا باقة)");return;}
+ if(!await netproConfirm("اعتماد بطلب جديد",
+  "أكّد المشترك "+(old.customerName||old.email||"")+" بعد الإلغاء؟ الفاتورة الملغاة "+(old.invoiceNo||"")+" لن تُعاد تفعيلها ولن تُعدّل وستبقى موسومة «ملغاة». سيُنشأ طلب وفاتورة جديدان برقم جديد بنفس الباقة "+planAr(old.plan)+" والمبلغ "+fmtPrice(Number(old.price)||0)+" ر.س ووسيلة الدفع "+(old.paymentProvider||"المختارة")+"، مرتبطين بالملغي كمرجع، ثم يُعتمد فورًا فيُفعّل الاشتراك ويُسجل الإيراد مرة واحدة. تحقق من وصول المبلغ في حسابك/محفظتك أولًا.",
+  "إنشاء طلب جديد واعتماده"))return;
+ var invoiceNo="NP-"+new Date().getFullYear()+"-"+Date.now().toString(36).toUpperCase();
+ var fresh={tenantId:old.tenantId,email:old.email||"",customerName:old.customerName||"",
+  phone:old.phone||"",plan:old.plan,billingPeriod:old.billingPeriod||"monthly",
+  basePrice:old.basePrice!=null?old.basePrice:old.price,discountAmount:old.discountAmount||0,
+  price:old.price,kind:old.kind||"new",creditAmount:old.creditAmount||0,
+  remainingDays:old.remainingDays||0,previousPlan:old.previousPlan||null,
+  coupon:old.coupon||null,paymentMethod:old.paymentMethod||null,
+  paymentProvider:old.paymentProvider||null,paymentAccountId:old.paymentAccountId||null,
+  transferRef:old.transferRef||"",invoiceNo:invoiceNo,
+  vatAmount:old.vatAmount||0,taxNumber:old.taxNumber||null,
+  status:"pending_payment",transferConfirmedAt:new Date().toISOString(),
+  linkedCancelledRequestId:old.id,linkedCancelledInvoiceNo:old.invoiceNo||"",
+  autoRenew:false};
+ try{
+  var newId=await cloud().createRequest(fresh);
+  fresh.id=newId;
+  var r=await activatePaidRequest(fresh);
+  toast("أُنشئ طلب وفاتورة جديدان "+r.invoiceNo+" واعتُمدا وفُعّلت الباقة وسُجل الإيراد مرة واحدة؛ الفاتورة الملغاة "+(old.invoiceNo||"")+" باقية موسومة ملغاة");
+  return loadAdmin();
+ }catch(e){toast("تعذر الاعتماد بطلب جديد عند خطوة «"+(e._stage||"إنشاء الطلب الجديد")+"»: "+cloud().errAr(e));}};
 window.decideRequest=async function(id,approve){
  var req=(window._adminData&&window._adminData.reqs||[]).filter(function(r){return r.id===id;})[0];if(!req)return;
  if(approve&&(!req.tenantId||!req.plan)){toast("تعذر الاعتماد: بيانات الطلب ناقصة (لا مشترك أو لا باقة)؛ أبلغ الدعم داخل المنصة");return;}
@@ -2633,6 +2663,13 @@ window.addEventListener('storage',function(e){
  if((e.key==='netpro_finance_accounts'||e.key==='netpro_zatca_finance_v2')&&window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();});
 setTimeout(function(){if(window.publishPaymentAccountsToCloud)publishPaymentAccountsToCloud();},6000);
 window.addEventListener('message',function(e){
+ if(e.origin===location.origin&&e.data&&e.data.type==='NETPRO_APPROVE_NEW_REQUEST'){
+  if(currentRole!=="admin"||!e.data.payload||!e.data.payload.orderId)return;
+  var _load=window.loadAdmin?loadAdmin():Promise.resolve();
+  _load.then(function(){return approveWithNewRequest(e.data.payload.orderId);})
+   .then(function(){if(window.pushFinanceSubscribers)pushFinanceSubscribers();})
+   .catch(function(err){toast("تعذر الاعتماد بطلب جديد: "+cloud().errAr(err));});
+  return;}
  if(e.origin!==location.origin||!e.data||e.data.type!=='NETPRO_SUBSCRIPTION_ACTIVATED')return;
  var orderId=e.data.payload&&e.data.payload.orderId;
  if(currentRole!=="admin"||!orderId){if(window.loadAdmin)loadAdmin();return;}
