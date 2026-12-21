@@ -1,4 +1,4 @@
-// v3.28.28 (NP-PAY-03 screenshot): Administrator is not a subscriber.
+// v3.28.29 (NP-PAY-03 screenshot): Administrator is not a subscriber.
 // loadAccount must branch on owner BEFORE any getSubscriber call, publish
 // payment accounts independently of admin load, and isolate every source
 // so one failure is named correctly instead of "تعذر جلب اشتراكك".
@@ -36,13 +36,13 @@ assert(hd.includes("Object.assign({},doc.finance||{},data)"),
   "saving finance settings must preserve published accounts");
 assert(cloud.includes('replace(/^firestore\\//, "")'),
   "errAr must strip firestore/ code prefix");
-assert(idx.includes("v3.28.28") && idx.includes("finance.html?v=3318"),
+assert(idx.includes("v3.28.29") && idx.includes("finance.html?v=3319"),
   "version/cache bump missing");
 console.log("OWNER NO-SUBSCRIPTION TESTS PASSED: owner skips subscription fetch, sources isolated, publish independent");
 
 // Two active wallets sharing one mobile: default Barq + STCPay.
 // Both must appear, default first and labelled; dedupe by provider+number.
-const segStart = hd.indexOf("function payAccountKey(a){");
+const segStart = hd.indexOf("function payLogoHtml(a,size){");
 const segEnd = hd.indexOf("// Admin: publish local finance accounts", segStart);
 assert(segStart > 0 && segEnd > segStart, "payment accounts segment missing");
 const store = {

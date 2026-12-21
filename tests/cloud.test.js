@@ -9,7 +9,7 @@ const src = html + js + cloud;
 
 for (const t of ["netpro-a4814", "netpro-a4814.firebaseapp.com", "80379275640",
   "firebase-app-compat.js", "firebase-auth-compat.js", "firebase-firestore-compat.js",
-  "assets/cloud.js?v=3171", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
+  "assets/cloud.js?v=32829", "createUserWithEmailAndPassword", "signInWithEmailAndPassword",
   "sendEmailVerification", "sendPasswordResetEmail"])
   assert(src.includes(t), "firebase wiring missing: " + t);
 

@@ -662,6 +662,25 @@ window.realTrial=function(){
    status:"trial",trialEndsAt:end.toISOString(),autoRenew:false}).then(function(){return u;});})
  .then(function(u){authMsg("فُعّلت تجربتك المجانية 14 يومًا فعليًا دون بطاقة",true);applyRole(u);goDashboard();return loadAccount(u);})
  .catch(function(e){authMsg("تعذر تفعيل التجربة: "+cloud().errAr(e));});};
+// v3.28.29 diagnostics: every cloud failure is named (operation + source +
+// reason code) for the Administrator and kept in a local admin-only log,
+// instead of a generic "unexpected error" that hides the real cause.
+window._npDiag=[];
+function npDiag(op,e){
+ var entry={at:new Date().toISOString(),op:op,
+  code:String((e&&e.code)||"").replace(/^firestore\//,"")||"unknown",
+  msg:String((e&&e.message)||e||"").slice(0,200),
+  version:window.__NP_PAGE_VERSION||""};
+ window._npDiag.push(entry);
+ try{var log=JSON.parse(localStorage.getItem("netpro-diag")||"[]");
+  log.push(entry);localStorage.setItem("netpro-diag",JSON.stringify(log.slice(-30)));}catch(x){}
+ try{console.warn("[NetPro diag]",entry);}catch(x){}
+ return entry;}
+window.npDiag=npDiag;
+function npErrText(op,e){
+ var d=npDiag(op,e);
+ return op+": "+cloud().errAr(e)+" (رمز السبب: "+d.code+"، إصدار الصفحة v"+
+  (window.__NP_PAGE_VERSION||"--")+").";}
 // v3.28.27 (NP-PAY-03): the Administrator is not a subscriber. Never fetch
 // a subscription for the owner, and never let one source (subscription,
 // admin data, mail, payment publishing) block or mislabel another.
@@ -678,7 +697,7 @@ function loadAccount(u){
   try{syncPlanSettingsFromCloud();}catch(e){}
   try{loadMail();}catch(e){}
   return Promise.resolve().then(function(){return loadAdmin();})
-   .catch(function(e){toast("تعذر تحميل بيانات الإدارة: "+cloud().errAr(e)+
+   .catch(function(e){toast(npErrText("تعذر تحميل بيانات الإدارة من قاعدة البيانات",e)+
     " حسابات الدفع المنشورة تبقى ظاهرة للمشتركين؛ أعد فتح قسم الإدارة لإعادة المحاولة.");});
  }
  function renderSub(sub){
@@ -706,7 +725,7 @@ function loadAccount(u){
     .then(function(){return cloud().getSubscriber(u.uid);});
   })
   .then(renderSub)
-  .catch(function(e){toast("تعذر جلب سجل اشتراكك من قاعدة البيانات: "+cloud().errAr(e)+
+  .catch(function(e){toast(npErrText("تعذر جلب سجل اشتراكك من قاعدة البيانات (مستند subscribers)",e)+
    " بقية حسابك يعمل؛ إن تكرر الأمر أرسل رمز الخطأ للدعم داخل المنصة.");});
  var reqJob=Promise.resolve().then(function(){return cloud().myRequests(u.uid);})
   .then(function(rs){if($("myRequests"))
@@ -798,6 +817,7 @@ function syncPlanSettingsFromCloud(){
     localStorage.setItem("netpro-plan-settings-v1",JSON.stringify(planSettings));
     if(window.renderPlanCards)renderPlanCards();
     return true;}
+   if(localAt>remoteAt)return publishPlanSettingsToCloud();
    return false;}
   // No cloud source yet: owner seeds it from portal admin settings.
   return publishPlanSettingsToCloud();
@@ -878,6 +898,26 @@ window.applyCoupon=function(){
 // v3.28.27: two wallets may share one mobile number (e.g. default Barq +
 // STCPay). Dedupe by provider+number, never by number alone, or the second
 // wallet silently disappears. Default account first, labelled, preselected.
+// v3.28.29 account logos: admin-uploaded image (small data URI) or a clear
+// provider-initials badge in a distinct colour. Never an empty square, and
+// the initials badge is not claimed to be the official logo.
+function payLogoHtml(a,size){
+ size=size||40;
+ var logo=String((a&&a.logo)||"");
+ if(/^data:image\/(png|jpeg|jpg|webp|gif);base64,/.test(logo)&&logo.length<120000)
+  return "<img src='"+logo+"' alt='' width='"+size+"' height='"+size+
+   "' style='width:"+size+"px;height:"+size+"px;object-fit:contain;border-radius:10px;background:#fff;border:1px solid #e2e8f0;vertical-align:middle'>";
+ var name=String((a&&(a.provider||a.bankName||a.name))||"؟").trim();
+ var initials=name.replace(/[^\p{L}\p{N} ]/gu,"").split(/\s+/).filter(Boolean)
+  .slice(0,2).map(function(w){return w.charAt(0)}).join("")||"؟";
+ var hues=[217,160,262,24,340,190,96,280],sum=0;
+ for(var i=0;i<name.length;i++)sum+=name.charCodeAt(i);
+ var bg="hsl("+hues[sum%hues.length]+" 65% 42%)";
+ return "<span aria-hidden='true' style='display:inline-flex;align-items:center;justify-content:center;width:"+
+  size+"px;height:"+size+"px;border-radius:10px;background:"+bg+
+  ";color:#fff;font-weight:900;font-size:"+Math.round(size*0.42)+
+  "px;vertical-align:middle'>"+esc(initials)+"</span>";}
+window.payLogoHtml=payLogoHtml;
 function payAccountKey(a){
  var provider=String(a.provider||a.bankName||a.name||a.type||"").trim().toLowerCase();
  var num=String(a.iban||a.accNumber||a.accountNumber||a.phone||a.mobile||"").replace(/\s/g,"").toUpperCase();
@@ -890,6 +930,7 @@ window.allPaymentAccounts=function(){
    if(a.active!==false)prev.active=true;
    if(!prev.id&&a.id)prev.id=a.id;
    if(!prev.holder&&(a.holder||a.beneficiary))prev.holder=a.holder||a.beneficiary;
+   if(!prev.logo&&a.logo)prev.logo=a.logo;
    return;}
   var copy=Object.assign({},a);seen[k]=copy;out.push(copy);}
  try{(JSON.parse(localStorage.getItem("netpro_finance_accounts")||"[]")||[]).forEach(push);}catch(e){}
@@ -909,12 +950,12 @@ window.paymentAccountStatus=function(){
   var acc=a.accNumber||a.accountNumber||a.phone||a.mobile||"";
   var iban=a.iban||a.IBAN||"";
   if(!iban&&!acc){incomplete.push(provider);return;}
-  var label=(a.type==="wallet"?"محفظة رقمية — ":"تحويل بنكي — ")+esc(provider);
+  var label=payLogoHtml(a,40)+" "+(a.type==="wallet"?"محفظة رقمية — ":"تحويل بنكي — ")+esc(provider);
   if(a.isDefault)label+=" <span class='px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black'>افتراضي</span>";
   if(holder)label+=" — المستفيد: "+esc(holder);
   if(iban)label+="<br>آيبان: <span dir='ltr'>"+esc(iban)+"</span>";
   if(acc)label+="<br>"+(a.type==="wallet"?"رقم المحفظة: ":"رقم الحساب: ")+"<span dir='ltr'>"+esc(acc)+"</span>";
-  add({id:a.id||payAccountKey(a),key:payAccountKey(a),provider:provider,
+  add({id:a.id||payAccountKey(a),key:payAccountKey(a),provider:provider,logo:a.logo||"",
    type:a.type||"bank",isDefault:!!a.isDefault,html:label});});
  if(fin.iban)add({id:"legacy-iban",key:"legacy-iban|"+fin.iban,provider:"تحويل بنكي",
   type:"bank",isDefault:false,html:"تحويل بنكي — آيبان: <span dir='ltr'>"+esc(fin.iban)+"</span>"});
@@ -934,22 +975,44 @@ window.paymentAccountLines=function(){return window.paymentAccountStatus().lines
 window.publishPaymentAccountsToCloud=function(){
  try{
   var u=cloud().currentUser();
-  if(!u||!cloud().isOwner(u))return; // subscribers/guests never publish; retry happens on owner sign-in
+  if(!u||!cloud().isOwner(u))return Promise.resolve(false);
   var accounts=window.allPaymentAccounts().filter(function(a){return a.active!==false&&(a.iban||a.accNumber||a.accountNumber||a.phone);})
    .map(function(a){return{id:a.id||"",type:a.type||"bank",provider:a.provider||a.bankName||a.name||"",holder:a.holder||a.beneficiary||"",
-    accNumber:a.accNumber||a.accountNumber||a.phone||"",iban:a.iban||a.IBAN||"",active:true,isDefault:!!a.isDefault};});
-  if(!accounts.length)return;
-  var hash=JSON.stringify(accounts);
-  if(localStorage.getItem("netpro-accounts-published")===hash)return;
-  cloud().publishPaymentAccounts(accounts)
-  .then(function(){try{localStorage.setItem("netpro-accounts-published",hash);}catch(e){}
-   window._finPublic=Object.assign({},window._finPublic||{},{accounts:accounts});
-   toast("نُشرت حسابات الدفع للمشتركين على كل الأجهزة فعليًا");})
-  .catch(function(e){
-   var key=hash+"|"+((e&&e.code)||"");
-   if(window._accountsPublishErr===key)return;window._accountsPublishErr=key;
-   toast("تعذر نشر حسابات الدفع سحابيًا: "+cloud().errAr(e)+" حساباتك محفوظة على هذا الجهاز؛ الخطوة التالية: تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم حدّث الصفحة لإعادة النشر تلقائيًا.");});
- }catch(e){}};
+    accNumber:a.accNumber||a.accountNumber||a.phone||"",iban:a.iban||a.IBAN||"",active:true,isDefault:!!a.isDefault,
+    logo:/^data:image\//.test(String(a.logo||""))&&String(a.logo).length<120000?a.logo:""};});
+  if(!accounts.length)return Promise.resolve(false);
+  var want=JSON.stringify(accounts);
+  // v3.28.29: never trust a local "already published" flag. Read the cloud
+  // document, publish only when it actually differs, then re-read to verify
+  // the wallets really arrived before claiming success.
+  return cloud().getPricing().then(function(p){
+   var remote=(p&&p.finance&&p.finance.accounts)||[];
+   var norm=function(list){return JSON.stringify((list||[]).map(function(a){
+     return{id:a.id||"",type:a.type||"bank",provider:a.provider||"",holder:a.holder||"",
+      accNumber:a.accNumber||"",iban:a.iban||"",active:a.active!==false,
+      isDefault:!!a.isDefault,logo:a.logo||""};})
+     .sort(function(x,y){return (x.provider+x.accNumber)<(y.provider+y.accNumber)?-1:1;}));};
+   if(norm(remote)===norm(accounts)){
+    window._finPublic=Object.assign({},window._finPublic||{},{accounts:accounts});
+    return true;}
+   return cloud().publishPaymentAccounts(accounts)
+    .then(function(){return cloud().getPricing();})
+    .then(function(p2){
+     var got=(p2&&p2.finance&&p2.finance.accounts)||[];
+     if(norm(got)!==norm(accounts))
+      throw new Error("لم تصل الحسابات إلى المستند السحابي بعد النشر");
+     try{localStorage.setItem("netpro-accounts-published",want);}catch(e){}
+     window._finPublic=Object.assign({},window._finPublic||{},{accounts:accounts});
+     toast("نُشرت حسابات الدفع ("+accounts.map(function(a){return a.provider}).join(" و")+
+      ") للمشتركين على كل الأجهزة فعليًا وتحققت من وصولها");
+     return true;});
+  }).catch(function(e){
+   var key=want+"|"+((e&&e.code)||"");
+   if(window._accountsPublishErr===key)return false;window._accountsPublishErr=key;
+   toast(npErrText("تعذر نشر حسابات الدفع سحابيًا (مستند platform/pricing)",e)+
+    " حساباتك محفوظة على هذا الجهاز؛ الخطوة التالية: تأكد أنك مسجل بحساب المدير وأن بريده موثّق، ثم أعد فتح البوابة لإعادة النشر تلقائيًا.");
+   return false;});
+ }catch(e){npDiag("publishPaymentAccounts",e);return Promise.resolve(false);}};
 window.choosePlan=async function(plan){
  if(plan==="trial"){var u0;try{u0=cloud().currentUser()}catch(e){toast(e.message);return}
   if(!u0){toast("فعّل التجربة المجانية 14 يومًا من شاشة الدخول والاشتراك");showScreenByIndex("s2",1);return}

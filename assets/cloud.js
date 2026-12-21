@@ -53,7 +53,7 @@
   if (ready) { try { auth().setPersistence(root.firebase.auth.Auth.Persistence.LOCAL).catch(function () {}); } catch (e) {} }
   var api = {
     ready: ready, initError: initError, config: CONFIG, OWNER_EMAIL: OWNER_EMAIL, errAr: errAr,
-    isOwner: function (u) { return !!u && (u.email || "").toLowerCase() === OWNER_EMAIL; },
+    isOwner: function (u) { return !!u && String(u.email || "").trim().toLowerCase() === OWNER_EMAIL; },
     onAuth: function (cb) { if (!ready) { cb(null); return; } auth().onAuthStateChanged(cb); },
     currentUser: function () { return ready ? auth().currentUser : null; },
     // Remember-me controls only the Firebase session persistence:
