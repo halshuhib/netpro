@@ -393,6 +393,49 @@ window.showSupportedModems=function(){
  "<div class='grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-auto'>"+
  db.map(function(e){return "<div class='border rounded-lg p-3'><div class='font-bold'>"+esc(e.manufacturer||"")+" — "+esc((e.isp||[]).join("، "))+"</div><div class='text-sm'>"+esc((e.models||[]).join("، "))+"</div><div class='text-xs text-slate-500'>الدخول: "+esc(e.authType==="password-only"?"كلمة مرور فقط":"اسم مستخدم وكلمة مرور")+" — "+esc((e.gateways||[]).join("، "))+"</div></div>"}).join("")+
  "</div><button onclick=\"showScreenByIndex('s5',4)\" class='mt-4 px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold'>اربط مودمك الآن</button>");};
+function speedHistory(){try{return JSON.parse(localStorage.getItem("netpro-speed-history-v1")||"[]")}catch(e){return[]}}
+function renderSpeedHistory(){var el=$("speedHistoryList");if(!el)return;
+ var h=speedHistory();
+ el.innerHTML=h.length?h.slice(0,10).map(function(r){
+  return "<div class='flex flex-wrap justify-between gap-2 border-b border-slate-100 dark:border-slate-800 py-2'><span>"+esc(r.at)+"</span><strong>تنزيل "+r.down+" / رفع "+r.up+" Mbps — استجابة "+r.ping+" ms</strong></div>";}).join("")
+  :"لا قياسات محفوظة بعد؛ شغّل فحص السرعة ليبدأ السجل.";}
+window.runInternetSpeed=async function(btn,mode){
+ var done=busy(btn,"جارٍ قياس السرعة…");
+ var show=function(html){if(mode==="paid"){var el=$("paidSpeedResult");if(el)el.innerHTML=html;}
+  else freePanel("<h4 class='text-lg font-bold mb-2'>🚀 فحص سرعة الإنترنت</h4>"+html);};
+ show("<p>جارٍ قياس الاستجابة ثم التنزيل ثم الرفع من متصفحك فعليًا…</p>");
+ try{
+  var t0=performance.now();
+  await fetch("https://speed.cloudflare.com/__down?bytes=0",{cache:"no-store"});
+  var ping=Math.max(1,Math.round(performance.now()-t0));
+  var downBytes=10000000,d0=performance.now();
+  var resp=await fetch("https://speed.cloudflare.com/__down?bytes="+downBytes,{cache:"no-store"});
+  if(!resp.ok)throw new Error("خادم القياس رد "+resp.status);
+  var got=0;
+  if(resp.body&&resp.body.getReader){var reader=resp.body.getReader();
+   while(true){var chunk=await reader.read();if(chunk.done)break;got+=chunk.value.length;}}
+  else{var buf=await resp.arrayBuffer();got=buf.byteLength;}
+  var down=Math.round(got*8/((performance.now()-d0)/1000)/1e5)/10;
+  var upBytes=2000000,payload=new Uint8Array(upBytes),u0=performance.now();
+  var upResp=await fetch("https://speed.cloudflare.com/__up",{method:"POST",body:payload,cache:"no-store"});
+  if(!upResp.ok)throw new Error("خادم الرفع رد "+upResp.status);
+  var up=Math.round(upBytes*8/((performance.now()-u0)/1000)/1e5)/10;
+  var rec={at:new Date().toLocaleString("ar-SA-u-nu-latn"),down:down,up:up,ping:ping};
+  var h=speedHistory();h.unshift(rec);localStorage.setItem("netpro-speed-history-v1",JSON.stringify(h.slice(0,20)));
+  if($("speedBadge"))$("speedBadge").textContent="⚡ "+down+"↓ / "+up+"↑ Mbps";
+  if($("kpiPing"))$("kpiPing").textContent=ping+" ms";
+  if($("kpiSpeed"))$("kpiSpeed").textContent="تنزيل "+down+" / رفع "+up+" Mbps";
+  renderSpeedHistory();
+  show("<div class='grid grid-cols-3 gap-3 text-center'>"+
+   "<div class='border rounded-xl p-3'><div class='text-2xl font-extrabold text-emerald-600'>"+down+"</div><div class='text-xs font-bold'>تنزيل Mbps</div></div>"+
+   "<div class='border rounded-xl p-3'><div class='text-2xl font-extrabold text-sky-600'>"+up+"</div><div class='text-xs font-bold'>رفع Mbps</div></div>"+
+   "<div class='border rounded-xl p-3'><div class='text-2xl font-extrabold text-amber-600'>"+ping+"</div><div class='text-xs font-bold'>استجابة ms</div></div></div>"+
+   "<p class='text-xs mt-2 text-slate-500'>قياس حقيقي من متصفحك الآن وحُفظ في سجل القياسات.</p>");
+  toast("اكتمل فحص سرعة الإنترنت: تنزيل "+down+" ورفع "+up+" Mbps");
+ }catch(e){show("<p class='font-bold text-red-700'>تعذر فحص السرعة: "+esc(e.message)+" — تأكد من الإنترنت ثم أعد المحاولة.</p>");
+  toast("تعذر فحص السرعة؛ تأكد من الإنترنت");}
+ finally{done();}};
+document.addEventListener("DOMContentLoaded",function(){renderSpeedHistory();});
 window.saveDeviceName=function(mac){
  var name=document.querySelector("[data-name-mac='"+mac+"']").value.trim();
  var cat=document.querySelector("[data-cat-mac='"+mac+"']").value;
@@ -546,14 +589,27 @@ function planPrice(plan,period){var d=derivePlanPrices(plan?plan.monthly:0);
 var PLAN_DEFAULTS={basic:Object.assign({name:"الباقة الأساسية"},derivePlanPrices(29)),
  silver:Object.assign({name:"الباقة الفضية"},derivePlanPrices(59)),
  vip:Object.assign({name:"الذهبية VIP"},derivePlanPrices(99))};
+var SERVICE_CATALOG=[
+ ["ping-dns","فحص Ping و DNS"],["coverage","حاسبة تغطية الواي فاي"],["modem-guides","أدلة المودمات السعودية"],
+ ["speed-test","فحص سرعة الإنترنت"],["speed-history","سجل قياسات السرعة"],["device-management","إدارة الأجهزة وتسميتها"],
+ ["device-block","حظر الأجهزة وفك الحظر"],["guest-qr","شبكة الضيوف وباركود QR"],["parental-schedule","جدولة الرقابة الأبوية"],
+ ["wifi-schedule","جدولة كامل الواي فاي"],["dns-sites","حظر المواقع والتطبيقات عبر DNS"],["screen-report","تقرير أسبوعي لوقت الشاشة"],
+ ["priority-support","دعم فني أولوية"],["remote-tech","خدمة فني شبكات عن بُعد"]];
+var SERVICE_DEFAULTS={
+ trial:["ping-dns","coverage","modem-guides","speed-test","device-management"],
+ basic:["ping-dns","coverage","modem-guides","speed-test","speed-history","device-management","device-block","guest-qr"],
+ silver:["ping-dns","coverage","modem-guides","speed-test","speed-history","device-management","device-block","guest-qr","parental-schedule","wifi-schedule","dns-sites","screen-report"],
+ vip:SERVICE_CATALOG.map(function(x){return x[0]})};
+function serviceLabel(id){var f=SERVICE_CATALOG.filter(function(x){return x[0]===id})[0];return f?f[1]:id;}
 var BILLING_LABEL={weekly:"أسبوع",monthly:"شهر",annual:"سنة"};
 var billingPeriod="monthly";
 function loadPlanSettings(){
- var base={version:1,updatedAt:null,plans:JSON.parse(JSON.stringify(PLAN_DEFAULTS)),coupons:[]};
+ var base={version:2,updatedAt:null,plans:JSON.parse(JSON.stringify(PLAN_DEFAULTS)),coupons:[],services:JSON.parse(JSON.stringify(SERVICE_DEFAULTS))};
  try{var saved=JSON.parse(localStorage.getItem("netpro-plan-settings-v1")||"null");
   if(saved&&saved.plans){["basic","silver","vip"].forEach(function(id){
     if(saved.plans[id])base.plans[id]=Object.assign({},base.plans[id],saved.plans[id]);});
    if(Array.isArray(saved.coupons))base.coupons=saved.coupons;
+   if(saved.services)["trial","basic","silver","vip"].forEach(function(id){if(Array.isArray(saved.services[id]))base.services[id]=saved.services[id];});
    base.updatedAt=saved.updatedAt||null;return base;}
   // migrate old prompt-based monthly prices
   var old=JSON.parse(localStorage.getItem("netpro-plans")||"[]");
@@ -562,7 +618,8 @@ function loadPlanSettings(){
    if(o&&o.name)base.plans[id].name=o.name;});
  }catch(e){}
  return base;}
-function normalizePlanSettings(st){["basic","silver","vip"].forEach(function(id){
+function normalizePlanSettings(st){if(!st.services)st.services=JSON.parse(JSON.stringify(SERVICE_DEFAULTS));
+ ["trial","basic","silver","vip"].forEach(function(id){if(!Array.isArray(st.services[id]))st.services[id]=SERVICE_DEFAULTS[id].slice();});["basic","silver","vip"].forEach(function(id){
   var d=derivePlanPrices(st.plans[id].monthly);
   st.plans[id].weekly=d.weekly;st.plans[id].monthly=d.monthly;st.plans[id].annual=d.annual;});
  return st;}
@@ -582,6 +639,12 @@ function renderPlanCards(){
  document.querySelectorAll("[data-billing-btn]").forEach(function(b){
   var on=b.dataset.billingBtn===billingPeriod;
   b.className="billing-btn px-5 py-2.5 rounded-full font-bold text-sm "+(on?"bg-brand-700 text-white":"border border-slate-300 dark:border-slate-700");});
+ ["trial","basic","silver","vip"].forEach(function(id){
+  var fcard=document.querySelector("[data-plan-card='"+id+"']");
+  if(fcard){var ul=fcard.querySelector("[data-plan-features]");
+   if(ul){var svcs=(planSettings.services&&planSettings.services[id])||[];
+    ul.innerHTML=svcs.length?svcs.map(function(sid){return "<li>✓ "+esc(serviceLabel(sid))+"</li>"}).join("")
+     :"<li class='text-slate-400'>لا خدمات مفعلة لهذه الباقة بعد</li>";}}});
  ["basic","silver","vip"].forEach(function(id){
   var p=planSettings.plans[id],card=document.querySelector("[data-plan-card='"+id+"']");
   if(card){var h=card.querySelector("h3");if(h)h.textContent=p.name;}
@@ -595,11 +658,12 @@ function renderPlanCards(){
   "طُبق الكود "+(coupon.code||coupon.id)+" على السنوي";}
 window.setBillingPeriod=function(period){if(!BILLING_LABEL[period])return;
  billingPeriod=period;renderPlanCards();};
+var couponOptOut=false;
 window.couponModeChanged=function(){var mode=$("couponMode"),entry=$("couponEntry");
  if(!mode||!entry)return;
- if(mode.value==="none"){coupon=null;entry.classList.add("hidden");entry.classList.remove("flex");
+ if(mode.value==="none"){couponOptOut=true;coupon=null;entry.classList.add("hidden");entry.classList.remove("flex");
   var inp=$("couponCode");if(inp)inp.value="";renderPlanCards();return;}
- entry.classList.remove("hidden");entry.classList.add("flex");};
+ couponOptOut=false;entry.classList.remove("hidden");entry.classList.add("flex");};
 function couponValidNow(c){
  if(!c||c.active===false)return "الكود غير موجود أو موقوف";
  var now=new Date(),from=c.validFrom?new Date(c.validFrom):null,to=c.validTo?new Date(c.validTo):null;
@@ -607,15 +671,23 @@ function couponValidNow(c){
  if(to&&now>to)return "انتهت صلاحية الكود في "+String(c.validTo).slice(0,10);
  if(c.expiresAt&&now>new Date(c.expiresAt))return "انتهت صلاحية الكود";
  return null;}
+function applyAnnouncedCoupon(){
+ if(couponOptOut)return;
+ var c=planSettings.coupons.filter(function(x){return !couponValidNow(x)})[0];
+ coupon=c||null;
+ var mode=$("couponMode"),entry=$("couponEntry"),inp=$("couponCode");
+ if(c){if(mode)mode.value="code";if(entry){entry.classList.remove("hidden");entry.classList.add("flex");}
+  if(inp)inp.value=c.code;}
+ renderPlanCards();}
 window.applyCoupon=function(){
- var mode=$("couponMode");if(mode&&mode.value==="none"){coupon=null;renderPlanCards();toast("بلا خصم كما اخترت");return}
+ var mode=$("couponMode");if(mode&&mode.value==="none"){couponOptOut=true;coupon=null;renderPlanCards();toast("بلا خصم كما اخترت");return}
  var code=$("couponCode").value.trim().toUpperCase();if(!code){toast("أدخل كود الخصم ثم اضغط تطبيق الكود");return}
  var local=planSettings.coupons.filter(function(c){return c.code===code})[0];
  var job=local?Promise.resolve(local):Promise.resolve().then(function(){return cloud().getCoupon(code)})
   .then(function(c){if(c){c.code=c.id;}return c;});
  job.then(function(c){
   var err=couponValidNow(c);if(err)throw new Error(err);
-  coupon=c;
+  couponOptOut=false;coupon=c;
   if(billingPeriod!=="annual"){renderPlanCards();
    toast("الكود صحيح لكنه للاشتراك السنوي فقط؛ بدّل المدة إلى «سنوي» ليظهر الخصم");return;}
   renderPlanCards();
@@ -689,10 +761,25 @@ function dailyTip(){var tips=["ضع المودم في مكان مرتفع ومف
 "قياس السرعة بجانب المودم ثم في الغرف يكشف نقاط الضعف الحقيقية."];
  return tips[Math.floor(Date.now()/864e5)%tips.length];}
 
-window.saveTheme=function(){localStorage.setItem("netpro-theme",$("seasonalTheme").value);toast("حُفظت السمة فعليًا على هذا المتصفح");};
+function seasonKey(v){v=String(v||"");return v.indexOf("رمضان")>=0?"ramadan":v.indexOf("العيد")>=0?"eid":v.indexOf("الليلي")>=0?"night":"default";}
+function applySeasonTheme(v){var k=seasonKey(v);document.body.dataset.season=k;
+ document.documentElement.classList.toggle("dark",k==="night");}
+window.previewTheme=function(){applySeasonTheme($("seasonalTheme").value);
+ var n=$("themePreviewNote");if(n)n.textContent="معاينة مباشرة الآن: "+$("seasonalTheme").value+" — اضغط تطبيق السمة وحفظها للإبقاء عليها، أو إلغاء المعاينة للرجوع.";
+ toast("معاينة مباشرة للسمة قبل التطبيق");};
+window.saveTheme=function(){var v=$("seasonalTheme").value;applySeasonTheme(v);
+ localStorage.setItem("netpro-theme",v);
+ var n=$("themePreviewNote");if(n)n.textContent="طُبقت السمة وحُفظت: "+v;
+ toast("طُبقت السمة وحُفظت فعليًا على هذا المتصفح");};
+window.cancelThemePreview=function(){var saved=localStorage.getItem("netpro-theme")||"الافتراضي (النهاري عالي التباين)";
+ if($("seasonalTheme"))$("seasonalTheme").value=saved;applySeasonTheme(saved);
+ var n=$("themePreviewNote");if(n)n.textContent="أُلغيت المعاينة ورجعت للسمة المحفوظة: "+saved;
+ toast("أُلغيت معاينة السمة");};
+(function(){var saved=localStorage.getItem("netpro-theme");
+ if(saved){applySeasonTheme(saved);
+  document.addEventListener("DOMContentLoaded",function(){if($("seasonalTheme"))$("seasonalTheme").value=saved;});}})();
 window.addCoupon=function(){return window.createPlanCoupon();};
 
-window.toggleVat=function(){toast("الضريبة لا تُفعّل إلا برقم ضريبي صحيح في إعدادات المنشأة؛ لم تُفعّل وهميًا");};
 window.showPolicy=function(kind){
  var texts={terms:["الشروط والأحكام","تجربة 14 يومًا دون بطاقة، ولا تفعيل مدفوع إلا بعد تأكيد التحويل واعتماد الإدارة، ولا حذف للبيانات بل أرشفة."],
   privacy:["سياسة الخصوصية","كلمة مرور المودم تبقى محفوظة مشفرة على كمبيوترك فقط وتُمسح عند الفصل، ولا تُرسل للسحابة."],
@@ -871,7 +958,8 @@ function planManagerHtml(){
    (c.validTo?"<div class='text-xs text-slate-500'>من التفعيل "+esc(String(c.activatedAt||c.createdAt||c.validFrom||"").slice(0,10))+
     " حتى "+esc(String(c.validTo).slice(0,10))+"</div>":"")+"</td>"+
    "<td class='p-3'>"+(err?esc(err):"نشط")+"</td>"+
-   "<td class='p-3'><button onclick='togglePlanCoupon("+i+")' class='px-3 py-1.5 rounded-lg border font-bold text-xs'>"+
+   "<td class='p-3'><button onclick='editPlanCoupon("+i+")' class='px-3 py-1.5 rounded-lg bg-brand-700 text-white font-bold text-xs ml-1'>تحرير الكود</button>"+
+   "<button onclick='togglePlanCoupon("+i+")' class='px-3 py-1.5 rounded-lg border font-bold text-xs'>"+
    (c.active===false?"تفعيل الكود":"إيقاف الكود")+"</button></td></tr>";}).join("")
   :"<tr><td colspan='6' class='p-3 text-slate-500'>لا أكواد خصم بعد؛ الافتراضي بلا خصم.</td></tr>";
  return "<div class='bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-5'>"+
@@ -881,6 +969,18 @@ function planManagerHtml(){
   "<div class='flex flex-wrap gap-3'><button onclick='savePlanManager()' class='px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm'>حفظ أسعار الباقات</button>"+
   "<button onclick='resetPlanManager()' class='px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm'>استعادة الأسعار الافتراضية</button>"+
   "<button onclick=\"showScreenByIndex('s6',5)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>معاينة بطاقات الباقات</button></div>"+
+  "<div class='border-t border-slate-200 dark:border-slate-700 pt-5 space-y-4'>"+
+  "<div><h4 class='font-bold'>توزيع الخدمات على الباقات</h4>"+
+  "<p class='text-sm text-slate-500 dark:text-slate-400'>التوزيع الافتراضي مضبوط حسب الباقة؛ فعّل أو أزل أي خدمة من أي باقة ثم احفظ، وتنعكس فورًا على ميزات بطاقات الباقات.</p></div>"+
+  "<div class='overflow-x-auto'><table class='w-full text-sm text-right border-collapse'><thead><tr class='bg-slate-100 dark:bg-slate-800'>"+
+  "<th class='p-3'>الخدمة</th><th class='p-3'>تجربة 14 يومًا</th><th class='p-3'>الأساسية</th><th class='p-3'>الفضية</th><th class='p-3'>الذهبية VIP</th></tr></thead><tbody>"+
+  SERVICE_CATALOG.map(function(svc){return "<tr class='border-t border-slate-200 dark:border-slate-700'><td class='p-3 font-bold'>"+esc(svc[1])+"</td>"+
+   ["trial","basic","silver","vip"].map(function(pid){
+    var on=(planSettings.services[pid]||[]).indexOf(svc[0])>=0;
+    return "<td class='p-3'><label class='flex items-center gap-2 font-bold'><input type='checkbox' data-service-plan='"+pid+":"+svc[0]+"'"+(on?" checked":"")+" class='w-4 h-4'>"+(on?"مفعلة":"غير مفعلة")+"</label></td>";}).join("")+"</tr>";}).join("")+
+  "</tbody></table></div>"+
+  "<div class='flex flex-wrap gap-3'><button onclick='saveServiceDistribution()' class='px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm'>حفظ توزيع الخدمات</button>"+
+  "<button onclick='resetServiceDistribution()' class='px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm'>استعادة التوزيع الافتراضي</button></div></div>"+
   "<div class='border-t border-slate-200 dark:border-slate-700 pt-5 space-y-4'>"+
   "<div><h4 class='font-bold'>أكواد الخصم — للاشتراك السنوي فقط</h4>"+
   "<p class='text-sm text-slate-500 dark:text-slate-400'>الافتراضي بلا خصم. الكود المخصص لباقة لا يُسجل في غيرها، ويظهر السعر الأساسي مشطوبًا ثم السعر الجديد. أدخل مدة الصلاحية بالأيام فقط (لا تقل عن 5)، والنظام يحسب تاريخ النهاية تلقائيًا من تاريخ تفعيل الكود.</p></div>"+
@@ -894,7 +994,8 @@ function planManagerHtml(){
   "<label class='text-sm font-bold'>قيمة الخصم<input id='newCouponValue' type='number' min='1' step='1' value='20' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'></label>"+
   "<label class='text-sm font-bold'>مدة الصلاحية بالأيام (أقلها 5)<input id='newCouponDays' type='number' min='5' step='1' placeholder='30' class='mt-1 w-full px-3 py-2 rounded-lg border text-sm'>"+
   "<span id='newCouponEndPreview' class='block mt-1 text-xs font-normal text-slate-500 dark:text-slate-400'>تاريخ النهاية يُحسب تلقائيًا من تاريخ تفعيل الكود.</span></label>"+
-  "<div class='flex items-end'><button onclick='createPlanCoupon()' class='w-full px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm'>إنشاء كود الخصم</button></div></div>"+
+  "<div class='flex items-end gap-2'><button id='couponSubmitBtn' onclick='createPlanCoupon()' class='w-full px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm'>إنشاء كود الخصم</button>"+
+  "<button id='couponCancelEditBtn' onclick='cancelCouponEdit()' class='hidden px-4 py-2.5 rounded-lg border font-bold text-sm'>إلغاء التحرير</button></div></div>"+
   "<div class='overflow-x-auto'><table class='w-full text-sm text-right border-collapse'><thead><tr class='bg-slate-100 dark:bg-slate-800'>"+
   "<th class='p-3'>الكود</th><th class='p-3'>النطاق</th><th class='p-3'>الخصم</th><th class='p-3'>الصلاحية</th><th class='p-3'>الحالة</th><th class='p-3'>إجراء</th></tr></thead>"+
   "<tbody>"+couponRows+"</tbody></table></div></div></div>";}
@@ -937,21 +1038,52 @@ window.resetPlanManager=async function(){
  if(!await netproConfirm("استعادة الأسعار الافتراضية","استعادة أسعار الباقات الافتراضية؟ تبقى أكواد الخصم كما هي.","استعادة الأسعار"))return;
  planSettings.plans=JSON.parse(JSON.stringify(PLAN_DEFAULTS));
  savePlanSettings();renderPlanCards();renderPlanManager();toast("استُعيدت الأسعار الافتراضية");};
+window.saveServiceDistribution=function(){
+ if(currentRole!=="admin"){toast("توزيع الخدمات لمدير النظام فقط");return}
+ ["trial","basic","silver","vip"].forEach(function(pid){
+  planSettings.services[pid]=SERVICE_CATALOG.filter(function(svc){
+   var el=document.querySelector("[data-service-plan='"+pid+":"+svc[0]+"']");
+   return el&&el.checked;}).map(function(svc){return svc[0]});});
+ savePlanSettings();renderPlanCards();renderPlanManager();
+ toast("حُفظ توزيع الخدمات وانعكس على بطاقات الباقات فورًا");};
+window.resetServiceDistribution=async function(){
+ if(currentRole!=="admin")return;
+ if(!await netproConfirm("استعادة توزيع الخدمات","استعادة التوزيع الافتراضي للخدمات على الباقات؟","استعادة التوزيع"))return;
+ planSettings.services=JSON.parse(JSON.stringify(SERVICE_DEFAULTS));
+ savePlanSettings();renderPlanCards();renderPlanManager();toast("استُعيد التوزيع الافتراضي للخدمات");};
+var editingCouponIndex=-1;
+window.editPlanCoupon=function(i){
+ if(currentRole!=="admin")return;
+ var c=planSettings.coupons[i];if(!c)return;
+ editingCouponIndex=i;
+ $("newCouponCode").value=c.code;$("newCouponPkg").value=c.planId||"all";
+ $("newCouponType").value=c.discountType||"percent";$("newCouponValue").value=c.discountValue;
+ $("newCouponDays").value=c.durationDays||30;refreshCouponEndPreview();
+ var b=$("couponSubmitBtn");if(b)b.textContent="حفظ تعديل الكود "+c.code;
+ var x=$("couponCancelEditBtn");if(x)x.classList.remove("hidden");
+ $("newCouponCode").scrollIntoView({behavior:"smooth",block:"center"});
+ toast("حرّر كود الخصم "+c.code+" ثم اضغط حفظ تعديل الكود");};
+window.cancelCouponEdit=function(){editingCouponIndex=-1;renderPlanManager();toast("أُلغي تحرير الكود دون حفظ");};
 window.createPlanCoupon=function(){
  if(currentRole!=="admin"){toast("إنشاء أكواد الخصم لمدير النظام فقط");return}
  var code=$("newCouponCode").value.trim().toUpperCase();
  if(!/^[A-Z0-9_-]{3,32}$/.test(code)){toast("رمز الكود: 3 أحرف/أرقام إنجليزية على الأقل دون مسافات");return}
- if(planSettings.coupons.some(function(c){return c.code===code})){toast("هذا الكود موجود أصلًا؛ أوقفه أو اختر رمزًا آخر");return}
+ if(planSettings.coupons.some(function(c,ci){return c.code===code&&ci!==editingCouponIndex})){toast("هذا الكود موجود أصلًا؛ أوقفه أو اختر رمزًا آخر");return}
  var type=$("newCouponType").value,value=+$("newCouponValue").value||0;
  if(value<=0||(type==="percent"&&value>100)){toast(type==="percent"?"نسبة الخصم بين 1 و100٪":"مبلغ الخصم يجب أن يكون أكبر من صفر");return}
  var days=parseInt($("newCouponDays").value,10);
  if(!days||days<5){toast("مدة صلاحية الكود بالأيام لا تقل عن 5");return}
- var from=new Date(),to=new Date(from.getTime()+days*864e5);
+ var editing=editingCouponIndex>=0?planSettings.coupons[editingCouponIndex]:null;
+ var from=editing?new Date(editing.activatedAt||editing.createdAt||Date.now()):new Date();
+ var to=new Date(from.getTime()+days*864e5);
  var c={code:code,planId:$("newCouponPkg").value,billingScope:"annual",
   discountType:type,discountValue:value,validFrom:from.toISOString(),validTo:to.toISOString(),
-  durationDays:days,active:true,uses:0,createdAt:from.toISOString(),activatedAt:from.toISOString()};
- planSettings.coupons.unshift(c);savePlanSettings();renderPlanManager();
- toast("أُنشئ كود الخصم "+code+" للاشتراك السنوي فقط، وينتهي في "+to.toISOString().slice(0,10));
+  durationDays:days,active:editing?editing.active!==false:true,uses:editing?(editing.uses||0):0,
+  createdAt:editing?(editing.createdAt||from.toISOString()):from.toISOString(),activatedAt:from.toISOString()};
+ if(editing)planSettings.coupons[editingCouponIndex]=c;else planSettings.coupons.unshift(c);
+ editingCouponIndex=-1;savePlanSettings();renderPlanManager();applyAnnouncedCoupon();
+ toast((editing?"حُفظ تعديل كود الخصم ":"أُنشئ كود الخصم ")+code+" للاشتراك السنوي فقط، وينتهي في "+to.toISOString().slice(0,10)+
+  "؛ يظهر الآن على بطاقات الباقات السنوية بالسعر الأساسي مشطوبًا ثم الجديد");
  // cloud-ready: mirror to Firestore when signed in as Administrator
  try{var u=cloud().currentUser();
   if(u&&cloud().isOwner(u))cloud().saveCoupon(code,Object.assign({},c,{package:c.planId,
@@ -961,9 +1093,9 @@ window.togglePlanCoupon=async function(i){
  var c=planSettings.coupons[i];if(!c)return;
  if(!await netproConfirm((c.active===false?"تفعيل":"إيقاف")+" كود خصم",(c.active===false?"تفعيل":"إيقاف")+" كود الخصم "+c.code+"؟",c.active===false?"تفعيل الكود":"إيقاف الكود",c.active!==false))return;
  c.active=c.active===false;savePlanSettings();renderPlanManager();
- if(coupon&&(coupon.code||coupon.id)===c.code&&!c.active){coupon=null;renderPlanCards();}
+ coupon=null;applyAnnouncedCoupon();
  toast(c.active?"فُعّل كود الخصم "+c.code:"أُوقف كود الخصم "+c.code);};
-renderPlanCards();renderPlanManager();
+renderPlanManager();applyAnnouncedCoupon();
 
 
 
