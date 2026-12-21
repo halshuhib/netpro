@@ -34,6 +34,55 @@ function arabicUserMessage(m){
   text=head+"؛ السبب: تعذّر إكمال العملية على الخادم أو في البيانات. الخطوة التالية: حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أبلغ الدعم داخل المنصة.";
  }
  return text;}
+
+// ===== رموز الأخطاء ودليل الإصلاح (v3.28.6) =====
+var NETPRO_ERRORS=[
+ {code:"NP-DB-01",title:"رفض قاعدة البيانات للعملية",meaning:"قواعد قاعدة البيانات منعت القراءة أو الكتابة لهذا الحساب.",cause:"دخول بحساب غير صاحب البيانات، أو قواعد غير منشورة، أو بريد غير موثّق، أو محاولة تعديل حقل محمي (باقة/حالة).",steps:["اطلب من المستخدم تسجيل الخروج والدخول بالحساب الصحيح ثم إعادة المحاولة مرة واحدة.","تحقق في وحدة تحكم قاعدة البيانات أن القواعد المنشورة هي أحدث نسخة من ملف القواعد في المشروع.","تحقق أن مستند المشترك موجود وأن بريده موثّق، وأن العملية لا تعدّل حقولًا محمية من جهة العميل.","أعد إنتاج الخطأ بحساب اختبار مشترك وحساب مدير، وسجّل النتيجة قبل أي تعديل قواعد.","لا توسّع الصلاحيات لإسكات الخطأ؛ صحّح القاعدة بأضيق نطاق واختبر العزل بحسابين."],next:"تأكد أنك مسجل دخولك بالحساب الصحيح ثم حاول مرة أخرى، وإن تكرر الرفض أرسل رمز الخطأ للدعم."},
+ {code:"NP-DB-02",title:"تعذر جلب أو حفظ البيانات",meaning:"لم تصل البيانات من الخادم أو لم تُحفظ.",cause:"انقطاع إنترنت، أو بيانات بصيغة غير متوقعة (تاريخ/رقم)، أو توقف مؤقت في خدمة الحسابات.",steps:["اطلب تحديث الصفحة وإعادة المحاولة، والتحقق من الإنترنت.","افحص شكل البيانات الراجعة: التواريخ قد تأتي ختمًا لا نصًا، فلا تفترض نوعها.","راجع سجل المتصفح ووحدة التحكم لمعرفة المستند المسبب دون عرض بيانات حساسة للمستخدم.","إن تكرر عند كل المستخدمين فالمشكلة خادم/قواعد، وإن عند مستخدم واحد فبيانات مستنده."],next:"حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أرسل رمز الخطأ للدعم."},
+ {code:"NP-AUTH-01",title:"فشل تسجيل الدخول",meaning:"لم يُقبل البريد أو كلمة المرور.",cause:"بيانات خاطئة، أو حساب غير موجود، أو محاولات كثيرة مؤقتًا.",steps:["تأكد من البريد حرفيًا ومن عدم وجود مسافة زائدة، وجرّب إظهار كلمة المرور بالعين.","إن نسي كلمة المرور فاستخدم «نسيت كلمة المرور» مرة واحدة وانتظر الرسالة، ولا تكرر الطلب لأن كل طلب يلغي الرابط السابق.","تحقق أن الحساب موجود في خدمة الحسابات وغير معطّل.","لا تطلب كلمة المرور من المستخدم أبدًا في المحادثة أو التذكرة."],next:"تحقق من بريدك وكلمة المرور، أو استخدم «نسيت كلمة المرور» مرة واحدة وانتظر الرسالة."},
+ {code:"NP-AUTH-02",title:"انتهت الجلسة أو يلزم الدخول",meaning:"الجلسة انتهت أو الصفحة تحتاج حسابًا مسجلًا.",cause:"خروج تلقائي، أو فتح رابط محمي كزائر، أو تبديل حساب.",steps:["اطلب تسجيل الدخول من جديد ثم العودة للخدمة نفسها.","إن تكرر الخروج فورًا فجرّب متصفحًا آخر وامسح ذاكرة الموقع المؤقتة.","تحقق أن دور الحساب (زائر/مشترك/مدير) يسمح بهذه الشاشة."],next:"سجّل دخولك من جديد ثم أعد المحاولة."},
+ {code:"NP-AUTH-03",title:"مشكلة استعادة كلمة المرور",meaning:"رابط الاستعادة منتهٍ أو لم يصل.",cause:"طلبات متتابعة ألغت الرابط السابق، أو الرسالة في البريد المزعج، أو بريد مختلف.",steps:["اطلب رابطًا واحدًا فقط وانتظر وصوله، وافتح أحدث رسالة فقط.","ابحث في البريد المزعج/الترويجي، وتأكد أن البريد هو بريد الحساب نفسه.","لا ترسل روابط متتابعة؛ كل طلب جديد يلغي السابق."],next:"اطلب رابط الاستعادة مرة واحدة وافتح أحدث رسالة تصلك، وابحث في البريد المزعج."},
+ {code:"NP-NET-01",title:"الوسيط غير موجود أو لا يرد",meaning:"الصفحة لم تجد وسيط NetPro على كمبيوتر المستخدم.",cause:"الوسيط غير مثبّت، أو متوقف، أو نسخة قديمة، أو المتصفح منع الاتصال المحلي.",steps:["اطلب تنزيل/تحديث الوسيط من الزر الأخضر أعلى الصفحة وتشغيله مرة واحدة.","تأكد أن الكمبيوتر على شبكة المنزل نفسها، ووافق على تأكيد المتصفح عند طلبه.","أعد تشغيل الوسيط أو الكمبيوتر مرة واحدة ثم حدّث الصفحة.","تحقق أن رقم إصدار الوسيط يطابق إصدار الصفحة؛ الزر يختفي عند التطابق."],next:"نزّل أو حدّث الوسيط من الزر الأخضر أعلى الصفحة وشغّله مرة واحدة، ثم حدّث الصفحة."},
+ {code:"NP-NET-02",title:"انتهت مهلة الاتصال",meaning:"العملية أخذت وقتًا أطول من المسموح.",cause:"بطء شبكة، أو المودم يعيد تشغيل خدمته (مثل بعد الحظر)، أو الوسيط مشغول.",steps:["انتظر نصف دقيقة ثم أعد المحاولة مرة واحدة دون تكرار النقر.","إن كان بعد حظر/جدولة فالواي فاي قد ينقطع ثواني ويعود؛ تحقق من عودته أولًا.","جرّب وصلة كيبل للكمبيوتر إن أمكن، وقرّبه من المودم."],next:"انتظر قليلًا ثم أعد المحاولة مرة واحدة."},
+ {code:"NP-NET-03",title:"مشكلة إنترنت أو فحص سرعة",meaning:"فحص السرعة أو الاتصال بالإنترنت لم يكتمل.",cause:"انقطاع مزود، أو ضعف إشارة، أو ازدحام شبكة أثناء القياس.",steps:["تأكد أن الإنترنت يعمل بفتح موقع آخر، ثم أعد القياس.","أوقف التنزيلات والبث أثناء القياس، وجرّب قرب المودم أو بالكيبل.","قارن بقياس ثانٍ بعد دقائق؛ قياس واحد لا يكفي للحكم على المزود."],next:"تأكد من الإنترنت ثم أعد فحص السرعة، وجرّب قرب المودم."},
+ {code:"NP-MODEM-01",title:"فشل ربط المودم أو دخوله",meaning:"لم يستطع النظام تسجيل الدخول للمودم.",cause:"كلمة مرور مودم خاطئة، أو عنوان مودم مختلف، أو طراز يحتاج اسم مستخدم وكلمة مرور.",steps:["تأكد من كلمة مرور إدارة المودم (ليست كلمة الواي فاي بالضرورة) من ملصق الجهاز أو إعداداتك.","دع النظام يكشف الطراز تلقائيًا واملأ الحقول التي يعرضها فقط.","تأكد أن الكمبيوتر على شبكة هذا المودم نفسه، وجرّب عنوانه الافتراضي إن تغيّر.","لا ترسل كلمة مرور المودم للدعم؛ تبقى مشفرة على كمبيوترك فقط."],next:"تحقق من كلمة مرور إدارة المودم ومن أنك على شبكته، ثم أعد الربط خطوة خطوة."},
+ {code:"NP-MODEM-02",title:"طراز مودم غير مدعوم حاليًا",meaning:"الطراز غير مدرج في قاعدة المودمات المدعومة بعد.",cause:"طراز جديد أو غير مختبر حيًا على النظام.",steps:["استخدم زر «افحص دعم مودمك قبل الاشتراك» واعرض النتيجة الصريحة للمستخدم.","بموافقة المستخدم أرسل طلب تطوير دعم بالبيانات التقنية فقط دون كلمة مرور.","الخدمات المجانية تبقى متاحة حتى يتوفر الدعم."],next:"طرازك غير مدعوم حاليًا؛ أرسل طلب تطوير دعم بموافقتك وسنعلمك عند توفره."},
+ {code:"NP-MODEM-03",title:"حظر جهاز لم يُتحقق منه",meaning:"طُبّق طلب الحظر أو فكه لكن النظام لم يتأكد من النتيجة على المودم.",cause:"المودم يعيد تشغيل الواي فاي عند تطبيق قائمة الحظر فينقطع الاتصال ثواني.",steps:["انتظر عودة الواي فاي ثم حدّث قائمة الأجهزة وتحقق من حالة الجهاز فعليًا.","جرّب الجهاز المحظور نفسه: هل انقطع عنه الإنترنت فعلًا؟ هذا هو الإثبات.","وصّل كمبيوتر الوسيط بكيبل إن أمكن حتى لا يفصل جلسته أثناء الحظر.","لا تعلن نجاح الحظر قبل التحقق الحي على الجهاز."],next:"انتظر عودة الواي فاي ثم تحقق من الجهاز نفسه، وإن بقي متصلًا أرسل رمز الخطأ للدعم."},
+ {code:"NP-MODEM-04",title:"تعذر تنفيذ إعداد واي فاي أو جدولة",meaning:"المودم رفض أو لم يؤكد تغيير إعداد (اسم شبكة/ضيوف/5GHz/جدولة).",cause:"جلسة مودم منتهية، أو إعداد غير مدعوم في الطراز، أو كلمة مرور شبكة ناقصة في رد المودم.",steps:["أعد ربط المودم مرة واحدة ثم أعد الإجراء.","عند جدولة كامل الواي فاي وصّل كمبيوتر الوسيط بكيبل ليعيد التشغيل نهاية الفترة.","تحقق من النتيجة في صفحة المودم نفسها قبل اعتبارها ناجحة.","إن رفض الطراز الإعداد فاعرضه «قيد الإثبات» ولا تدّعِ تنفيذه."],next:"أعد ربط المودم ثم حاول مرة أخرى، ووصّل الكمبيوتر بكيبل عند جدولة كامل الواي فاي."},
+ {code:"NP-PAY-01",title:"مشكلة دفع أو تحويل",meaning:"لم يُسجَّل تأكيد التحويل أو بيانات الدفع ناقصة.",cause:"بيانات آيبان/محفظة غير مضبوطة من الإدارة، أو تحويل لم يُعتمد بعد.",steps:["تأكد أن بيانات الدفع مضبوطة من إعدادات مدير النظام، ولا قيم وهمية.","التفعيل بعد تأكيد التحويل واعتماد الإدارة فقط، خلال المدة المعلنة.","لا تطلب بيانات بطاقة؛ الدفع تحويل بنكي أو محفظة برقم الجوال."],next:"تأكد من بيانات التحويل ثم أكّد الدفع، وسيُفعَّل اشتراكك بعد اعتماد الإدارة."},
+ {code:"NP-PAY-02",title:"كود خصم غير مقبول",meaning:"الكود منتهٍ أو مخصص لباقة أخرى أو للسنوي فقط.",cause:"انتهاء مدة الكود، أو تطبيقه على شهري/أسبوعي، أو باقة مختلفة.",steps:["تحقق من مدة الكود بالأيام وتاريخ نهايته من التفعيل في إدارة الباقات.","الأكواد للاشتراك السنوي فقط، والافتراضي بلا خصم.","حرّر الكود من إدارة الباقات إن احتاج تمديدًا أو تعديل قيمة."],next:"تأكد أن اشتراكك سنوي وأن الكود سارٍ لباقتك، أو تابع بلا خصم."},
+ {code:"NP-PAY-03",title:"مشكلة اشتراك أو باقة",meaning:"طلب الاشتراك أو الترقية لم يكتمل.",cause:"تجربة منتهية، أو باقة حالية لا تسمح بالاختيار، أو طلب سابق قيد الاعتماد.",steps:["راجع حالة الاشتراك وتاريخ الانتهاء في حسابك.","أثناء الاشتراك: تمديد نفس الباقة أو ترقية لأعلى؛ وبعد الانتهاء أي باقة.","الخروج من الحساب لا يقطع اشتراكًا مدفوعًا حتى نهاية مدته."],next:"راجع حالة اشتراكك ثم اختر التمديد أو الترقية المناسبة."},
+ {code:"NP-FILE-01",title:"مشكلة رفع ملف أو بنر",meaning:"الصورة/الملف لم يُرفع أو لم يُحفظ.",cause:"حجم كبير، أو صيغة غير مدعومة، أو رابط ليس صورة مباشرة، أو مساحة متصفح ممتلئة.",steps:["للبنر: المقاس المناسب 1200×300 بنسبة 4:1، والرفع حتى 5 ميغابايت ويُضغط تلقائيًا.","الرابط يجب أن يكون رابط صورة مباشرًا يبدأ بـ https.","إن امتلأت مساحة المتصفح فاحذف بنرات قديمة وجرّب صورة أصغر."],next:"جرّب صورة أصغر بالمقاس المناسب، أو رابط صورة مباشرًا."},
+ {code:"NP-VAL-01",title:"بيانات ناقصة أو غير صحيحة",meaning:"حقل مطلوب فارغ أو بصيغة خاطئة.",cause:"جوال غير سعودي الصيغة، أو بريد ناقص، أو قيمة خارج الحد المسموح.",steps:["راجع الحقول المميزة وأكملها: الجوال 05xxxxxxxx والبريد كامل.","مدة كود الخصم بالأيام ولا تقل عن 5.","الرقم الضريبي إن وُجد 15 رقمًا يبدأ وينتهي بـ3، وفارغ يعني لا ضريبة."],next:"أكمل الحقول المطلوبة بالصيغة الصحيحة ثم حاول مرة أخرى."},
+ {code:"NP-SYS-01",title:"خطأ عام غير مصنّف",meaning:"حدث خطأ لم يُصنَّف بعد.",cause:"سبب غير معروف يحتاج فحص الدعم.",steps:["اطلب تحديث الصفحة وإعادة المحاولة مرة واحدة، وسجّل الشاشة والخطوة التي ظهر عندها.","اطلب رمز الخطأ ولقطة الرسالة دون أي كلمات مرور.","أعد إنتاج الخطأ إن أمكن، ثم صنّفه وأضفه لهذا الدليل."],next:"حدّث الصفحة وحاول مرة أخرى، وإن تكرر أرسل رمز الخطأ للدعم."}
+];
+function netproErrorByCode(code){for(var i=0;i<NETPRO_ERRORS.length;i++)if(NETPRO_ERRORS[i].code===code)return NETPRO_ERRORS[i];return NETPRO_ERRORS[NETPRO_ERRORS.length-1];}
+function classifyNetproError(text){
+ var t=String(text||"");
+ if(/كود الخصم|خصم/.test(t)&&/تعذر|غير|منته|رفض|لا ي/.test(t))return netproErrorByCode("NP-PAY-02");
+ if(/قاعدة البيانات|قواعد|رفضت|permission/i.test(t))return netproErrorByCode("NP-DB-01");
+ if(/استعادة كلمة المرور|رابط الاستعادة|نسيت كلمة المرور/.test(t))return netproErrorByCode("NP-AUTH-03");
+ if(/سجّل الدخول|تسجيل الدخول|انتهت الجلسة|يلزم الدخول|للمشتركين|لمدير النظام/.test(t))return netproErrorByCode("NP-AUTH-02");
+ if(/كلمة المرور|البريد.*غير|دخول.*فشل|تعذر الدخول/.test(t))return netproErrorByCode("NP-AUTH-01");
+ if(/غير مدعوم|طلب تطوير|افحص دعم/.test(t))return netproErrorByCode("NP-MODEM-02");
+ if(/حظر|فك الحظر/.test(t))return netproErrorByCode("NP-MODEM-03");
+ if(/جدولة|كامل الواي فاي|شبكة الضيوف|5GHz|اسم الشبكة|رقم اتصال/.test(t))return netproErrorByCode("NP-MODEM-04");
+ if(/المودم|ربط/.test(t))return netproErrorByCode("NP-MODEM-01");
+ if(/وسيط|مثبّت|مثبت|اقتران/.test(t))return netproErrorByCode("NP-NET-01");
+ if(/مهلة|انتهت مهلة|timeout/i.test(t))return netproErrorByCode("NP-NET-02");
+ if(/سرعة|الإنترنت|اتصال/.test(t))return netproErrorByCode("NP-NET-03");
+ if(/تحويل|دفع|آيبان|محفظة|فاتورة/.test(t))return netproErrorByCode("NP-PAY-01");
+ if(/اشتراك|باقة|تجربة|ترقية|تجديد/.test(t))return netproErrorByCode("NP-PAY-03");
+ if(/صورة|بنر|ملف|رفع|رابط صورة|ممتلئة/.test(t))return netproErrorByCode("NP-FILE-01");
+ if(/جلب|حفظ|بيانات|إدارة/.test(t))return netproErrorByCode("NP-DB-02");
+ if(/يرجى|أدخل|أكمل|اختر|غير صحيح|يجب/.test(t))return netproErrorByCode("NP-VAL-01");
+ return netproErrorByCode("NP-SYS-01");}
+function dedupeNextStep(text){
+ var parts=String(text||"").split(/(?=الخطوة التالية[:：])/);
+ if(parts.length<=2)return String(text||"");
+ return parts[0].trim()+"\n\n"+parts[1].trim();}
+window.NETPRO_ERRORS=NETPRO_ERRORS;window.classifyNetproError=classifyNetproError;
+
 function toast(m){if(window.showToast)showToast(arabicUserMessage(m))}
 
 // ===== منبثقات NetPro الحديثة بهوية البوابة (بديل prompt/alert/confirm) =====
@@ -54,7 +103,11 @@ function netproModal(opts){
    "<h3 class='font-bold text-base'>"+esc(opts.title||"NetPro")+"</h3>"+
    "<button type='button' data-modal-close aria-label='إغلاق' class='w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 font-bold'>✕</button></div>"+
    "<div class='px-5 py-4 space-y-3'>"+
-   (opts.message?"<p class='text-sm leading-relaxed text-slate-600 dark:text-slate-300'>"+esc(opts.message)+"</p>":"")+fields+
+   (opts.message?"<p class='text-sm leading-relaxed text-slate-600 dark:text-slate-300' style='white-space:pre-line'>"+esc(opts.message)+"</p>":"")+
+   (opts.errorCode?"<div class='flex flex-wrap items-center gap-2 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 px-3 py-2'>"+
+    "<span class='text-sm font-bold'>رمز الخطأ:</span><span dir='ltr' class='font-mono font-black text-red-700 dark:text-red-300'>"+esc(opts.errorCode)+"</span>"+
+    "<button type='button' data-modal-copy class='px-3 py-1 rounded-lg border border-red-300 dark:border-red-700 text-xs font-bold'>نسخ الرمز</button>"+
+    "<button type='button' data-modal-support class='px-3 py-1 rounded-lg bg-brand-700 text-white text-xs font-bold'>إرسال للدعم</button></div>":"")+fields+
    "<p data-modal-error class='hidden text-sm font-bold text-red-600'></p></div>"+
    "<div class='flex flex-wrap gap-3 px-5 pb-5'>"+
    "<button type='button' data-modal-confirm class='flex-1 px-5 py-2.5 rounded-lg "+(opts.danger?"bg-red-600 hover:bg-red-700":"bg-emerald-600 hover:bg-emerald-700")+" text-white font-bold text-sm'>"+esc(opts.confirmLabel||"تأكيد")+"</button>"+
@@ -73,6 +126,14 @@ function netproModal(opts){
    if(!valid){var err=wrap.querySelector("[data-modal-error]");
     err.textContent="أكمل الحقول المطلوبة أولًا";err.classList.remove("hidden");return;}
    close(values);}
+  var copyBtn=wrap.querySelector("[data-modal-copy]");
+  if(copyBtn)copyBtn.onclick=function(){
+   var done=function(){copyBtn.textContent="نُسخ الرمز ✓";};
+   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(opts.errorCode).then(done).catch(done);
+   else{var ta=document.createElement("textarea");ta.value=opts.errorCode;document.body.appendChild(ta);ta.select();try{document.execCommand("copy")}catch(e){}ta.remove();done();}};
+  var supBtn=wrap.querySelector("[data-modal-support]");
+  if(supBtn)supBtn.onclick=function(){var code=opts.errorCode,msg=opts.message||"";close(null);
+   if(window.openSupportTicket)window.openSupportTicket("رمز الخطأ: "+code+"\n"+msg+"\n\nوصف ما حدث: ");};
   wrap.querySelector("[data-modal-confirm]").onclick=submitModal;
   var cancel=wrap.querySelector("[data-modal-cancel]");if(cancel)cancel.onclick=function(){close(null);};
   wrap.querySelector("[data-modal-close]").onclick=function(){close(null);};
@@ -84,7 +145,11 @@ window.netproConfirm=function(title,message,confirmLabel,danger){
  return netproModal({title:title,message:arabicUserMessage(message),confirmLabel:confirmLabel||"تأكيد",danger:!!danger})
   .then(function(v){return v!==null;});};
 window.netproAlert=function(title,message){
- return netproModal({title:title,message:arabicUserMessage(message),confirmLabel:"حسنًا",hideCancel:true});};
+ var text=dedupeNextStep(arabicUserMessage(message));
+ var isErr=/تعذر|فشل|خطأ|رفض|غير متوفر|يرجى|تحقق|ممتلئة|عذراً|انتهت|غير صحيح|مرفوض|غير مدعوم|يلزم|أدخل|أكمل/.test(text);
+ var info=isErr?classifyNetproError(text):null;
+ if(info&&text.indexOf("الخطوة التالية")<0)text=text+"\n\nالخطوة التالية: "+info.next;
+ return netproModal({title:title,message:text,confirmLabel:"حسنًا",hideCancel:true,errorCode:info?info.code:""});};
 window.netproPrompt=function(title,label,placeholder,multiline){
  return netproModal({title:title,confirmLabel:"إرسال",
   fields:[{id:"value",label:label,placeholder:placeholder||"",multiline:!!multiline,required:true}]})
@@ -816,8 +881,8 @@ window.showPolicy=function(kind){
   refund:["سياسة الاسترجاع والاشتراكات","طلب الاشتراك لا يخصم شيئًا؛ التفعيل بعد تأكيد التحويل، وإلغاء التجديد لا يقطع المدة المدفوعة."],
   sla:["اتفاقية مستوى الخدمة","الخدمات تظهر قيد الإثبات حتى تثبت على مودمك، ولا نجاح وهمي."]};
  var t=texts[kind]||texts.terms;netproAlert(t[0],t[1]);};
-window.openSupportTicket=function(){
- netproPrompt("مراسلة الدعم الفني","اكتب وصف مشكلتك للدعم الفني","اشرح المشكلة ومتى تظهر…",true)
+window.openSupportTicket=function(prefill){
+ netproModal({title:"مراسلة الدعم الفني",confirmLabel:"إرسال",fields:[{id:"value",label:"اكتب وصف مشكلتك للدعم الفني",placeholder:"اشرح المشكلة ومتى تظهر… واذكر رمز الخطأ إن ظهر لك",multiline:true,required:true,value:prefill||""}]}).then(function(v){return v?v.value.trim():null;})
  .then(function(msg){if(!msg)return;
   var u=null;try{u=cloud().currentUser()}catch(e){}
   var job=u?cloud().createTicket({tenantId:u.uid,email:u.email,message:msg,status:"open"})
@@ -947,6 +1012,75 @@ window.adminArchive=async function(uid,archived){
  cloud().updateSubscriber(uid,{archived:archived,status:archived?"archived":"active"})
  .then(function(){toast(archived?"أُرشف المشترك":"استُعيد المشترك");return loadAdmin();})
  .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
+
+
+// ===== دليل إصلاح رموز الأخطاء (للمدير/الدعم) + دليل مشاكل المستخدم =====
+var USER_HELP=[
+ {t:"لا أستطيع ربط المودم",code:"NP-MODEM-01",steps:["تأكد أن كمبيوترك متصل بشبكة منزلك نفسها (واي فاي أو كيبل).","اضغط «اربط مودمك الآن» ودع النظام يكشف طراز مودمك تلقائيًا.","أدخل كلمة مرور إدارة المودم كما يعرضها النظام (بعض المودمات كلمة مرور فقط، وبعضها اسم مستخدم وكلمة مرور).","انتظر علامة التحقق في كل خطوة، ولا تعتبر الربط ناجحًا قبل رسالة النجاح."],when:"إن رفض المودم كلمة المرور وأنت متأكد منها، تواصل مع الدعم وأرسل رمز الخطأ."},
+ {t:"الوسيط لا يعمل أو لا يظهر",code:"NP-NET-01",steps:["نزّل أو حدّث الوسيط من الزر الأخضر أعلى الصفحة وشغّله مرة واحدة.","وافق على تأكيد المتصفح إن طلبه.","حدّث الصفحة؛ يختفي زر التنزيل تلقائيًا إذا صار الوسيط محدّثًا.","الوسيط يعمل في الخلفية بصمت على ويندوز، ولا يحتاج فتحه كل مرة."],when:"إن بقي غير ظاهر بعد التحديث وإعادة تشغيل الكمبيوتر، أرسل رمز الخطأ للدعم."},
+ {t:"نسيت كلمة مرور المودم أو رفضها",code:"NP-MODEM-01",steps:["كلمة مرور إدارة المودم قد تختلف عن كلمة الواي فاي؛ ابحث عنها في ملصق الجهاز أو أوراق المزود.","جرّب الدخول لصفحة المودم من المتصفح بنفس الكلمة للتأكد.","لا ترسل كلمة المرور لأي شخص أو للدعم؛ النظام يحفظها مشفرة على كمبيوترك فقط."],when:"إن لم تنجح أي كلمة، تواصل مع مزودك لإعادة ضبط المودم، ثم أعد الربط."},
+ {t:"حظرت جهازًا فانقطع الواي فاي عن الكل",code:"NP-MODEM-03",steps:["هذا طبيعي في بعض المودمات: تطبيق الحظر يعيد تشغيل الواي فاي ثواني ثم يعود.","انتظر عودة الشبكة ثم حدّث قائمة الأجهزة.","تأكد من الجهاز المحظور نفسه أنه انقطع فعلًا.","وصّل كمبيوترك بكيبل إن أمكن حتى لا تفصل جلستك أثناء الحظر."],when:"إن لم يعد الواي فاي بعد دقائق أو بقي الجهاز متصلًا، أرسل رمز الخطأ للدعم."},
+ {t:"جدولة الواي فاي لا تعمل كما أريد",code:"NP-MODEM-04",steps:["اختر الهدف: شبكة واحدة أو «كامل الواي فاي (كل الشبكات)».","عند جدولة كامل الواي فاي وصّل كمبيوتر الوسيط بكيبل ليعيد تشغيل الشبكة نهاية الفترة.","جرّب فترة قصيرة أولًا (10 دقائق) للتأكد قبل فترات النوم الطويلة.","تأكد من الوقت والتاريخ في الصفحة بتوقيت الرياض."],when:"إن لم تتوقف الشبكة أو لم تعد في وقتها، أرسل رمز الخطأ ووقت الفترة للدعم."},
+ {t:"سرعة الإنترنت بطيئة أو الفحص لا يكتمل",code:"NP-NET-03",steps:["أعد الفحص قرب المودم أو بالكيبل، وأوقف التنزيلات والبث أثناءه.","جرّب شبكة 5GHz للسرعة داخل المنزل، و2.4GHz للتغطية الأبعد.","قارن قياسين في وقتين مختلفين قبل الحكم على المزود.","إن كانت السرعة أقل بكثير من باقتك دائمًا فراجع مزودك."],when:"إن فشل الفحص نفسه مرارًا والإنترنت يعمل، أرسل رمز الخطأ للدعم."},
+ {t:"الدفع أو تفعيل الاشتراك تأخر",code:"NP-PAY-01",steps:["الدفع تحويل بنكي أو محفظة رقمية برقم الجوال كما يظهر في صفحة الباقات.","بعد التحويل أكّد الدفع في النظام، والتفعيل بعد اعتماد الإدارة خلال المدة المعلنة.","احتفظ بإيصال التحويل ولا ترسل بيانات بطاقة أبدًا."],when:"إن تأخر التفعيل عن المدة المعلنة، تواصل مع الدعم برقم جوالك ووقت التحويل ورمز الخطأ إن ظهر."},
+ {t:"كود الخصم لا يعمل",code:"NP-PAY-02",steps:["الأكواد للاشتراك السنوي فقط؛ اختر «سنوي» أولًا.","الافتراضي «بلا خصم»؛ اختر «لديّ كود خصم» ثم اكتبه واضغط تطبيق.","تأكد أن الكود لباقتك ولم تنتهِ مدته."],when:"إن كان الكود ساريًا ورفضه النظام، أرسل الكود ورمز الخطأ للدعم."},
+ {t:"انتهت تجربتي أو اشتراكي",code:"NP-PAY-03",steps:["التجربة 14 يومًا بالخدمات الأساسية، وتأتي من الاشتراك مباشرة.","بعد التجربة اختر باقتك ومدتها (أسبوعي/شهري/سنوي).","أثناء اشتراكك تمدد نفس الباقة أو ترقي لأعلى، وبعد الانتهاء تختار أي باقة.","تسجيل الخروج لا يقطع اشتراكك المدفوع حتى نهاية مدته."],when:"إن اختفت أيام اشتراكك فجأة، أرسل رمز الخطأ للدعم."},
+ {t:"طراز مودمي غير مدعوم",code:"NP-MODEM-02",steps:["استخدم «افحص دعم مودمك قبل الاشتراك» مجانًا ودون كلمة مرور.","إن ظهر غير مدعوم، أرسل طلب تطوير دعم بموافقتك؛ تُرسل بيانات تقنية فقط دون كلمة مرور.","الخدمات المجانية تبقى متاحة لك حتى يتوفر الدعم."],when:"سنعلمك عند إضافة طرازك؛ لا حاجة لتكرار الطلب."}
+];
+function renderErrorGuide(q){
+ var host=$("errorGuideList");if(!host)return;
+ q=String(q||"").trim().toLowerCase();
+ var list=NETPRO_ERRORS.filter(function(e){return !q||(e.code+" "+e.title+" "+e.meaning+" "+e.cause).toLowerCase().indexOf(q)>=0;});
+ host.innerHTML=list.length?list.map(function(e){
+  return "<div class='border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2'>"+
+   "<div class='flex flex-wrap items-center gap-2'><span dir='ltr' class='font-mono font-black text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/30 px-2 py-0.5 rounded'>"+esc(e.code)+"</span>"+
+   "<strong>"+esc(e.title)+"</strong></div>"+
+   "<p class='text-sm'><strong>معناه:</strong> "+esc(e.meaning)+"</p>"+
+   "<p class='text-sm'><strong>سببه غالبًا:</strong> "+esc(e.cause)+"</p>"+
+   "<p class='text-sm font-bold'>خطوات المعالجة للدعم الفني:</p><ol class='list-decimal pr-5 text-sm space-y-1'>"+
+   e.steps.map(function(st){return "<li>"+esc(st)+"</li>";}).join("")+"</ol>"+
+   "<p class='text-sm text-slate-500 dark:text-slate-400'><strong>ما يقوله النظام للمستخدم:</strong> "+esc(e.next)+"</p></div>";}).join("")
+  :"<p class='text-sm text-slate-500'>لا رمز يطابق بحثك؛ جرّب جزءًا من الرمز مثل NP-DB.</p>";}
+window.renderErrorGuide=renderErrorGuide;
+function injectGuides(){
+ var bar=$("adminTabBar");
+ if(bar&&!$("tab-errors")){
+  var btn=document.createElement("button");
+  btn.className="admin-tab-btn px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition";
+  btn.textContent="دليل رموز الأخطاء";
+  btn.onclick=function(){showAdminTab("tab-errors",btn);};
+  bar.appendChild(btn);
+  var panel=document.createElement("div");panel.id="tab-errors";panel.className="admin-tab hidden space-y-4";
+  panel.innerHTML="<div class='bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4'>"+
+   "<h3 class='text-lg font-bold'>دليل إصلاح رموز الأخطاء — للدعم الفني</h3>"+
+   "<p class='text-sm text-slate-500 dark:text-slate-400'>كل رسالة خطأ منبثقة تحمل رمزًا؛ ابحث بالرمز هنا لتعرف معناه وسببه وخطوات معالجته بالتفصيل. لا تطلب كلمات مرور من المستخدم أبدًا.</p>"+
+   "<input id='errorGuideSearch' placeholder='ابحث برمز الخطأ مثل NP-DB-01 أو بكلمة من المشكلة…' class='w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm'>"+
+   "<div id='errorGuideList' class='space-y-3'></div></div>";
+  var s8=$("s8");if(s8)s8.appendChild(panel);
+  panel.querySelector("#errorGuideSearch").addEventListener("input",function(ev){renderErrorGuide(ev.target.value);});
+  renderErrorGuide("");}
+ var s7=$("s7");
+ if(s7&&!$("userHelpGuide")){
+  var box=document.createElement("div");box.id="userHelpGuide";
+  box.className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm mt-6 space-y-4";
+  box.innerHTML="<h3 class='text-lg font-bold'>دليل المشاكل المتوقعة وحلولها</h3>"+
+   "<p class='text-sm text-slate-500 dark:text-slate-400'>حلول بسيطة خطوة بخطوة لأشهر المشاكل. إن ظهرت لك رسالة خطأ ففيها رمز مثل NP-NET-01؛ انسخه وأرسله للدعم مع وصف ما حدث، ولا ترسل كلمة مرورك أبدًا.</p>"+
+   "<input id='userHelpSearch' placeholder='ابحث عن مشكلتك… مثال: حظر، سرعة، كلمة مرور' class='w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm'>"+
+   "<div id='userHelpList' class='space-y-3'></div>"+
+   "<button onclick='openSupportTicket()' class='px-4 py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm'>لم تُحل مشكلتي — مراسلة الدعم الفني</button>";
+  s7.appendChild(box);
+  function renderHelp(q){
+   q=String(q||"").trim();
+   var list=USER_HELP.filter(function(h){return !q||(h.t+" "+h.steps.join(" ")+" "+h.code).indexOf(q)>=0;});
+   $("userHelpList").innerHTML=list.length?list.map(function(h){
+    return "<details class='border border-slate-200 dark:border-slate-700 rounded-xl p-4'>"+
+     "<summary class='font-bold cursor-pointer'>"+esc(h.t)+" <span dir='ltr' class='font-mono text-xs text-red-600 dark:text-red-400'>"+esc(h.code)+"</span></summary>"+
+     "<ol class='list-decimal pr-5 text-sm space-y-1 mt-2'>"+h.steps.map(function(st){return "<li>"+esc(st)+"</li>";}).join("")+"</ol>"+
+     "<p class='text-sm mt-2 text-slate-500 dark:text-slate-400'><strong>متى تتواصل مع الدعم؟</strong> "+esc(h.when)+"</p></details>";}).join("")
+    :"<p class='text-sm text-slate-500'>لا نتيجة لبحثك؛ جرّب كلمة أخرى أو راسل الدعم.</p>";}
+  box.querySelector("#userHelpSearch").addEventListener("input",function(ev){renderHelp(ev.target.value);});
+  renderHelp("");}}
+document.addEventListener("DOMContentLoaded",function(){injectGuides();});
 
 document.addEventListener("DOMContentLoaded",function(){injectAccountMail();applyRole(null);
  
