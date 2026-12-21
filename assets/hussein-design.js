@@ -807,6 +807,27 @@ window.applyCoupon=function(){
   var target=c.planId||c.package||"all";
   toast("طُبق كود الخصم على السنوي"+(target==="all"?" لكل الباقات":" لباقة "+(planSettings.plans[target]?planSettings.plans[target].name:target)+" فقط"));})
  .catch(function(e){coupon=null;renderPlanCards();toast("تعذر تطبيق الكود: "+e.message)});};
+window.paymentAccountLines=function(){
+ var fin=finPublic(),lines=[],seen={};
+ function add(line,key){key=String(key||line).replace(/\s/g,"").toUpperCase();if(!key||seen[key])return;seen[key]=1;lines.push(line);}
+ var accounts=[];
+ try{accounts=window.getActivePaymentAccounts?window.getActivePaymentAccounts():
+  JSON.parse(localStorage.getItem("netpro_finance_accounts")||"[]").filter(function(a){return a&&a.active!==false});}catch(e){accounts=[];}
+ (accounts||[]).forEach(function(a){
+  if(!a||a.active===false)return;
+  var provider=a.provider||a.bankName||a.name||(a.type==="wallet"?"محفظة رقمية":"حساب بنكي");
+  var holder=a.holder||a.beneficiary||a.accountHolder||"";
+  var acc=a.accNumber||a.accountNumber||a.phone||a.mobile||"";
+  var iban=a.iban||a.IBAN||"";
+  var label=(a.type==="wallet"?"محفظة رقمية — ":"تحويل بنكي — ")+esc(provider);
+  if(holder)label+=" — المستفيد: "+esc(holder);
+  if(iban)label+="<br>آيبان: <span dir='ltr'>"+esc(iban)+"</span>";
+  if(acc)label+="<br>"+(a.type==="wallet"?"رقم المحفظة: ":"رقم الحساب: ")+"<span dir='ltr'>"+esc(acc)+"</span>";
+  if(iban||acc)add(label,iban||acc);});
+ if(fin.iban)add("تحويل بنكي — آيبان: <span dir='ltr'>"+esc(fin.iban)+"</span>",fin.iban);
+ if(fin.w1)add("محفظة رقمية: "+esc(fin.w1),fin.w1);
+ if(fin.w2)add("محفظة رقمية: "+esc(fin.w2),fin.w2);
+ return lines;};
 window.choosePlan=async function(plan){
  if(plan==="trial"){var u0;try{u0=cloud().currentUser()}catch(e){toast(e.message);return}
   if(!u0){toast("فعّل التجربة المجانية 14 يومًا من شاشة الدخول والاشتراك");showScreenByIndex("s2",1);return}
@@ -1649,8 +1670,8 @@ window.planBillingCalc=function(sub,plan,period,priceAfterCoupon){
 window._finPublic=null;
 function finPublic(){var local={};try{local=JSON.parse(localStorage.getItem("netpro-finance")||"{}")}catch(e){}
  return Object.assign({},window._finPublic||{},local);}
-function loadFinPublic(){try{cloud().getPricing().then(function(p){
- if(p&&p.finance){window._finPublic=p.finance;}}).catch(function(){});}catch(e){}}
+function loadFinPublic(){try{return cloud().getPricing().then(function(p){
+ if(p&&p.finance){window._finPublic=p.finance;}}).catch(function(){});}catch(e){return Promise.resolve();}}
 document.addEventListener("DOMContentLoaded",function(){setTimeout(loadFinPublic,800);
  // publish finance settings (seller/tax/payment) to public pricing doc on save
  var iv=setInterval(function(){var b=$("finSave");if(!b)return;clearInterval(iv);
@@ -1771,11 +1792,7 @@ window.choosePlan=async function(plan){
  var period=billingPeriod,appliedCoupon=coupon;
  var wrap=document.createElement("div");
  wrap.className="fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/50 p-4";
- var fin=finPublic();
- var payLines=[];
- if(fin.iban)payLines.push("تحويل بنكي — آيبان: <span dir='ltr'>"+esc(fin.iban)+"</span>");
- if(fin.w1)payLines.push("محفظة رقمية: "+esc(fin.w1));
- if(fin.w2)payLines.push("محفظة رقمية: "+esc(fin.w2));
+ var payLines=window.paymentAccountLines();
  wrap.innerHTML="<div class='bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl shadow-2xl w-full max-w-lg my-6 overflow-hidden'>"+
  "<div class='flex items-center justify-between px-5 py-4 bg-gradient-to-l from-brand-700 via-sky-600 to-cyan-500 text-white'>"+
  "<h3 class='font-bold'>طلب اشتراك — "+esc(p.name)+"</h3>"+
@@ -1788,15 +1805,20 @@ window.choosePlan=async function(plan){
  "<button data-ord-apply class='px-4 py-2.5 rounded-lg bg-brand-700 text-white font-bold'>تطبيق الكود</button></div>"+
  "<p data-ord-coupon-msg class='text-xs font-bold mt-1 text-slate-500'>بلا خصم حتى تطبق كودًا صحيحًا.</p></div>"+
  "<div data-ord-summary class='rounded-xl border p-4 space-y-1 bg-slate-50 dark:bg-slate-800'></div>"+
- "<div class='rounded-xl border p-4'><strong>بيانات الدفع</strong><br>"+
- (payLines.length?payLines.join("<br>"):"لم تُضبط بيانات الدفع بعد من الإدارة؛ لن يُخصم شيء الآن، والتفعيل بعد تأكيد التحويل واعتماد الإدارة.")+
- "<br><span class='text-xs text-slate-500'>لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة خلال 24 ساعة حدًا أقصى.</span></div>"+
+ "<div class='rounded-xl border p-4'><strong>بيانات الدفع</strong><div data-pay-lines>"+
+ (payLines.length?payLines.join("<hr class='my-2'>"):"لم تُضبط بيانات الدفع بعد من الإدارة؛ لن يُخصم شيء الآن، والتفعيل بعد تأكيد التحويل واعتماد الإدارة.")+"</div>"+
+ "<span class='text-xs text-slate-500'>لن يُخصم شيء الآن؛ التفعيل بعد تأكيد التحويل واعتماد الإدارة خلال 24 ساعة حدًا أقصى.</span></div>"+
  "<p data-ord-error class='hidden font-bold text-red-600'></p></div>"+
  "<div class='flex gap-3 px-5 pb-5'>"+
  "<button data-ord-submit class='flex-1 px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>إنشاء الطلب وإصدار الفاتورة</button>"+
  "<button data-ord-cancel class='flex-1 px-5 py-2.5 rounded-lg border font-bold text-sm'>إلغاء</button></div></div>";
  document.body.appendChild(wrap);
  var periodSel=wrap.querySelector("[data-ord-period]");periodSel.value=period;
+ function refreshPayLines(){if(!wrap.isConnected)return;var box=wrap.querySelector("[data-pay-lines]");if(!box)return;
+  var lines=window.paymentAccountLines();
+  box.innerHTML=lines.length?lines.join("<hr class='my-2'>"):"لم تُضبط بيانات الدفع بعد من الإدارة؛ لن يُخصم شيء الآن، والتفعيل بعد تأكيد التحويل واعتماد الإدارة.";}
+ window.addEventListener("storage",function(e){if(e.key==="netpro_finance_accounts"||e.key==="netpro-finance")refreshPayLines();});
+ window.addEventListener("message",function(e){if(e.origin===location.origin&&e.data&&e.data.type==="NETPRO_ACCOUNTS_UPDATED")refreshPayLines();});
  var couponInput=wrap.querySelector("[data-ord-coupon]");
  if(appliedCoupon)couponInput.value=appliedCoupon.code||appliedCoupon.id||"";
  function compute(){

@@ -1579,7 +1579,7 @@
 <script>
 // جسر NetPro: مفاتيح مشتركة مع البوابة
 const SHARED_KEYS={ORDERS:'netpro_pending_orders',ACCOUNTS:'netpro_finance_accounts',ACTIVE_SUBS:'netpro_active_subscriptions'};
-function publishPaymentAccountsToPortal(){try{localStorage.setItem(SHARED_KEYS.ACCOUNTS,JSON.stringify((state.banks||[]).map(b=>({id:b.id,type:b.type,provider:b.provider,holder:b.holder,accNumber:b.accNumber,iban:b.iban,active:b.active!==false}))));}catch(e){}}
+function publishPaymentAccountsToPortal(){try{const accounts=(state.banks||[]).map(b=>({id:b.id,type:b.type,provider:b.provider,holder:b.holder,accNumber:b.accNumber,iban:b.iban,active:b.active!==false,isDefault:!!b.isDefault}));localStorage.setItem(SHARED_KEYS.ACCOUNTS,JSON.stringify(accounts));if(window.parent&&window.parent!==window)window.parent.postMessage({type:'NETPRO_ACCOUNTS_UPDATED',payload:accounts},location.origin);}catch(e){}}
 window.importExternalOrders=function(orders){
   let changed=false;
   (orders||[]).forEach(o=>{

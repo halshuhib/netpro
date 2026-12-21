@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('assert');
 const idx=fs.readFileSync('index.html','utf8'),fin=fs.readFileSync('finance.html','utf8'),hd=fs.readFileSync('assets/hussein-design.js','utf8');
 // QA1 عرض iframe وزر
 assert(idx.includes('النظام المالي والاشتراكات'));
-assert(idx.includes('finance.html?v=3313'));
+assert(idx.includes('finance.html?v=3314'));
 assert(idx.includes('id="finance-iframe"'));
 // QA2 مفاتيح مشتركة
 ['netpro_pending_orders','netpro_finance_accounts','netpro_active_subscriptions'].forEach(k=>{
@@ -17,5 +17,9 @@ assert(!fin.includes('pkg.price + vat'));
 // لا بيانات وهمية ولا ادعاء اعتماد
 assert(!fin.includes('فهد الدوسري')&&!fin.includes('48200001234567'));
 assert(!fin.includes('ZATCA'));
-assert(idx.includes('v3.28.23'));
+assert(idx.includes('v3.28.24'));
+// v3.28.24 payment form reads finance accounts immediately, unified fields
+assert(hd.includes('paymentAccountLines')&&hd.includes('getActivePaymentAccounts'));
+assert(hd.includes('data-pay-lines')&&hd.includes('NETPRO_ACCOUNTS_UPDATED'));
+assert(fin.includes('NETPRO_ACCOUNTS_UPDATED'));
 console.log('finance-bridge QA PASS');
