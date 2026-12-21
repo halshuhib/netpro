@@ -32,9 +32,9 @@
   var MODEM_ROWS = [
     ["stc_huawei_hg8245q", ["STC","Mobily"], "FTTH_ONT", "Huawei", ["HG8245Q","HG8245W5","HG8245H5"], "huawei-ont-ftth", ["192.168.100.1","192.168.1.1"], "username-password", "admin"],
     ["stc_huawei_hg8145x6", ["STC","Mobily","Zain","Salam"], "FTTH_ONT_WIFI6", "Huawei", ["OptiXstar HG8145X6","OptiXstar EG8145X6","OptiXstar LG8245X6-10"], "huawei-ont-ftth", ["192.168.100.1","192.168.1.1"], "username-password", "user"],
-    ["stc_nokia_ont", ["STC","Salam","Dawiyat"], "FTTH_ONT", "Nokia", ["G-240W-C","G-2425G-A","G-140W-F","G-2426G-A"], "nokia-ont-ftth", ["192.168.1.254","192.168.1.1"], "username-password", "AdminGPON"],
+    ["stc_nokia_ont", ["STC","Salam","Dawiyat (ضوئيات)"], "FTTH_ONT", "Nokia", ["G-240W-C","G-2425G-A","G-140W-F","G-2426G-A"], "nokia-ont-ftth", ["192.168.1.254","192.168.1.1"], "username-password", "AdminGPON"],
     ["stc_alcatel_ont", ["STC"], "FTTH_ONT", "Alcatel-Lucent", ["I-240W-A","I-240W-Q"], "nokia-ont-ftth", ["192.168.1.254"], "username-password", "admin"],
-    ["mobily_zte_ont", ["Mobily","Dawiyat"], "FTTH_ONT", "ZTE", ["ZXHN F660","ZXHN F670L","ZXHN F680"], "zte-cpe-ont", ["192.168.1.1"], "username-password", "admin"],
+    ["mobily_zte_ont", ["Mobily","Dawiyat (ضوئيات)"], "FTTH_ONT", "ZTE", ["ZXHN F660","ZXHN F670L","ZXHN F680"], "zte-cpe-ont", ["192.168.1.1"], "username-password", "admin"],
     ["mobily_calix_ont", ["Mobily"], "FTTH_ONT", "Calix", ["GigaCenter 844G-1","GigaCenter 844E-1"], "generic-web-ui", ["192.168.1.1"], "username-password", "admin"],
     ["ksa_huawei_brovi_5g_cpe", ["STC","Zain","Mobily","Salam","Unlocked"], "5G_CPE", "Huawei / Brovi", ["5G CPE Pro (H112-370)","5G CPE Pro 2 (H122-373)","5G CPE Pro 3 (H138-380)","5G CPE 5 (H155-381)","5G CPE 5 Ultra (H158-381)"], "huawei-hilink-5g", ["192.168.8.1"], "password-only", null],
     ["ksa_zte_5g_cpe", ["STC","Mobily","Zain","Salam","Unlocked"], "5G_CPE", "ZTE", ["MC801A","MC801A1","MC8020","MC888","MC888 Pro","MC888 Ultra"], "zte-cpe-ont", ["192.168.0.1","192.168.1.1"], "password-only", null],
