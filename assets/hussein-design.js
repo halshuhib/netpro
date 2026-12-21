@@ -35,7 +35,7 @@ function arabicUserMessage(m){
  }
  return text;}
 
-// ===== رموز الأخطاء ودليل الإصلاح (v3.28.6) =====
+// ===== رموز الأخطاء ودليل الإصلاح (v3.28.7) =====
 var NETPRO_ERRORS=[
  {code:"NP-DB-01",title:"رفض قاعدة البيانات للعملية",meaning:"قواعد قاعدة البيانات منعت القراءة أو الكتابة لهذا الحساب.",cause:"دخول بحساب غير صاحب البيانات، أو قواعد غير منشورة، أو بريد غير موثّق، أو محاولة تعديل حقل محمي (باقة/حالة).",steps:["اطلب من المستخدم تسجيل الخروج والدخول بالحساب الصحيح ثم إعادة المحاولة مرة واحدة.","تحقق في وحدة تحكم قاعدة البيانات أن القواعد المنشورة هي أحدث نسخة من ملف القواعد في المشروع.","تحقق أن مستند المشترك موجود وأن بريده موثّق، وأن العملية لا تعدّل حقولًا محمية من جهة العميل.","أعد إنتاج الخطأ بحساب اختبار مشترك وحساب مدير، وسجّل النتيجة قبل أي تعديل قواعد.","لا توسّع الصلاحيات لإسكات الخطأ؛ صحّح القاعدة بأضيق نطاق واختبر العزل بحسابين."],next:"تأكد أنك مسجل دخولك بالحساب الصحيح ثم حاول مرة أخرى، وإن تكرر الرفض أرسل رمز الخطأ للدعم."},
  {code:"NP-DB-02",title:"تعذر جلب أو حفظ البيانات",meaning:"لم تصل البيانات من الخادم أو لم تُحفظ.",cause:"انقطاع إنترنت، أو بيانات بصيغة غير متوقعة (تاريخ/رقم)، أو توقف مؤقت في خدمة الحسابات.",steps:["اطلب تحديث الصفحة وإعادة المحاولة، والتحقق من الإنترنت.","افحص شكل البيانات الراجعة: التواريخ قد تأتي ختمًا لا نصًا، فلا تفترض نوعها.","راجع سجل المتصفح ووحدة التحكم لمعرفة المستند المسبب دون عرض بيانات حساسة للمستخدم.","إن تكرر عند كل المستخدمين فالمشكلة خادم/قواعد، وإن عند مستخدم واحد فبيانات مستنده."],next:"حدّث الصفحة وحاول مرة أخرى، وإن تكرر الأمر أرسل رمز الخطأ للدعم."},
@@ -810,9 +810,9 @@ window.choosePlan=async function(plan){
  .then(function(id){toast("أُنشئ طلب اشتراكك فعليًا برقم "+id+" بانتظار تأكيد التحويل");})
  .catch(function(e){toast("تعذر إنشاء الطلب: "+cloud().errAr(e));});};
 function loadAdmin(){
- return Promise.all([cloud().listSubscribers(),cloud().allRequests(),cloud().allTickets(),cloud().listModelRequests()])
+ return Promise.all([cloud().listSubscribers(),cloud().allRequests(),cloud().allTickets(),cloud().listModelRequests(),cloud().listLedger().catch(function(){return[]})])
  .then(function(a){
-  var allSubs=a[0],reqs=a[1],tickets=a[2],models=a[3];
+  var allSubs=a[0],reqs=a[1],tickets=a[2],models=a[3],ledger=a[4]||[];window._adminData={subs:allSubs,reqs:reqs,tickets:tickets,ledger:ledger};renderTickets(tickets);renderFinance(allSubs,reqs,ledger);
   var subs=allSubs.filter(function(x){var e=String(x.email||"").toLowerCase();
    return e&&e!=="halshuhiyb@gmail.com"&&e.indexOf("test")<0&&e.indexOf("demo")<0&&(x.name||x.phone)});
   document.querySelectorAll("#s8 .text-3xl,#s9 .text-3xl").forEach(function(el,i){
@@ -885,9 +885,9 @@ window.openSupportTicket=function(prefill){
  netproModal({title:"مراسلة الدعم الفني",confirmLabel:"إرسال",fields:[{id:"value",label:"اكتب وصف مشكلتك للدعم الفني",placeholder:"اشرح المشكلة ومتى تظهر… واذكر رمز الخطأ إن ظهر لك",multiline:true,required:true,value:prefill||""}]}).then(function(v){return v?v.value.trim():null;})
  .then(function(msg){if(!msg)return;
   var u=null;try{u=cloud().currentUser()}catch(e){}
-  var job=u?cloud().createTicket({tenantId:u.uid,email:u.email,message:msg,status:"open"})
+  var codeM=msg.match(/NP-[A-Z]+-\d+/);var job=u?cloud().createTicket({tenantId:u.uid,email:u.email,message:msg,status:"open",errorCode:codeM?codeM[0]:null,plan:(window._myPlan||null),name:(window._myName||null)})
    :pair().then(function(){return req("/api/support-ticket",{consent:true,message:msg,category:"عام"},10000)});
-  return Promise.resolve(job).then(function(){toast("حُفظت تذكرة الدعم فعليًا");})
+  return Promise.resolve(job).then(function(){toast("أُرسلت تذكرة الدعم فعليًا إلى مدير النظام؛ ستجدها في لوحته تبويب «تذاكر الدعم»");})
    .catch(function(e){toast("تعذر حفظ التذكرة: "+e.message)});});};
 
 // --- Role-based visibility: guest / subscriber / Administrator ---
@@ -918,6 +918,7 @@ window.applyRole=function(u,restore){
  box.innerHTML="<div>الحالة: "+label+"</div>"+
   (u?"<button onclick='realLogout()' class='w-full py-2 rounded-lg bg-red-600 text-white font-bold'>تسجيل الخروج</button>"
     :"<button onclick=\"showScreenByIndex('s2',1)\" class='w-full py-2 rounded-lg bg-emerald-600 text-white font-bold'>دخول / اشتراك جديد</button>");
+ updateGreeting(u);
 };
 window.realLogout=function(){
  Promise.resolve().then(function(){return cloud().signOut()})
@@ -964,7 +965,7 @@ function injectAccountMail(){
   ["tab-finance","tab-packages","tab-mail","tab-coupons"].forEach(function(id){
    var d=document.createElement("div");d.id=id;d.className="admin-tab hidden space-y-4";
    d.innerHTML=id==="tab-mail"?mailCard("adminMail","البريد الداخلي — مراسلة المشتركين"):
-    id==="tab-finance"?"<div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold'>الإدارة المالية</h3><p class='text-sm' id='financeInfo'>تُحسب من طلبات الاشتراك الحقيقية عند دخول Administrator.</p></div>":
+    id==="tab-finance"?"<div id='financePanel' class='space-y-4'><div class='bg-white dark:bg-slate-900 border rounded-xl p-6'><h3 class='font-bold text-lg'>الإدارة المالية</h3><p class='text-sm' id='financeInfo'>جارٍ جلب البيانات المالية الحقيقية…</p></div></div>":
     id==="tab-packages"?"<div id='planManager'></div>":
     "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 space-y-3'><h3 class='font-bold text-lg'>أكواد الخصم</h3><p class='text-sm text-slate-500'>تُدار أكواد الخصم من تبويب «إدارة الباقات» مع الأسعار، وتُطبق على الاشتراك السنوي فقط.</p><button onclick=\"showAdminTab('tab-packages',document.querySelectorAll('.admin-tab-btn')[2])\" class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>فتح إدارة الباقات والأكواد</button></div>";
    var ov=$("tab-overview");if(ov&&ov.parentNode===s8)s8.insertBefore(d,ov.nextSibling);else s8.appendChild(d);});}
@@ -1262,6 +1263,142 @@ window.togglePlanCoupon=async function(i){
 renderPlanManager();applyAnnouncedCoupon();
 
 
+
+
+// ===== v3.28.7: greeting, support tickets inbox, detailed finance =====
+function planAr(p){return {trial:"تجربة 14 يومًا",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"}[p]||p||"--";}
+window.updateGreeting=function(u){
+ var g=$("userGreeting");if(!g)return;
+ if(!u){g.textContent="مرحبًا: زائر";return;}
+ if(currentRole==="admin"){g.textContent="مرحبًا: حسين — مدير النظام";window._myName="حسين";window._myPlan="مدير النظام";return;}
+ g.textContent="مرحبًا: "+(u.email||"مشترك");
+ cloud().getSubscriber(u.uid).then(function(p){
+  if(!p)return;window._myName=p.name||null;window._myPlan=p.plan||null;
+  g.textContent="مرحبًا: "+(p.name||u.email)+" — باقتك الحالية: "+planAr(p.plan)+
+   (p.status==="trial"?" (تجربة حتى "+fmtDateOnly(p.trialEndsAt)+")":"");
+ }).catch(function(){});};
+function injectTicketsTab(){
+ var bar=$("adminTabBar"),s8=$("s8");if(!bar||!s8||$("tab-tickets"))return;
+ var panel=document.createElement("div");panel.id="tab-tickets";panel.className="admin-tab hidden space-y-4";
+ panel.innerHTML="<div class='bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-4'>"+
+  "<div class='flex flex-wrap items-center justify-between gap-3'><h3 class='text-lg font-bold'>🎫 تذاكر الدعم الواردة</h3>"+
+  "<button onclick='loadAdmin()' class='px-4 py-2 rounded-lg border font-bold text-sm'>تحديث التذاكر</button></div>"+
+  "<p class='text-sm text-slate-500'>كل تذكرة يرسلها مشترك من حسابه تصل هنا مباشرة. رد عليها أو أغلقها أو أرشفها (لا حذف).</p>"+
+  "<div id='ticketsList' class='space-y-3'><p class='text-sm text-slate-500'>جارٍ جلب التذاكر…</p></div></div>";
+ s8.appendChild(panel);}
+window.renderTickets=function(tickets){
+ injectTicketsTab();
+ var open=(tickets||[]).filter(function(t){return t.status!=="closed"&&t.status!=="archived";});
+ var badge=$("ticketBadge");
+ if(badge){badge.textContent=open.length;badge.classList.toggle("hidden",!open.length);}
+ var host=$("ticketsList");if(!host)return;
+ var list=(tickets||[]).slice().sort(function(a,b){return String(b.createdAt&&b.createdAt.seconds||b.createdAt||"").localeCompare(String(a.createdAt&&a.createdAt.seconds||a.createdAt||""));});
+ host.innerHTML=list.length?list.map(function(t){
+  var st=t.status==="archived"?"مؤرشفة":t.status==="closed"?"مغلقة":t.reply?"تم الرد":"مفتوحة";
+  return "<div class='border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2'>"+
+   "<div class='flex flex-wrap gap-2 items-center text-sm'><strong>"+esc(t.name||t.email||"--")+"</strong>"+
+   "<span class='text-slate-500' dir='ltr'>"+esc(t.email||"")+"</span>"+
+   "<span class='px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900 text-xs font-bold'>الباقة: "+esc(planAr(t.plan))+"</span>"+
+   (t.errorCode?"<span dir='ltr' class='font-mono text-xs font-black text-red-700 bg-red-50 px-2 py-0.5 rounded'>"+esc(t.errorCode)+"</span>":"")+
+   "<span class='px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold'>"+st+"</span>"+
+   "<span class='text-xs text-slate-400'>"+esc(fmtDateOnly(t.createdAt))+"</span></div>"+
+   "<p class='text-sm whitespace-pre-wrap'>"+esc(t.message||"")+"</p>"+
+   (t.reply?"<p class='text-sm bg-emerald-50 dark:bg-emerald-900/30 rounded-lg p-3'><strong>رد الإدارة:</strong> "+esc(t.reply)+"</p>":"")+
+   "<div class='flex flex-wrap gap-2'>"+
+   "<button onclick=\"replyTicket('"+esc(t.id)+"')\" class='px-3 py-1.5 rounded-lg bg-brand-700 text-white text-xs font-bold'>رد على التذكرة</button>"+
+   (t.status!=="closed"?"<button onclick=\"setTicketStatus('"+esc(t.id)+"','closed')\" class='px-3 py-1.5 rounded-lg border text-xs font-bold'>إغلاق</button>":"")+
+   (t.status!=="archived"?"<button onclick=\"setTicketStatus('"+esc(t.id)+"','archived')\" class='px-3 py-1.5 rounded-lg border text-xs font-bold'>أرشفة</button>"
+    :"<button onclick=\"setTicketStatus('"+esc(t.id)+"','open')\" class='px-3 py-1.5 rounded-lg border text-xs font-bold'>استعادة</button>")+
+   "</div></div>";}).join("")
+  :"<p class='text-sm text-slate-500'>لا تذاكر دعم واردة بعد. عندما يرسل مشترك تذكرة من حسابه ستظهر هنا فورًا.</p>";};
+window.replyTicket=function(id){
+ netproModal({title:"الرد على تذكرة الدعم",confirmLabel:"إرسال الرد",fields:[{id:"value",label:"نص الرد للمشترك",multiline:true,required:true}]})
+ .then(function(v){if(!v)return;
+  return cloud().updateTicket(id,{reply:v.value.trim(),status:"answered",repliedAt:new Date().toISOString()})
+   .then(function(){toast("حُفظ الرد على التذكرة فعليًا");return loadAdmin();});})
+ .catch(function(e){toast("تعذر حفظ الرد: "+cloud().errAr(e));});};
+window.setTicketStatus=async function(id,status){
+ var label=status==="closed"?"إغلاق":status==="archived"?"أرشفة":"استعادة";
+ if(!await netproConfirm(label+" تذكرة دعم",label+" هذه التذكرة؟ تبقى محفوظة وقابلة للاستعادة، ولا حذف.",label,status!=="open"))return;
+ cloud().updateTicket(id,{status:status}).then(function(){toast("تم "+label+" التذكرة");return loadAdmin();})
+ .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
+// --- Detailed finance ---
+function finSettings(){try{return JSON.parse(localStorage.getItem("netpro-finance")||"{}")}catch(e){return{}}}
+function vatSplit(total){var tax=finSettings().tax||"";if(!/^3\d{13}3$/.test(tax))return{base:total,vat:0};
+ return{base:Math.round(total/1.15*100)/100,vat:Math.round((total-total/1.15)*100)/100};}
+window.renderFinance=function(subs,reqs,ledger){
+ var host=$("financePanel");if(!host)return;
+ subs=(subs||[]).filter(function(x){return String(x.email||"").toLowerCase()!=="halshuhiyb@gmail.com";});
+ reqs=reqs||[];ledger=ledger||[];
+ var approved=reqs.filter(function(r){return r.status==="approved"||r.status==="paid";});
+ var pending=reqs.filter(function(r){return r.status==="pending_payment"||r.status==="pending";});
+ var revenue=approved.reduce(function(a,r){return a+(Number(r.price)||0);},0);
+ var expenses=ledger.filter(function(e){return e.type==="expense";}).reduce(function(a,e){return a+(Number(e.amount)||0);},0);
+ var vat=approved.reduce(function(a,r){return a+vatSplit(Number(r.price)||0).vat;},0);
+ function kpi(t,v,sub){return "<div class='bg-white dark:bg-slate-900 border rounded-xl p-5 shadow-sm'><div class='text-xs font-bold text-slate-500'>"+t+"</div><div class='text-2xl font-black mt-1'>"+v+"</div><div class='text-xs text-slate-400 mt-1'>"+sub+"</div></div>";}
+ var paidBy={};approved.forEach(function(r){paidBy[r.tenantId]=(paidBy[r.tenantId]||0)+(Number(r.price)||0);});
+ host.innerHTML=
+  "<div class='grid grid-cols-2 lg:grid-cols-4 gap-4'>"+
+  kpi("إيرادات معتمدة",approved.length?fmtPrice(revenue)+" ر.س":"--","من "+approved.length+" طلبًا معتمدًا")+
+  kpi("طلبات بانتظار الاعتماد",pending.length||"--","تحويل بانتظار تأكيدك")+
+  kpi("مصروفات مسجلة",expenses?fmtPrice(expenses)+" ر.س":"--","من سجل المصروفات")+
+  kpi("صافي (إيراد − مصروف)",(approved.length||expenses)?fmtPrice(revenue-expenses)+" ر.س":"--","ضريبة مستخرجة: "+(vat?fmtPrice(vat)+" ر.س":"لا ضريبة"))+"</div>"+
+  "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>طلبات الاشتراك والسداد — اعتماد / رفض</h3>"+
+  (reqs.length?"<div class='overflow-x-auto'><table class='w-full text-sm'><thead><tr class='text-slate-500'><th class='p-2 text-right'>المشترك</th><th class='p-2 text-right'>الباقة/المدة</th><th class='p-2 text-right'>المبلغ</th><th class='p-2 text-right'>الحالة</th><th class='p-2 text-right'>إجراء</th></tr></thead><tbody>"+
+   reqs.map(function(r){var st=r.status==="approved"?"معتمد":r.status==="rejected"?"مرفوض":"بانتظار تأكيد التحويل";
+    return "<tr class='border-t'><td class='p-2 font-bold'>"+esc(r.email||r.tenantId||"--")+"</td><td class='p-2'>"+esc(planAr(r.plan))+" / "+esc(r.billingPeriod==="annual"?"سنوي":r.billingPeriod==="weekly"?"أسبوعي":"شهري")+"</td>"+
+    "<td class='p-2'>"+fmtPrice(Number(r.price)||0)+" ر.س"+(r.coupon?" (كود "+esc(r.coupon)+")":"")+"</td><td class='p-2'>"+st+"</td><td class='p-2'>"+
+    (r.status==="pending_payment"||r.status==="pending"
+      ?"<button onclick=\"decideRequest('"+esc(r.id)+"',true)\" class='px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold'>اعتماد بعد الاستلام</button> <button onclick=\"decideRequest('"+esc(r.id)+"',false)\" class='px-3 py-1 rounded-lg border text-xs font-bold'>رفض بملاحظة</button>"
+      :"--")+"</td></tr>";}).join("")+"</tbody></table></div>"
+   :"<p class='text-sm text-slate-500'>لا طلبات اشتراك بعد؛ ستظهر هنا عند طلب مشترك باقة. لا قيم وهمية.</p>")+"</div>"+
+  "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>حسابات المشتركين وسدادهم</h3>"+
+  (subs.length?"<div class='overflow-x-auto'><table class='w-full text-sm'><thead><tr class='text-slate-500'><th class='p-2 text-right'>المشترك</th><th class='p-2 text-right'>الجوال</th><th class='p-2 text-right'>الباقة</th><th class='p-2 text-right'>الحالة/الانتهاء</th><th class='p-2 text-right'>إجمالي سداده المعتمد</th></tr></thead><tbody>"+
+   subs.map(function(x){return "<tr class='border-t'><td class='p-2 font-bold'>"+esc(x.name||x.email||"--")+"</td><td class='p-2'>"+esc(x.phone||"--")+"</td><td class='p-2'>"+esc(planAr(x.plan))+"</td><td class='p-2'>"+esc(x.status||"--")+" — "+esc(fmtDateOnly(x.endsAt||x.trialEndsAt))+"</td><td class='p-2'>"+(paidBy[x.id]?fmtPrice(paidBy[x.id])+" ر.س":"--")+"</td></tr>";}).join("")+
+   "</tbody></table></div>":"<p class='text-sm text-slate-500'>لا مشتركين بعد.</p>")+"</div>"+
+  "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>الفواتير (من الطلبات المعتمدة)</h3>"+
+  (approved.length?approved.map(function(r,i){var v=vatSplit(Number(r.price)||0);
+    return "<div class='border rounded-lg p-3 text-sm flex flex-wrap gap-3 justify-between'><span><strong>فاتورة NP-INV-"+(i+1)+"</strong> — "+esc(r.email||"")+" — "+esc(planAr(r.plan))+"</span><span>الأساسي "+fmtPrice(v.base)+" + ضريبة "+fmtPrice(v.vat)+" = <strong>"+fmtPrice(Number(r.price)||0)+" ر.س</strong></span></div>";}).join("")
+   :"<p class='text-sm text-slate-500'>لا فواتير بعد؛ تُصدر تلقائيًا عند اعتماد طلب سداد. الضريبة بالرقم الضريبي الصحيح فقط، وفارغ يعني لا ضريبة.</p>")+"</div>"+
+  "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm space-y-3'><h3 class='font-bold text-lg'>المصروفات</h3>"+
+  "<div class='grid grid-cols-1 sm:grid-cols-3 gap-3'><input id='expTitle' placeholder='بند المصروف' class='px-3 py-2 rounded-lg border text-sm'>"+
+  "<input id='expAmount' type='number' min='0' step='0.01' placeholder='المبلغ ر.س' class='px-3 py-2 rounded-lg border text-sm'>"+
+  "<button onclick='addExpense()' class='px-4 py-2 rounded-lg bg-brand-700 text-white font-bold text-sm'>تسجيل مصروف</button></div>"+
+  (ledger.filter(function(e){return e.type==="expense";}).length
+    ?ledger.filter(function(e){return e.type==="expense";}).map(function(e){return "<div class='border rounded-lg p-3 text-sm flex justify-between'><span>"+esc(e.title||"مصروف")+" — "+esc(fmtDateOnly(e.createdAt))+"</span><strong>"+fmtPrice(Number(e.amount)||0)+" ر.س</strong></div>";}).join("")
+    :"<p class='text-sm text-slate-500'>لا مصروفات مسجلة بعد.</p>")+"</div>"+
+  "<div class='bg-white dark:bg-slate-900 border rounded-xl p-6 shadow-sm flex flex-wrap gap-3 items-center'><h3 class='font-bold text-lg flex-1'>تقارير وتصدير</h3>"+
+  "<button onclick='exportFinanceCsv()' class='px-4 py-2 rounded-lg bg-emerald-600 text-white font-bold text-sm'>تصدير تقرير مالي CSV</button>"+
+  "<span class='text-xs text-slate-500'>الدفع تحويل بنكي أو محفظتان رقميتان من الإعدادات أسفل هذا التبويب. لا بيع ولا قبض قبل الحسم النظامي.</span></div>";
+ var fi=$("financeInfo");if(fi)fi.textContent="";};
+window.decideRequest=async function(id,approve){
+ var req=(window._adminData&&window._adminData.reqs||[]).filter(function(r){return r.id===id;})[0];if(!req)return;
+ if(!await netproConfirm(approve?"اعتماد سداد":"رفض طلب",
+   approve?"اعتماد سداد "+(req.email||"")+" بمبلغ "+fmtPrice(Number(req.price)||0)+" ر.س وتفعيل باقة "+planAr(req.plan)+"؟ لا تعتمد إلا بعد استلام التحويل فعليًا."
+          :"رفض طلب "+(req.email||"")+"؟ سيظهر للمشترك أن الطلب مرفوض.",
+   approve?"اعتماد وتفعيل":"رفض الطلب",!approve))return;
+ var job=cloud().updateRequest(id,{status:approve?"approved":"rejected",decidedAt:new Date().toISOString()});
+ if(approve){var days=req.billingPeriod==="annual"?365:req.billingPeriod==="weekly"?7:30;
+  job=job.then(function(){return cloud().updateSubscriber(req.tenantId,{plan:req.plan,status:"active",
+   endsAt:new Date(Date.now()+days*864e5).toISOString()});})
+   .then(function(){return cloud().addLedger({type:"income",title:"اشتراك "+planAr(req.plan),amount:Number(req.price)||0,email:req.email||"",requestId:id}).catch(function(){return null;});});}
+ job.then(function(){toast(approve?"اعتُمد السداد وفُعّلت الباقة فعليًا":"رُفض الطلب");return loadAdmin();})
+ .catch(function(e){toast("تعذر التنفيذ: "+cloud().errAr(e));});};
+window.addExpense=function(){
+ var t=$("expTitle").value.trim(),a=Number($("expAmount").value);
+ if(!t||!(a>0)){toast("أكمل بند المصروف ومبلغًا أكبر من صفر");return;}
+ cloud().addLedger({type:"expense",title:t,amount:a})
+ .then(function(){toast("سُجل المصروف فعليًا");return loadAdmin();})
+ .catch(function(e){toast("تعذر تسجيل المصروف: "+cloud().errAr(e));});};
+window.exportFinanceCsv=function(){
+ var d=window._adminData||{reqs:[],ledger:[]};
+ var rows=[["النوع","المشترك/البند","الباقة","المبلغ ر.س","الحالة"]];
+ (d.reqs||[]).forEach(function(r){rows.push(["طلب اشتراك",r.email||"",planAr(r.plan),r.price||0,r.status||""]);});
+ (d.ledger||[]).forEach(function(e){rows.push([e.type==="expense"?"مصروف":"إيراد",e.title||e.email||"","",e.amount||0,""]);});
+ var csv="\ufeff"+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(",");}).join("\n");
+ var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+ a.download="netpro-finance.csv";a.click();toast("نُزّل التقرير المالي");};
+injectTicketsTab();
 
  // Saudi finance settings: VAT by valid tax number, IBAN + 2 wallets
  (function(){var host=document.getElementById("tab-finance");if(!host||document.getElementById("finSettings"))return;
