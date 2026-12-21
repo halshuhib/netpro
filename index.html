@@ -170,7 +170,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <a href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.27.0</a>
+        <a id="agentDlBtn" href="NetPro-Setup.bat" download class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.27.0</a>
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
           <span id="podcastLabel">تشغيل بودكاست تك الخليج</span>
@@ -1448,6 +1448,12 @@
 <script src="assets/core.js?v=3275"></script>
 <script src="assets/cloud.js?v=3275"></script>
 <script src="assets/hussein-design.js?v=3275"></script>
-<a href="NetPro-Setup.bat" download style="position:fixed;bottom:18px;left:18px;z-index:9999;background:#059669;color:#fff;padding:12px 18px;border-radius:12px;font-weight:900;box-shadow:0 8px 24px rgba(0,0,0,.25)">⬇️ تنزيل/تحديث الوسيط v3.27.0</a>
+<script>
+(function(){var PAGE="3.27.0";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;
+for(var port=8765;port<=8784;port++){try{var r=await fetch('http://127.0.0.1:'+port+'/api/health',{signal:AbortSignal.timeout(700)});if(!r.ok)continue;var d=await r.json();var v=d.version||d.agentVersion||'';if(v&&cmp(v,PAGE)>=0){btn.style.display='none';return}if(v){btn.textContent='⬇️ تحديث الوسيط إلى v'+PAGE;btn.style.display='';return}}catch(e){}}
+btn.style.display='';}
+check();setInterval(check,30000);})();
+</script>
 </body>
 </html>
