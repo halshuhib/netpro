@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.48"
+VERSION = "3.28.49"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -1167,7 +1167,7 @@ class Handler(BaseHTTPRequestHandler):
                     "category":str(r.get("category") or "")[:40],
                     "indexes":[str(i) for i in (r.get("indexes") or []) if str(i).isdigit()][:8],
                     "kind":str(r.get("kind") or "custom")[:20],"days":days,
-                    "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),"enabled":bool(r.get("enabled",True)),
+                    "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),"enabled":bool(r.get("enabled",True)),"archived":bool(r.get("archived")),
                     "lastApplied":str(r.get("lastApplied") or ""),"status":str(r.get("status") or "")[:120]})
             st=load_service_state()
             prev_rules=list(st.get("schedules") or [])
@@ -1198,14 +1198,14 @@ class Handler(BaseHTTPRequestHandler):
                 st["speedLimits"]=[{"mac":str(r.get("mac") or "").replace("-",":").upper(),
                     "name":str(r.get("name") or "")[:60],"downMbps":safe_mbps(r.get("downMbps")),
                     "upMbps":safe_mbps(r.get("upMbps")),
-                    "status":"محفوظة — قيد الإثبات على المودم"} for r in data["speedLimits"][:50] if isinstance(r,dict)]
+                    "archived":bool(r.get("archived")),"status":"محفوظة — قيد الإثبات على المودم"} for r in data["speedLimits"][:50] if isinstance(r,dict)]
             if isinstance(data.get("siteRules"),list):
                 st["siteRules"]=[{"site":str(r.get("site") or "").strip().lower()[:120],
                     "target":str(r.get("target") or "group")[:20],"category":str(r.get("category") or "")[:40],
                     "mac":str(r.get("mac") or "").replace("-",":").upper(),
                     "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),
                     "days":[int(d) for d in (r.get("days") or []) if str(d).isdigit() and 0<=int(d)<=6],
-                    "status":"محفوظة — قيد الإثبات على المودم"} for r in data["siteRules"][:50] if isinstance(r,dict) and str(r.get("site") or "").strip()]
+                    "archived":bool(r.get("archived")),"status":"محفوظة — قيد الإثبات على المودم"} for r in data["siteRules"][:50] if isinstance(r,dict) and str(r.get("site") or "").strip()]
             if isinstance(data.get("rebootSchedule"),dict):
                 rs=data["rebootSchedule"]
                 t_val=str(rs.get("time") or "04:00")[:5]
@@ -1326,7 +1326,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(getattr(e,"status",502),{"ok":False,"code":getattr(e,"code","modem_error"),"error":str(e)})
                 except Exception as e:
                     return self.send_json(502,{"ok":False,"error":"تعذر التنفيذ على المودم: "+str(e)})
-                return self.send_json(200,{"ok":True,"result":result,"message":"نُفذ على المودم وتُحقق منه فعليًا."})
+                return self.send_json(200,{"ok":True,"result":result,"message":(result.get("note") if isinstance(result,dict) and result.get("note") else "نُفذ على المودم وتُحقق منه فعليًا.")})
             labels={"network.update":"تغيير رقم اتصال الشبكة","wifi.schedule.multi":"جدولة الواي فاي متعددة الفترات","device.block":"حظر الجهاز","device.unblock":"فك حظر الجهاز"}
             return self.send_json(409, {"ok": False, "code": "capability_unproven", "action": action,
                 "error": (labels.get(action,"هذا الإجراء")+" قيد الإثبات على H155: الربط مثبت، لكن هذه الكتابة لم تُثبت حيًا بعد، فلن ندّعي تنفيذها. الزر المعاكس جاهز عند إثباتها.")})

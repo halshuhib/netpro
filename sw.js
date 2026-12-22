@@ -1,5 +1,5 @@
-// NetPro service worker v3.28.48 — network-first app shell; never cache account/API data.
-var CACHE = "netpro-shell-v3.28.48";
+// NetPro service worker v3.28.49 — network-first app shell; never cache account/API data.
+var CACHE = "netpro-shell-v3.28.49";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./health.json",
   "./assets/core.js?v=32848", "./assets/cloud.js?v=32848",
   "./assets/hussein-design.js?v=32848", "./assets/services-plus.js?v=32848",

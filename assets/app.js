@@ -4291,8 +4291,8 @@
         ' <button class="btn ghost" type="button" data-sched-del="' + i + '">حذف الفترة</button></div>'; }).join("")
       : '<div class="notice">لا فترات جدولة بعد — أضف أول فترة أعلاه.</div>';
     document.querySelectorAll("[data-sched-del]").forEach(function (b) { b.onclick = function () {
-      confirmAction("حذف فترة جدولة", "حذف هذه الفترة من الجدولة المحلية؟", function () {
-        list.splice(+b.dataset.schedDel, 1); store.set("wifiSchedules", list); renderSchedules(); toast("حُذفت الفترة."); }); }; });
+      confirmAction("أرشفة فترة جدولة", "أرشفة هذه الفترة؟ تتوقف وتبقى محفوظة للاستعادة.", function () {
+        if(list[+b.dataset.schedDel])list[+b.dataset.schedDel].archived=true; store.set("wifiSchedules", list); renderSchedules(); toast("أُرشفت الفترة ولم تُحذف."); }); }; });
   }
   function bindServiceSuite() {
     var suite = $("#controlSuite");

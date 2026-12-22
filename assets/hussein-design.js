@@ -96,7 +96,9 @@ function arabicUserMessage(m){
  var text=String(m==null?"":m);
  var isErr=/تعذر|فشل|خطأ|رفض|غير متوفر|يرجى|تحقق|ممتلئة|عذراً|انتهت|غير صحيح|مرفوض/.test(text);
  text=text.replace(/Firestore/g,"قاعدة البيانات").replace(/Firebase/g,"خدمة الحسابات")
-  .replace(/Administrator/g,"مدير النظام").replace(/businessRecords/g,"سجلات الأعمال");
+  .replace(/Administrator/g,"مدير النظام").replace(/businessRecords/g,"سجلات الأعمال")
+  .replace(/403 Forbidden/g,"رفض الصلاحية").replace(/netpro_agent\.py/g,"الوسيط المحلي")
+  .replace(/Parental Control/g,"الرقابة الأبوية").replace(/\bPing\b/g,"فحص الاتصال");
  if(!isErr)return text;
  // v3.28.32: never swallow the named Arabic detail (source + cause + step)
  // just because a technical code is present; strip only raw English runs,
@@ -156,7 +158,12 @@ function dedupeNextStep(text){
  return parts[0].trim()+"\n\n"+parts[1].trim();}
 window.NETPRO_ERRORS=NETPRO_ERRORS;window.classifyNetproError=classifyNetproError;
 
-function toast(m){if(window.showToast)showToast(arabicUserMessage(m))}
+function toast(m){var text=arabicUserMessage(m);
+ if(/تعذر|فشل|خطأ|رفض|غير متوفر|يرجى|ممتلئة|عذراً|انتهت|غير صحيح|مرفوض|غير مدعوم|يلزم|أدخل|أكمل|اختر|حدد/.test(text)
+  &&text.indexOf("NP-")<0&&typeof classifyNetproError==="function"){
+  var info=classifyNetproError(text);
+  text=text+" (رمز الخطأ: "+info.code+") الخطوة التالية: "+info.next;}
+ if(window.showToast)showToast(text)}
 
 // ===== منبثقات NetPro الحديثة بهوية البوابة (بديل prompt/alert/confirm) =====
 function netproModal(opts){
@@ -361,7 +368,7 @@ function renderSchedules(){
  host.innerHTML=rules.length?rules.map(function(r,i){
   return "<div class='flex flex-wrap items-center justify-between gap-2 border rounded-lg p-3'><span><strong>"+esc(r.label||"فترة إيقاف")+"</strong> "+
   esc(r.target==="guest"?"شبكة الضيوف":r.mac)+" — "+esc(r.from)+" إلى "+esc(r.to)+" — "+esc(r.status||"محفوظة")+(r.error?" ("+esc(r.error)+")":"")+
-  "</span><button onclick='deleteSchedule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>حذف الفترة</button></div>";
+  "</span><button onclick='deleteSchedule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>أرشفة الفترة</button></div>";
  }).join(""):"<p class='text-slate-500'>لا فترات جدولة محفوظة بعد.</p>";
 }
 window.refreshServices=function(announce){
@@ -813,14 +820,21 @@ window.saveSchedule=async function(){
   toast(j.message);return refreshServices(false);})
  .catch(function(e){npRecordAction({title:"حفظ جدولة",status:"error",steps:["1) ✕ تعذر حفظ الجدولة"],detail:e.message||""});toast("تعذر حفظ الجدولة: "+e.message)});};
 window.deleteSchedule=async function(i){if(!["parental-schedule","wifi-schedule","weekly-schedule"].some(function(id){return serviceAccess(id).allowed})){guardService("wifi-schedule");return;}
- if(!await netproConfirm("حذف فترة جدولة","حذف فترة الجدولة هذه؟ إن كانت مفعلة الآن على المودم سيُعاد التشغيل تلقائيًا.","حذف الفترة",true))return;
- var rules=((state&&state.schedules)||[]).slice();rules.splice(i,1);
+ if(!await netproConfirm("أرشفة فترة جدولة","أرشفة فترة الجدولة هذه؟ تتوقف عن التنفيذ وتبقى محفوظة للاستعادة، وإن كانت مفعلة الآن على المودم سيُعاد التشغيل تلقائيًا.","أرشفة الفترة",true))return;
+ var rules=((state&&state.schedules)||[]).slice();
+ if(rules[i])rules[i]=Object.assign({},rules[i],{archived:true,enabled:false,lastApplied:""});
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
  .then(function(j){
-  npRecordAction({title:"حذف فترة جدولة",status:(j.revertErrors&&j.revertErrors.length)?"error":"verified",
-   steps:["1) ✓ حُذفت الفترة من الوسيط",(j.reverted&&j.reverted.length)?"2) ✓ أُعيدت حالة المودم لـ: "+j.reverted.join("، "):"2) ✓ لم تكن الفترة نشطة على المودم حاليًا"],detail:j.message||""});
-  toast(j.message||"حُذفت الفترة من الوسيط");return refreshServices(false);})
- .catch(function(e){toast("تعذر الحذف: "+e.message)});};
+  npRecordAction({title:"أرشفة فترة جدولة",status:(j.revertErrors&&j.revertErrors.length)?"error":"verified",
+   steps:["1) ✓ أُرشفت الفترة في الوسيط ولم تُحذف",(j.reverted&&j.reverted.length)?"2) ✓ أُعيدت حالة المودم لـ: "+j.reverted.join("، "):"2) ✓ لم تكن الفترة نشطة على المودم حاليًا"],detail:j.message||""});
+  toast(j.message||"أُرشفت الفترة؛ يمكنك استعادتها من قائمة الجدولة");return refreshServices(false);})
+ .catch(function(e){toast("تعذرت الأرشفة: "+e.message)});};
+window.restoreSchedule=function(i){
+ var rules=((state&&state.schedules)||[]).slice();if(!rules[i])return;
+ rules[i]=Object.assign({},rules[i],{archived:false,enabled:true,lastApplied:""});
+ pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
+ .then(function(j){toast("استُعيدت فترة الجدولة وفعّلت من جديد");return refreshServices(false);})
+ .catch(function(e){toast("تعذرت الاستعادة: "+e.message)});};
 function download(name,text,type){var a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([text],{type:type||"text/plain;charset=utf-8"}));a.download=name;a.click();
  setTimeout(function(){URL.revokeObjectURL(a.href)},1000);}
@@ -1057,16 +1071,16 @@ var PLAN_DEFAULTS={basic:Object.assign({name:"الباقة الأساسية"},de
  silver:Object.assign({name:"الباقة الفضية"},derivePlanPrices(59)),
  vip:Object.assign({name:"الذهبية VIP"},derivePlanPrices(99))};
 var SERVICE_CATALOG=[
- ["ping-dns","فحص Ping و DNS"],["coverage","حاسبة تغطية الواي فاي"],["modem-guides","أدلة المودمات السعودية"],
+ ["ping-dns","فحص الاتصال وأسماء النطاقات"],["coverage","حاسبة تغطية الواي فاي"],["modem-guides","أدلة المودمات السعودية"],
  ["speed-test","فحص سرعة الإنترنت"],["speed-history","سجل قياسات السرعة"],["device-management","إدارة الأجهزة وتسميتها"],
  ["device-block","حظر الأجهزة وفك الحظر"],["guest-qr","شبكة الضيوف وباركود QR"],["parental-schedule","جدولة الرقابة الأبوية"],
- ["wifi-schedule","جدولة كامل الواي فاي"],["dns-sites","حظر المواقع والتطبيقات عبر DNS"],["screen-report","تقرير أسبوعي لوقت الشاشة"],
+ ["wifi-schedule","جدولة كامل الواي فاي"],["dns-sites","خوادم أسماء نطاقات عائلية وحظر مواقع (القواعد قيد الإثبات)"],["screen-report","تقرير أسبوعي لوقت الشاشة"],
  ["priority-support","دعم فني أولوية"],["remote-tech","خدمة فني شبكات عن بُعد"],
  ["weekly-schedule","جدولة أسبوعية للشبكة والجهاز والمجموعة"],["prayer-study","حظر أوقات الصلوات والمذاكرة والاختبارات"],
  ["device-groups","تصنيف الأجهزة مجموعات وإدارتها"],["modem-reboot","إعادة تشغيل المودم مباشرة ومجدولة يوميًا"],
  ["wifi-passwords","إدارة أسماء الشبكات وكلمات مرورها"],["new-device-alert","تنبيه جهاز جديد على الشبكة"],
- ["outage-alert","تنبيه انقطاع الإنترنت وعودته"],["device-speed-limit","حد سرعة لكل جهاز (قيد الإثبات)"],
- ["site-time-block","حظر مواقع بأوقات محددة (قيد الإثبات)"],["weekly-report","تقرير أسبوعي للشبكة والسرعة والتنبيهات"],
+ ["outage-alert","تنبيه انقطاع الإنترنت وعودته"],["device-speed-limit","حد سرعة لكل جهاز (قيد الإثبات — حفظ فقط، لا يُباع بعد)"],
+ ["site-time-block","حظر مواقع بأوقات محددة (قيد الإثبات — حفظ فقط، لا يُباع بعد)"],["weekly-report","تقرير أسبوعي للشبكة والسرعة والتنبيهات"],
  ["backup-restore","نسخة احتياطية للإعدادات واستعادتها"],["ready-modes","أوضاع جاهزة: نوم/مذاكرة/ضيوف/عمل"],
  ["security-check","فحص أمان كلمة المرور والشبكة المفتوحة"],["coverage-map","خريطة تغطية المنزل ونقاط الضعف"]];
 var SERVICE_DEFAULTS={
@@ -2879,8 +2893,18 @@ function currentServicePlan(){
  if(st.kind==="trial")return "trial";
  if(st.kind==="active")return (window._mySub&&window._mySub.plan)||"guest";
  return st.kind; /* grace/expired/blocked/guest: free tools only */}
+var UNPROVEN_SERVICE_IDS=["device-speed-limit","site-time-block"];
+var UNPROVEN_SERVICE_IDS=["device-speed-limit","site-time-block"];
 window.serviceAccess=function(id){
  var required=requiredPlanForService(id);
+ if(currentRole!=="admin"&&UNPROVEN_SERVICE_IDS.indexOf(id)>=0)
+  return {allowed:false,required:required,disabled:true,unproven:true,plan:currentServicePlan(),
+   badge:"⏳ قيد الإثبات — لا تُباع بعد",
+   message:"خدمة «"+serviceLabel(id)+"» حفظ قواعد فقط حتى الآن ولم يثبت تنفيذها على المودم، فلا تُفتح ضمن باقة مدفوعة حتى تثبت حيًا."};
+ if(currentRole!=="admin"&&UNPROVEN_SERVICE_IDS.indexOf(id)>=0)
+  return {allowed:false,required:required,disabled:true,unproven:true,plan:currentServicePlan(),
+   badge:"⏳ قيد الإثبات — لا تُباع بعد",
+   message:"خدمة «"+serviceLabel(id)+"» حفظ قواعد فقط حتى الآن ولم يثبت تنفيذها على المودم، فلا تُفتح ضمن باقة مدفوعة حتى تثبت حيًا."};
  var off=(planSettings.disabledServices||[]).indexOf(id)>=0;
  if(currentRole==="admin")return {allowed:true,required:required,disabled:off,plan:"admin"};
  if(off)return {allowed:false,required:required,disabled:true,plan:currentServicePlan(),
@@ -2904,6 +2928,8 @@ window.serviceAccess=function(id){
   (reqName?"؛ تشملها باقة "+reqName+" بحسب توزيع الإدارة. رقِّ باقتك لفتحها فورًا بعد اعتماد الدفع.":"؛ وهي غير مفعلة في أي باقة حاليًا من الإدارة.");
  return {allowed:false,required:required,plan:plan,badge:badge,message:message};};
 window.guardService=function(id){
+ var cur=window._currentServiceId;
+ if(cur&&cur!==id&&SERVICE_CATALOG.some(function(x){return x[0]===cur}))id=cur;
  var a=serviceAccess(id);
  if(a.allowed)return true;
  toast(a.message);
@@ -2971,11 +2997,11 @@ window.applyServiceLocks=function(){
 var SERVICE_PAGES={
  "ping-dns":{el:"freeToolResult",desc:"قياس زمن استجابة خوادم DNS (Google/Cloudflare/Quad9) وPing ICMP الحقيقي عبر الوسيط.",action:"<button onclick=\"runPingDns(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>إعادة فحص Ping وDNS الآن</button>"},
  "coverage":{el:"freeToolResult",desc:"حاسبة تغطية الواي فاي وتقدير عدد نقاط Mesh حسب مساحة المنزل والجدران والأدوار.",action:"<button onclick=\"coverageCalc(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>إعادة فتح حاسبة التغطية</button>"},
- "modem-guides":{el:"freeToolResult",desc:"قاعدة 37 طرازًا سعوديًا قابلة للبحث والتصفية حسب مزود الخدمة وحقول الدخول.",action:"<button onclick=\"showSupportedModems(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>عرض كل المودمات</button>"},
+ "modem-guides":{el:"freeToolResult",desc:"قاعدة 37 طرازًا سعوديًا مدرجة للكشف والتعرف وحقول الدخول؛ المختبر حيًا بالتحكم هو H155-381 فقط، وبقية الطرازات مدرجة لا مختبرة.",action:"<button onclick=\"showSupportedModems(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>عرض كل المودمات</button>"},
  "speed-test":{cardOf:"paidSpeedResult",desc:"قياس حقيقي لسرعة التنزيل والرفع والاستجابة من متصفحك أو بالقياس المتوازي عالي الدقة عبر الوسيط.",action:"<button onclick=\"runInternetSpeed(this,'paid')\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>فحص سريع من المتصفح</button> <button onclick=\"runAgentSpeed(this)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>قياس دقيق عبر الوسيط</button>"},
  "speed-history":{cardOf:"speedHistoryList",desc:"سجل قياسات سرعتك المدمج (متصفح + وسيط) مع المتوسط والأعلى والأدنى وتصدير CSV.",action:"<button onclick=\"runInternetSpeed(this,'paid')\" class='px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm'>قياس جديد يضاف للسجل</button> <button onclick=\"exportSpeedHistoryCsv()\" class='px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-bold text-sm'>تصدير CSV</button>"},
  "security-check":{el:"plusSecurity",desc:"تقييم أمان الشبكة (0–100) وكشف الشبكة المفتوحة وWEP وقوة كلمة المرور محليًا."},
- "coverage-map":{el:"plusCoverage",desc:"خريطة تغطية غرف المنزل ونقاط الضعف وتوصية عدد نقاط Mesh."},
+ "coverage-map":{el:"plusCoverage",desc:"رسم يدوي لغرف المنزل تحدد فيه نقاط الضعف بنفسك لتقدير عدد نقاط التقوية؛ ليس قياس إشارة فعليًا."},
  "device-management":{cardOf:"devicesBody",desc:"أجهزة شبكتك الحقيقية: بحث، تصفية، تسمية وتصنيف وحالة اتصال وتصدير CSV.",action:"<button onclick=\"refreshServices(true)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>فحص الأجهزة الآن</button>"},
  "device-block":{cardOf:"devicesBody",desc:"حظر أي جهاز وفك حظره من جدول أجهزتك الحقيقية، مع تحقق تلقائي وتحذير قبل التنفيذ.",action:"<button onclick=\"refreshServices(true)\" class='px-5 py-2.5 rounded-lg bg-brand-700 text-white font-bold text-sm'>فحص الأجهزة الآن</button>"},
  "parental-schedule":{cardOf:"scheduleTarget",desc:"جدولة الرقابة الأبوية لجهاز ابن/ابنة أو مجموعة بأيام وفترات مذاكرة ونوم محددة.",preset:"group:الابن"},
@@ -2983,20 +3009,20 @@ var SERVICE_PAGES={
  "weekly-schedule":{cardOf:"scheduleTarget",desc:"جدولة أسبوعية مع جدول مرئي للأيام السبعة (الأحد–السبت) للشبكة أو الجهاز أو المجموعة."},
  "dns-sites":{el:"plusSites",desc:"خوادم DNS العائلية الجاهزة (Cloudflare/OpenDNS/AdGuard) للنسخ الفوري + قواعد حظر المواقع."},
  "site-time-block":{el:"plusSites",desc:"قواعد حظر مواقع وتطبيقات بأوقات محددة لكل مجموعة أو جهاز — قيد الإثبات على المودم."},
- "screen-report":{el:"plusScreenReport",desc:"تقرير أسبوعي فعلي لمدة ظهور واتصال كل جهاز ومجموعة (يُسجّل كل دقيقة والوسيط يعمل)."},
- "weekly-report":{el:"plusReport",desc:"تقرير أسبوعي شامل للشبكة والسرعة والتنبيهات والأجهزة، ينزّل TXT أو CSV."},
+ "screen-report":{el:"plusScreenReport",desc:"مدة ظهور كل جهاز ومجموعة على الشبكة (يُسجّل كل دقيقة والوسيط يعمل)؛ ظهور على الشبكة لا يعني استخدام الشاشة فعليًا."},
+ "weekly-report":{el:"plusReport",desc:"تقرير أسبوعي من قياسات السرعة والتنبيهات وأوقات ظهور الأجهزة الحقيقية فقط؛ لا استهلاك بيانات ولا ذروة لأن المودم لا يعرضهما، وما لا يتوفر يظهر --."},
  "device-groups":{el:"plusGroups",desc:"تصنيف الأجهزة مجموعات مع عرض أعضائها: حظر وجدولة للمجموعة كاملة."},
  "device-speed-limit":{el:"plusLimits",desc:"حد سرعة تنزيل ورفع لكل جهاز باختيارات جاهزة — قيد الإثبات على المودم."},
  "guest-qr":{cardOf:"qrBox",desc:"إعداد شبكة الضيوف وتوليد باركود QR (على المودم أو محليًا فورًا) مع تنزيل SVG للطباعة."},
  "prayer-study":{el:"plusPrayer",desc:"حظر أوقات الصلوات الخمس بمواقيت مدينتك، مع أوضاع المذاكرة والاختبارات بنقرة واحدة."},
  "modem-reboot":{el:"plusReboot",desc:"إعادة تشغيل المودم مباشرة أو مجدولة يوميًا بوقت تحدده مع سجل آخر تشغيل."},
  "wifi-passwords":{el:"plusWifiPwd",desc:"إدارة أسماء شبكتي 2.4 و5GHz وكلمات مرورها (مع مؤشر القوة والإظهار) وشبكة الضيوف."},
- "backup-restore":{el:"plusBackup",desc:"نسخة احتياطية لتسميات الأجهزة والجدولة والقواعد واستعادتها مع ملخص المحتوى دون كلمات مرور."},
+ "backup-restore":{el:"plusBackup",desc:"نسخة احتياطية لتسميات الأجهزة والجدولة والقواعد وسجل السرعة دون كلمات مرور؛ لا تستعيد إعدادات المودم نفسه ولا خريطة التغطية اليدوية."},
  "ready-modes":{el:"plusModes",desc:"أوضاع جاهزة بضغطة واحدة: نوم ومذاكرة وضيوف وعمل مع إظهار حالة التفعيل."},
- "new-device-alert":{el:"plusAlerts",desc:"تنبيه عند اتصال جهاز جديد بشبكتك، مفلتر تلقائيًا مع فحص فوري وإشعارات المتصفح.",alertFilter:"new-device"},
- "outage-alert":{el:"plusAlerts",desc:"تنبيه انقطاع الإنترنت وعودته، مفلتر تلقائيًا مع فحص فوري وإشعارات المتصفح.",alertFilter:"outage"},
- "priority-support":{el:"plusPrioritySupport",desc:"فتح تذكرة دعم فني بأولوية عالية مع إرفاق تشخيص آمن دون كلمات مرور ومتابعة حالتها."},
- "remote-tech":{el:"plusRemoteTech",desc:"حجز جلسة فني شبكات عن بُعد بوقت مفضل وتحديد المزود ونوع المودم ومتابعة الطلب."}};
+ "new-device-alert":{el:"plusAlerts",desc:"تنبيه داخل البوابة عند اتصال جهاز جديد ما دام الوسيط يعمل، مع إشعار متصفح اختياري بموافقتك؛ لا رسائل جوال.",alertFilter:"new-device"},
+ "outage-alert":{el:"plusAlerts",desc:"تنبيه داخل البوابة عند انقطاع الإنترنت وعودته ما دام الوسيط يعمل، مع إشعار متصفح اختياري بموافقتك؛ لا رسائل جوال.",alertFilter:"outage"},
+ "priority-support":{el:"plusPrioritySupport",desc:"فتح تذكرة دعم فني بأولوية عالية ودرجة استعجال مع إرفاق تشخيص آمن دون كلمات مرور ومتابعة حالتها؛ الرد من مدير النظام داخل المنصة لا محادثة فورية."},
+ "remote-tech":{el:"plusRemoteTech",desc:"طلب حجز فني شبكات عن بُعد بوقت مفضل وتحديد المزود ونوع المودم ومتابعة الطلب؛ يُعتمد الموعد من مدير النظام، ولا جلسة تحكم فورية تلقائية."}};
 var _serviceMoved=null;
 function restoreServiceTool(){
  if(!_serviceMoved)return;
@@ -3004,9 +3030,11 @@ function restoreServiceTool(){
  if(m.placeholder&&m.placeholder.parentNode)m.placeholder.parentNode.replaceChild(m.node,m.placeholder);
  else if(m.parent)m.parent.appendChild(m.node);}
 window.backToServices=function(){
+ window._currentServiceId="";
  restoreServiceTool();
  showScreenByIndex("s10",9);};
 window.openService=function(id){
+ window._currentServiceId=id;
  var t=SERVICE_TARGETS[id],page=SERVICE_PAGES[id];
  if(!t||!page){toast("هذه الخدمة غير مربوطة بصفحة بعد؛ أبلغ الدعم");return;}
  restoreServiceTool();

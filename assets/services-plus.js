@@ -104,7 +104,7 @@ window.renderSchedules=function(){
   host=document.createElement("div");host.id="scheduleList";host.className="mt-4 space-y-2 text-sm";
   var parent=cardEl.closest(".bg-white,.dark\\:bg-slate-900");if(parent)parent.appendChild(host);}
  var rules=(npState()&&npState().schedules)||[];
- host.innerHTML=rules.length?rules.map(function(r,i){
+ host.innerHTML=rules.length?rules.map(function(r,i){if(r.archived)return "<div class='flex flex-wrap items-center justify-between gap-2 border border-dashed rounded-lg p-3 opacity-70'><span>مؤرشفة: <strong>"+esc(r.label||"فترة إيقاف")+"</strong> — "+esc(r.from)+" إلى "+esc(r.to)+"</span><button onclick='restoreSchedule("+i+")' class='px-3 py-1 rounded bg-emerald-600 text-white text-xs font-bold'>استعادة الفترة</button></div>";
   var who=r.target==="all-wifi"?"كامل الواي فاي":r.target==="guest"?"شبكة الضيوف":
    r.target==="group"?"مجموعة "+(r.category||"--"):r.target==="network"?"شبكة واحدة":(r.mac||"--");
   return "<div class='flex flex-wrap items-center justify-between gap-2 border rounded-lg p-3'><span><strong>"+esc(r.label||"فترة إيقاف")+"</strong> "+
@@ -112,7 +112,7 @@ window.renderSchedules=function(){
   (r.error?" ("+esc(r.error)+")":"")+"</span>"+
   "<span class='flex gap-2'><button onclick='toggleSchedule("+i+")' class='px-3 py-1 rounded border text-xs font-bold'>"+
   (r.enabled===false?"تفعيل الفترة":"إيقاف الفترة")+"</button>"+
-  "<button onclick='deleteSchedule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>حذف الفترة</button></span></div>";
+  "<button onclick='deleteSchedule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>أرشفة الفترة</button></span></div>";
  }).join(""):"<p class='text-slate-500'>لا فترات جدولة محفوظة بعد.</p>";};
 window.toggleSchedule=function(i){if(!['parental-schedule','wifi-schedule','weekly-schedule'].some(function(id){return serviceAccess(id).allowed})){guardService('parental-schedule');return;}
  var rules=((npState()&&npState().schedules)||[]).slice();if(!rules[i])return;
@@ -141,9 +141,10 @@ window.savePrayerRules=async function(){if(!guardService('prayer-study'))return;
   "حفظ مواقيت الصلوات"))return;
  saveRulesList(rules,"حُفظت فترات الصلوات الخمس ("+dur+" دقيقة لكل صلاة) بالمواقيت التي ضبطتها.");};
 window.clearPrayerRules=async function(){if(!guardService('prayer-study'))return;
- if(!await netproConfirm("إلغاء فترات الصلوات","حذف فترات إيقاف الصلوات الخمس المحفوظة؟","حذف الفترات",true))return;
- saveRulesList(((npState()&&npState().schedules)||[]).filter(function(r){return r.kind!=="prayer"}),
-  "حُذفت فترات الصلوات؛ بقية الجدولة كما هي.");};
+ if(!await netproConfirm("أرشفة فترات الصلوات","أرشفة فترات إيقاف الصلوات الخمس؟ تتوقف وتبقى محفوظة للاستعادة من قائمة الجدولة.","أرشفة الفترات",true))return;
+ saveRulesList(((npState()&&npState().schedules)||[]).map(function(r){
+  return r.kind==="prayer"?Object.assign({},r,{archived:true,enabled:false,lastApplied:""}):r;}),
+  "أُرشفت فترات الصلوات ولم تُحذف؛ بقية الجدولة كما هي.");};
 
 /* ---------- ready modes ---------- */
 window.applyMode=async function(mode){if(!guardService('ready-modes'))return;
@@ -192,8 +193,13 @@ window.saveSpeedLimit=function(){if(!guardService('device-speed-limit'))return;
  list.push({mac:mac,name:dev?dev.name:mac,downMbps:down,upMbps:up});
  saveRules({speedLimits:list},"حُفظ حد سرعة "+(dev?dev.name:mac)+": تنزيل "+down+" / رفع "+up+" Mbps — قيد الإثبات على المودم، لن يُدّعى تطبيقه قبل إثباته حيًا.");};
 window.deleteSpeedLimit=function(mac){if(!guardService('device-speed-limit'))return;
- saveRules({speedLimits:(svcState().speedLimits||[]).filter(function(r){return r.mac!==mac})},
-  "حُذف حد سرعة الجهاز");};
+ saveRules({speedLimits:(svcState().speedLimits||[]).map(function(r){
+  return r.mac===mac?Object.assign({},r,{archived:true}):r;})},
+  "أُرشف حد سرعة الجهاز ولم يُحذف؛ يمكنك استعادته");};
+window.restoreSpeedLimit=function(mac){if(!guardService('device-speed-limit'))return;
+ saveRules({speedLimits:(svcState().speedLimits||[]).map(function(r){
+  return r.mac===mac?Object.assign({},r,{archived:false}):r;})},
+  "استُعيد حد سرعة الجهاز من الأرشيف");};
 window.saveSiteRule=function(){if(!['dns-sites','site-time-block'].some(function(id){return serviceAccess(id).allowed})){guardService('dns-sites');return;}
  var site=el("siteName").value.trim().toLowerCase().replace(/^https?:\/\//,"").replace(/\/.*$/,"").replace(/:\d+$/,"");
  var from=el("siteFrom").value,to=el("siteTo").value,cat=el("siteGroup").value;
@@ -205,8 +211,13 @@ window.saveSiteRule=function(){if(!['dns-sites','site-time-block'].some(function
  list.push({site:site,target:"group",category:cat,mac:"",from:from,to:to,days:days});
  saveRules({siteRules:list},"حُفظت قاعدة حظر "+site+" على مجموعة "+cat+" من "+from+" إلى "+to+" — قيد الإثبات على المودم.");};
 window.deleteSiteRule=function(i){if(!['dns-sites','site-time-block'].some(function(id){return serviceAccess(id).allowed})){guardService('dns-sites');return;}
- var list=(svcState().siteRules||[]).slice();list.splice(i,1);
- saveRules({siteRules:list},"حُذفت قاعدة حظر الموقع");};
+ var list=(svcState().siteRules||[]).map(function(r,j){
+  return j===i?Object.assign({},r,{archived:true}):r;});
+ saveRules({siteRules:list},"أُرشفت قاعدة حظر الموقع ولم تُحذف؛ يمكنك استعادتها");};
+window.restoreSiteRule=function(i){if(!['dns-sites','site-time-block'].some(function(id){return serviceAccess(id).allowed})){guardService('dns-sites');return;}
+ var list=(svcState().siteRules||[]).map(function(r,j){
+  return j===i?Object.assign({},r,{archived:false}):r;});
+ saveRules({siteRules:list},"استُعيدت قاعدة حظر الموقع من الأرشيف");};
 
 /* ---------- reboot ---------- */
 window.rebootModemNow=async function(btn){if(!guardService('modem-reboot'))return;
@@ -652,7 +663,7 @@ function renderPlus(){
    "<div class='grid grid-cols-1 sm:grid-cols-3 gap-3'>"+inp("prayerDur","مدة الإيقاف بالدقائق","number","20","min='5' max='120'")+
    "<label class='text-sm font-bold block'>الهدف<select id='prayerTarget' class='mt-1 w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm'></select></label>"+
    "<div class='flex items-end gap-2'>"+btn("حفظ فترات الصلوات","savePrayerRules()")+
-   btn("حذف الفترات","clearPrayerRules()","border border-slate-300 dark:border-slate-700")+"</div></div>"+
+   btn("أرشفة الفترات","clearPrayerRules()","border border-slate-300 dark:border-slate-700")+"</div></div>"+
    "<div class='border-t pt-3 flex flex-wrap gap-2'>"+
    btn("📚 إضافة مذاكرة (الأحد–الخميس 16:00–18:00)","addStudyExamPreset('study')","bg-sky-600 hover:bg-sky-700 text-white")+
    btn("📝 إضافة اختبارات (الأحد–الخميس 15:00–21:00)","addStudyExamPreset('exam')","bg-indigo-600 hover:bg-indigo-700 text-white")+"</div>")+
@@ -663,7 +674,7 @@ function renderPlus(){
    "صنّف كل جهاز من الجدول أعلاه ثم تحكم بالمجموعة كاملة: حظر، فك حظر، أو جدولة أسبوعية.",
    "<div id='groupsGrid' class='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'></div>")+
   card("plusLimits","🐢 حد سرعة لكل جهاز — قيد الإثبات",
-   "احفظ حد تنزيل/رفع لكل جهاز باختيارات جاهزة؛ تطبيقه على المودم قيد الإثبات حيًا ولن يُدّعى قبل إثباته.",
+   "حفظ فقط حتى الآن: لا تنفيذ على المودم بعد، فلا تُفتح ضمن باقة مدفوعة حتى تثبت حيًا.",
    "<div class='flex flex-wrap gap-1.5'>"+[[2,1,"2/1"],[5,2,"5/2"],[10,5,"10/5"],[25,10,"25/10"],[50,20,"50/20"]].map(function(x){
      return "<button type='button' onclick='setSpeedPreset("+x[0]+","+x[1]+")' class='px-3 py-1 rounded-full border text-xs font-bold'>"+x[2]+" Mbps</button>"}).join("")+"</div>"+
    "<div class='grid grid-cols-1 sm:grid-cols-4 gap-3'>"+
@@ -671,7 +682,7 @@ function renderPlus(){
    inp("slDown","حد التنزيل Mbps","number","10","min='0'")+inp("slUp","حد الرفع Mbps","number","5","min='0'")+
    "<div class='flex items-end'>"+btn("حفظ حد السرعة","saveSpeedLimit()")+"</div></div><div id='slList' class='text-sm space-y-2'></div>")+
   card("plusSites","🌐 خوادم DNS العائلية وحظر المواقع — بأوقات محددة",
-   "استخدم خوادم DNS العائلية الفورية في المودم/الجهاز، واحفظ قواعد حظر المواقع بأوقات محددة (تنفيذ القواعد على المودم قيد الإثبات حيًا).",
+   "انسخ عناوين خوادم أسماء النطاقات العائلية وضعها في المودم أو الجهاز بنفسك فتعمل فورًا؛ أما قواعد حظر المواقع بأوقات فحفظ فقط وقيد الإثبات.",
    "<div class='grid grid-cols-1 sm:grid-cols-3 gap-3'>"+
    [["Cloudflare العائلي","1.1.1.3","1.0.0.3","حجب الإباحية والبرمجيات الضارة"],
     ["OpenDNS FamilyShield","208.67.222.123","208.67.220.123","حماية عائلية فورية"],
@@ -712,10 +723,11 @@ function renderPlus(){
    "يحسب درجة أمان شبكتك (0–100) من بيانات المودم، ويفحص قوة أي كلمة مرور محليًا دون إرسالها.",
    "<div class='flex flex-wrap gap-3 items-end'>"+btn("افحص أمان شبكاتي","securityCheck()")+
    "<label class='text-sm font-bold block flex-1 min-w-52'>افحص قوة كلمة مرور (محليًا فقط)"+
-   "<input id='pwdCheck' type='password' oninput='checkPwdStrength()' class='mt-1 w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm'></label></div>"+
+   "<span class='relative block'><input id='pwdCheck' type='password' oninput='checkPwdStrength()' class='mt-1 w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm pl-16'>"+
+   "<button type='button' onclick=\"if(window.togglePwd)togglePwd('pwdCheck',this)\" class='absolute left-3 bottom-2.5 text-xs font-bold text-brand-700 dark:text-sky-400'>إظهار</button></span></label></div>"+
    "<div id='securityOut' class='text-sm font-bold'></div><div id='pwdCheckOut' class='text-sm font-bold'></div>")+
   card("plusCoverage","🗺️ خريطة تغطية المنزل ونقاط الضعف",
-   "ارسم خريطة بيتك بالضغط على كل غرفة لمعرفة عدد نقاط Mesh المقترحة.",
+   "رسم يدوي: حدد بنفسك الغرف الضعيفة بالضغط عليها لتقدير عدد نقاط التقوية؛ ليس قياس إشارة فعليًا ولا يدخل النسخة الاحتياطية.",
    "<div id='coverageGrid' class='grid grid-cols-2 sm:grid-cols-3 gap-3'></div>"+
    "<div class='flex flex-wrap items-center justify-between gap-2'><div id='coverageOut' class='text-sm font-bold'></div>"+
    btn("إعادة ضبط الخريطة","covReset()","border border-slate-300 dark:border-slate-700 text-xs")+"</div>")+
@@ -780,17 +792,17 @@ function renderPlus(){
  var sl=el("slDevice");if(sl){var curSl=sl.value;sl.innerHTML=deviceOptions()||"<option value=''>لا أجهزة ظاهرة بعد</option>";if(curSl)sl.value=curSl;}
  var sll=el("slList");
  if(sll){var lims=svcState().speedLimits||[];
-  sll.innerHTML=lims.length?lims.map(function(r){
+  sll.innerHTML=lims.length?lims.map(function(r){if(r.archived)return "<div class='flex flex-wrap justify-between gap-2 border border-dashed rounded-lg p-3 opacity-70'><span>مؤرشف: <strong>"+esc(r.name||r.mac)+"</strong></span><button onclick=\"restoreSpeedLimit('"+esc(r.mac)+"')\" class='px-3 py-1 rounded bg-emerald-600 text-white text-xs font-bold'>استعادة الحد</button></div>";
    return "<div class='flex flex-wrap justify-between gap-2 border rounded-lg p-3'><span><strong>"+esc(r.name||r.mac)+"</strong> — تنزيل "+
    r.downMbps+" / رفع "+r.upMbps+" Mbps — "+esc(r.status||"قيد الإثبات")+"</span>"+
-   "<button onclick=\"deleteSpeedLimit('"+esc(r.mac)+"')\" class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>حذف الحد</button></div>"}).join("")
+   "<button onclick=\"deleteSpeedLimit('"+esc(r.mac)+"')\" class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>أرشفة الحد</button></div>"}).join("")
    :"<p class='text-slate-500'>لا حدود سرعة محفوظة بعد.</p>";}
  var stl=el("siteList");
  if(stl){var sites=svcState().siteRules||[];
-  stl.innerHTML=sites.length?sites.map(function(r,i){
+  stl.innerHTML=sites.length?sites.map(function(r,i){if(r.archived)return "<div class='flex flex-wrap justify-between gap-2 border border-dashed rounded-lg p-3 opacity-70'><span>مؤرشفة: <strong dir='ltr'>"+esc(r.site)+"</strong></span><button onclick='restoreSiteRule("+i+")' class='px-3 py-1 rounded bg-emerald-600 text-white text-xs font-bold'>استعادة القاعدة</button></div>";
    return "<div class='flex flex-wrap justify-between gap-2 border rounded-lg p-3'><span><strong dir='ltr'>"+esc(r.site)+"</strong> — مجموعة "+
    esc(r.category)+" — "+esc(daysText(r.days))+" — "+esc(r.from)+" إلى "+esc(r.to)+" — "+esc(r.status||"قيد الإثبات")+"</span>"+
-   "<button onclick='deleteSiteRule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>حذف القاعدة</button></div>"}).join("")
+   "<button onclick='deleteSiteRule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>أرشفة القاعدة</button></div>"}).join("")
    :"<p class='text-slate-500'>لا قواعد حظر مواقع محفوظة بعد.</p>";}
  var mg=el("modesGrid");
  if(mg){var scheds=(npState()&&npState().schedules)||[],guest=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return n.guest})[0];
