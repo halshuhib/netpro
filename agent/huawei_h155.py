@@ -461,7 +461,10 @@ class HuaweiH155:
                     "blocked":blocked,
                     "wlanBlocked":(wlan or {}).get("blocked"),
                     "securityBlocked":(security or {}).get("blocked"),
-                    "securityStatus":(security or {}).get("status"),
+                    "securityStatus":(security or {}).get("status") or
+                        getattr(security_err,"security_status",None),
+                    "securityEntries":len((security or {}).get("entries") or []),
+                    "securityTemplateLearned":bool((security or {}).get("templateLearned")),
                     "securitySchemaKeys":(security or {}).get("schemaKeys") or
                         getattr(security_err,"schema_keys",None),
                     "securityError":getattr(security_err,"code",None)}
@@ -528,12 +531,27 @@ class HuaweiH155:
     @classmethod
     def _security_schema(cls,data):
         """Recognize the security/mac-filter layout from the modem's own
-        GET. Returns None when unrecognized (caller must not write)."""
+        GET, generically: any status/mode field, any numbered MAC slots,
+        any container of entry dicts holding a MAC-valued field. The
+        H155 live test proved the guessed names/status encoding wrong
+        (manual entry blocked the device yet NetPro showed مسموح and
+        learned nothing), so recognition must not depend on guessed
+        field names. Returns None only when no MAC entry/container and
+        no slots exist at all (caller must not write; capture still
+        records the skeleton)."""
         if not isinstance(data,dict): return None
         status_field=next((f for f in cls._SEC_STATUS_FIELDS if f in data),None)
+        if status_field is None:
+            status_field=next((k for k,v in data.items()
+                               if isinstance(v,str) and
+                               ("status" in k.lower() or "mode" in k.lower())),None)
         status=str(data.get(status_field,"")) if status_field else ""
-        if status not in ("0","1","2"): return None
-        for prefix in cls._SEC_SLOT_PREFIXES:
+        prefixes=list(cls._SEC_SLOT_PREFIXES)
+        for k in data:
+            m=re.fullmatch(r"(.+?)(\d+)",str(k))
+            if m and "mac" in m.group(1).lower() and m.group(1) not in prefixes:
+                prefixes.append(m.group(1))
+        for prefix in prefixes:
             idx=[int(k[len(prefix):]) for k in data
                  if k.startswith(prefix) and k[len(prefix):].isdigit()]
             if idx:
@@ -541,28 +559,59 @@ class HuaweiH155:
                 return {"kind":"slots","statusField":status_field,"status":status,
                         "prefix":prefix,"slots":max(idx)+1,
                         "entries":[m for m in macs if m]}
-        for outer,inner in cls._SEC_CONTAINERS:
-            if outer not in data: continue
-            v=data[outer]
-            if isinstance(v,dict): rows=v.get(inner)
-            elif isinstance(v,list): rows=v
-            elif v=="": rows=[]
-            else: continue
+        def row_mac_field(r):
+            return (next((x for x in cls._SEC_MAC_FIELDS if cls._norm_mac(r.get(x))),None)
+                    or next((x for x,v in r.items() if cls._norm_mac(v)),None))
+        def container(outer,inner,rows):
             if rows is None or rows=="": rows=[]
             if isinstance(rows,dict): rows=[rows]
             if not isinstance(rows,list) or not all(isinstance(r,dict) for r in rows):
-                continue
+                return None
             mac_field=None; name_field=None; entries=[]
             for r in rows:
-                f=next((x for x in cls._SEC_MAC_FIELDS if cls._norm_mac(r.get(x))),None)
+                f=row_mac_field(r)
                 if not f: return None
                 mac_field=mac_field or f
-                name_field=name_field or next((x for x in cls._SEC_NAME_FIELDS if x in r),None)
+                name_field=name_field or next((x for x in cls._SEC_NAME_FIELDS if x in r),None) \
+                    or next((x for x in r if "name" in x.lower() or "host" in x.lower()),None)
                 entries.append(cls._norm_mac(r.get(f)))
             return {"kind":"container","statusField":status_field,"status":status,
                     "outer":outer,"inner":inner,"macField":mac_field,
                     "nameField":name_field,"entries":entries,
                     "template":copy.deepcopy(rows[0]) if rows else None}
+        for outer,inner in cls._SEC_CONTAINERS:
+            if outer not in data: continue
+            v=data[outer]
+            rows=v.get(inner) if isinstance(v,dict) else v
+            got=container(outer,inner,rows)
+            if got: return got
+        # Generic containers: any top-level list of entry dicts, any
+        # dict wrapping entry dicts, or a lone entry dict.
+        for outer,v in data.items():
+            if outer==status_field: continue
+            if v=="" and any(t in outer.lower() for t in ("mac","filter","host","client","rule")):
+                return {"kind":"container","statusField":status_field,
+                        "status":status,"outer":outer,"inner":None,
+                        "macField":None,"nameField":None,"entries":[],
+                        "template":None}
+            if isinstance(v,list):
+                got=container(outer,None,v)
+                if got and got["entries"]: return got
+            elif isinstance(v,dict):
+                if row_mac_field(v):
+                    got=container(outer,None,[v])
+                    if got: return got
+                for inner,rows in v.items():
+                    got=container(outer,inner,rows)
+                    if got and got["entries"]: return got
+                # Empty generic container: recognizable by name only;
+                # learned template supplies the entry structure.
+                if v=="" or v=={}:
+                    if any(t in outer.lower() for t in ("mac","filter","host","client","rule")):
+                        return {"kind":"container","statusField":status_field,
+                                "status":status,"outer":outer,"inner":None,
+                                "macField":None,"nameField":None,"entries":[],
+                                "template":None}
         return None
     @staticmethod
     def _schema_keys(data):
@@ -579,7 +628,39 @@ class HuaweiH155:
                 for x in v[:1]: walk(x,path+"[]",depth+1)
         walk(data,"",0)
         return keys[:60]
-    def _learn_security_template(self,schema):
+    def _capture_security_structure(self,data,schema):
+        """Persist the modem's actual security/mac-filter skeleton on
+        every read (device list included): field-name paths, status
+        field+value, container/entry field names and a blanked entry
+        template. No MACs, names, passwords or session material. This
+        runs even when the schema is unrecognized, so one manual entry
+        + one device refresh captures the structure with certainty
+        instead of the failure being swallowed by the WLAN fallback."""
+        capture={"schemaKeys":self._schema_keys(data),
+                 "statusField":(schema or {}).get("statusField"),
+                 "status":(schema or {}).get("status"),
+                 "kind":(schema or {}).get("kind"),
+                 "outer":(schema or {}).get("outer"),
+                 "inner":(schema or {}).get("inner"),
+                 "macField":(schema or {}).get("macField"),
+                 "nameField":(schema or {}).get("nameField"),
+                 "entriesCount":len((schema or {}).get("entries") or [])}
+        if schema and schema.get("kind")=="container" and schema.get("template"):
+            self._learn_security_template(schema,capture)
+        elif self.security_template_path:
+            existing=None
+            try:
+                with open(self.security_template_path,encoding="utf-8") as f:
+                    existing=json.load(f)
+            except (OSError,ValueError): pass
+            if isinstance(existing,dict) and isinstance(existing.get("template"),dict):
+                capture=dict(existing,capture=capture)
+            try:
+                with open(self.security_template_path,"w",encoding="utf-8") as f:
+                    json.dump(capture,f)
+            except OSError: pass
+        return capture
+    def _learn_security_template(self,schema,capture=None):
         if schema.get("kind")!="container" or not schema.get("template"): return
         tpl=copy.deepcopy(schema["template"])
         def blank(v):
@@ -591,7 +672,8 @@ class HuaweiH155:
             if idf in tpl: tpl[idf]="1"
         learned={"outer":schema["outer"],"inner":schema["inner"],
                  "macField":schema["macField"],"nameField":schema["nameField"],
-                 "statusField":schema["statusField"],"template":tpl}
+                 "statusField":schema["statusField"],"status":schema.get("status"),
+                 "capture":capture,"template":tpl}
         self._security_template=learned
         if self.security_template_path:
             try:
@@ -608,7 +690,8 @@ class HuaweiH155:
             except (OSError,ValueError): learned=None
         if not isinstance(learned,dict): return None
         if (learned.get("outer")!=schema.get("outer") or
-                learned.get("inner")!=schema.get("inner") or
+                (schema.get("inner") is not None and
+                 learned.get("inner")!=schema.get("inner")) or
                 not learned.get("macField") or
                 not isinstance(learned.get("template"),dict)):
             return None
@@ -621,15 +704,20 @@ class HuaweiH155:
             raise ModemError("لا يعرض هذا المودم قائمة تصفية MAC في جدار الحماية.",
                              "security_mac_filter_unavailable",409) from e
         schema=self._security_schema(data)
+        capture=self._capture_security_structure(data,schema)
         if schema is None:
             raise ModemError("بنية قائمة تصفية MAC في جدار الحماية غير معروفة؛ لم يُرسل أي تغيير.",
                              "security_mac_filter_schema",409,
-                             schema_keys=self._schema_keys(data))
-        self._learn_security_template(schema)
-        blocked=sorted(set(schema["entries"])) if schema["status"]=="2" else []
+                             schema_keys=self._schema_keys(data),
+                             security_status="%s=%s"%(capture.get("statusField") or "--",
+                                                      capture.get("status") or "--"))
+        blocked=(sorted(set(schema["entries"]))
+                 if schema["status"] not in ("0","1") else [])
         return {"path":"security/mac-filter","data":data,"schema":schema,
-                "status":schema["status"],"blocked":blocked,
+                "status":"%s=%s"%(schema["statusField"] or "--",schema["status"] or "--"),
+                "blocked":blocked,"entries":schema["entries"],
                 "statusField":schema["statusField"],
+                "templateLearned":bool(schema.get("template")),
                 "schemaKeys":self._schema_keys(data)}
     def _ensure_firewall_mac_switch(self):
         """Documented setter fields (huawei-lte-api set_firewall_switch).
@@ -656,7 +744,9 @@ class HuaweiH155:
         if blocked:
             for m in macs:
                 if m not in entries: entries.append(m)
-        payload[schema["statusField"]]="2" if entries else schema["status"]
+        if schema.get("statusField"):
+            payload[schema["statusField"]]=("2" if entries and schema["status"] in ("0","2")
+                                            else schema["status"])
         if schema["kind"]=="slots":
             if len(entries)>schema["slots"]:
                 raise ModemError("قائمة تصفية MAC في جدار الحماية ممتلئة (%d أجهزة)."%schema["slots"],
@@ -675,9 +765,13 @@ class HuaweiH155:
                                  schema_keys=self._schema_keys(data),
                                  security_status="%s=%s"%(schema["statusField"],schema["status"]))
             schema=dict(schema,template=copy.deepcopy(learned["template"]),
+                        inner=schema.get("inner") or learned.get("inner"),
                         macField=learned["macField"],nameField=learned.get("nameField"))
         outer=payload.get(schema["outer"])
-        rows=((outer.get(schema["inner"]) if isinstance(outer,dict) else outer) or [])
+        if schema.get("inner") is None:
+            rows=outer if isinstance(outer,list) else ([outer] if isinstance(outer,dict) and outer else [])
+        else:
+            rows=((outer.get(schema["inner"]) if isinstance(outer,dict) else outer) or [])
         if isinstance(rows,dict): rows=[rows]
         kept=[]
         for r in rows:
@@ -695,7 +789,8 @@ class HuaweiH155:
                         used=[int(x[idf]) for x in kept if str(x.get(idf,"")).isdigit()]
                         row[idf]=str(max(used)+1) if used else row[idf]
                 kept.append(row)
-        if isinstance(outer,list): payload[schema["outer"]]=kept
+        if isinstance(outer,list) or schema.get("inner") is None:
+            payload[schema["outer"]]=kept
         else: payload[schema["outer"]]={schema["inner"]:kept}
         return payload
     def _set_security_blocked_locked(self,macs,blocked,names,verify_secs):

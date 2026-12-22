@@ -254,5 +254,53 @@ class SecurityBlockT(unittest.TestCase):
         self.assertEqual(f.switch_posts[0]["FirewallIPFilterSwitch"], "1")
         self.assertEqual(f.switch_posts[0]["firewallmacfilterswitch"], "1")
 
+
+class GenericSecurityFake(SecurityFake):
+    """Unknown field names + mode encoding, as the live H155 may use."""
+    def __call__(self, method, path, body, headers):
+        def x(v): return 200, {"Set-Cookie": "SessionID=t", "__RequestVerificationToken": "tok2"}, v.encode()
+        if path.endswith("security/mac-filter"):
+            if method == "POST":
+                root = ET.fromstring(body)
+                self.sec_posts.append(body.decode())
+                self.sec_entries = [e.findtext("DeviceMac") for e in
+                                    root.findall("./LanFilter/Entry")]
+                return x("<response>OK</response>")
+            rows = "".join("<Entry><Seq>%d</Seq><DeviceMac>%s</DeviceMac>"
+                           "<Label>old</Label></Entry>" % (i + 1, m)
+                           for i, m in enumerate(self.sec_entries))
+            return x("<response><LanFilterMode>deny</LanFilterMode>"
+                     "<LanFilter>%s</LanFilter></response>" % rows)
+        return super().__call__(method, path, body, headers)
+
+class GenericCaptureT(unittest.TestCase):
+    def test_generic_names_and_mode_recognized_and_learned(self):
+        import tempfile, os, json
+        f = GenericSecurityFake(mode="container"); a = adapter(f)
+        with tempfile.TemporaryDirectory() as d:
+            a.security_template_path = os.path.join(d, "tpl.json")
+            mf = a.mac_filter()
+            self.assertIn("11:22:33:44:55:66", mf["securityBlocked"])
+            self.assertEqual(mf["securityStatus"], "LanFilterMode=deny")
+            self.assertTrue(mf["securityTemplateLearned"])
+            saved = json.load(open(a.security_template_path))
+            self.assertEqual(saved["outer"], "LanFilter")
+            self.assertEqual(saved["macField"], "DeviceMac")
+            self.assertNotIn("11:22:33:44:55:66", json.dumps(saved))
+            f.sec_entries = []
+            r = a.set_blocked(MAC, True, verify_secs=5)
+            self.assertTrue(r["verified"])
+            self.assertEqual(f.sec_entries, [MAC])
+
+    def test_unknown_schema_still_captures_skeleton(self):
+        import tempfile, os, json
+        f = SecurityFake(mode="unknown"); a = adapter(f)
+        with tempfile.TemporaryDirectory() as d:
+            a.security_template_path = os.path.join(d, "tpl.json")
+            mf = a.mac_filter()  # WLAN fallback; security error surfaced
+            self.assertEqual(mf["securityError"], "security_mac_filter_schema")
+            saved = json.load(open(a.security_template_path))
+            self.assertIn("SomethingElse", saved["schemaKeys"])
+
 if __name__ == "__main__":
     unittest.main()

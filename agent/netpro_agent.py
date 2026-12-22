@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.52"
+VERSION = "3.28.53"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -308,7 +308,21 @@ def merged_devices():
                 cur=devs.get(raw_mac,{}); cur.update({k:v for k,v in d.items() if v not in ("",None,"--")}); cur["mac"]=raw_mac; devs[raw_mac]=cur
         except Exception as e: modem_error=str(e)
     if adapter and hasattr(adapter,"mac_filter"):
-        try: blocked=adapter.mac_filter()["blocked"]
+        try:
+            mf=adapter.mac_filter(); blocked=mf["blocked"]
+            # Device reads must not swallow the firewall-list diagnosis:
+            # the live H155 test showed مسموح for a manually blocked
+            # device with no log line at all. Log the security-list
+            # capture once per signature change (polling-safe).
+            sig=(mf.get("securityError"),mf.get("securityStatus"),
+                 mf.get("securityEntries"),mf.get("securityTemplateLearned"),
+                 tuple(mf.get("securitySchemaKeys") or []))
+            if sig!=getattr(merged_devices,"_sec_sig",None):
+                merged_devices._sec_sig=sig
+                log("devices security agent=%s securityError=%s securityStatus=%s securityEntries=%s templateLearned=%s schemaKeys=%s" % (
+                    VERSION,mf.get("securityError") or "--",mf.get("securityStatus") or "--",
+                    mf.get("securityEntries"),mf.get("securityTemplateLearned"),
+                    ",".join(mf.get("securitySchemaKeys") or [])))
         except Exception as e: modem_error=(modem_error+"; " if modem_error else "")+str(e)
     names=load_service_state()["deviceNames"]
     out=[]
