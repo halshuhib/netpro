@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.49"
+VERSION = "3.28.50"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -1307,16 +1307,25 @@ class Handler(BaseHTTPRequestHandler):
                     elif action in ("device.block","device.unblock"):
                         if not hasattr(adapter,"set_blocked"):
                             return self.send_json(409,{"ok":False,"code":"capability_unproven","error":"حظر الأجهزة وفك حظرها قيد الإثبات على هذا الطراز؛ لم يُرسل أي تغيير."})
+                        macs=data.get("macs") if isinstance(data.get("macs"),list) and data.get("macs") else [data.get("mac")]
+                        log("device %s requested agent=%s port=%s macs=%s" % (action,VERSION,STATE.port,",".join(str(m) for m in macs)))
                         try:
-                            result=adapter.set_blocked(data.get("mac"),action=="device.block")
+                            result=(adapter.set_blocked_many(macs,action=="device.block")
+                                    if hasattr(adapter,"set_blocked_many") else adapter.set_blocked(macs[0],action=="device.block"))
+                            log("device %s verified agent=%s macs=%s shape=%s targets=%s deviceGone=%s" % (
+                                action,VERSION,",".join(str(m) for m in macs),
+                                result.get("payloadShape") if isinstance(result,dict) else "--",
+                                ",".join(str(i) for i in (result.get("targetIndexes") or [])) if isinstance(result,dict) else "--",
+                                result.get("deviceGone") if isinstance(result,dict) else "--"))
                         except ModemError as e:
                             # Applied-but-unverified is NOT a failure: the write
                             # was sent, only the read-back could not confirm it
                             # (session-token codes 125001/125002/125003 after the
                             # WLAN restart). Report applied, never "تعذر الحظر".
+                            log("device %s failed agent=%s macs=%s code=%s" % (action,VERSION,",".join(str(m) for m in macs),getattr(e,"code","modem_error")))
                             if getattr(e,"code","") in ("verify_pending","modem_125001","modem_125002","modem_125003"):
                                 threading.Thread(target=auto_reconnect_modem,daemon=True).start()
-                                return self.send_json(200,{"ok":True,"result":{"verified":False,"applied":True},
+                                return self.send_json(200,{"ok":True,"result":{"verified":False,"applied":True,"agentVersion":VERSION,"macs":macs,"code":getattr(e,"code","")},
                                     "message":"أُرسل "+("الحظر" if action=="device.block" else "فك الحظر")+" لشبكة الجهاز، والمودم يعيد تشغيل الواي فاي ثواني ثم يعود ويعيد الوسيط الربط تلقائيًا دون تدخلك. لا تضغط الزر مرة أخرى؛ حدّث الأجهزة بعد قليل للتحقق."})
                             raise
                         if STATE.modem: STATE.modem["lastVerifiedEpoch"]=int(time.time())

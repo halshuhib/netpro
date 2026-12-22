@@ -82,6 +82,14 @@ class BlockFixT(unittest.TestCase):
         self.assertEqual(f.lists["0"], ["11:22:33:44:55:66"])  # other network intact
         self.assertEqual(r["loginsDuringVerify"], 0)       # no login churn
 
+    def test_grouped_device_blocks_all_wifi_macs_in_one_write(self):
+        f = Fake(); a = adapter(f)
+        other = "AA:BB:CC:DD:EE:00"
+        r = a.set_blocked_many([MAC, other], True, verify_secs=5)
+        self.assertTrue(r["verified"]); self.assertEqual(r["macs"], [MAC, other])
+        self.assertEqual(len(f.posts), 1)
+        self.assertEqual(set(f.lists["1"]), {MAC, other})
+
     def test_silent_ignore_falls_back_to_full_row(self):
         f = Fake(ignore_minimal=True); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=4)

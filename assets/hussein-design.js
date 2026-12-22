@@ -303,10 +303,12 @@ function renderState(){
  var grouped={},order=[];
  devices.forEach(function(d){var hasName=d.name&&d.name.trim()&&d.name.trim()!=="--";
   var k=hasName?d.name.trim().toLowerCase():d.mac;
-  if(!grouped[k]){grouped[k]=Object.assign({},d,{ifaces:[]});order.push(k);}
+  if(!grouped[k]){grouped[k]=Object.assign({},d,{ifaces:[],macs:[],wiredMacs:[],wifiBlocked:[]});order.push(k);}
   grouped[k].ifaces.push((d.wired?"كيبل":"واي فاي")+" "+d.mac);
-  if(d.blocked)grouped[k].blocked=true;});
- devices=order.map(function(k){return grouped[k]});
+  if(d.wired){if(grouped[k].wiredMacs.indexOf(d.mac)<0)grouped[k].wiredMacs.push(d.mac);}
+  else{if(grouped[k].macs.indexOf(d.mac)<0)grouped[k].macs.push(d.mac);grouped[k].wifiBlocked.push(!!d.blocked);}
+ });
+ devices=order.map(function(k){var g=grouped[k];g.blocked=g.macs.length>0&&g.wifiBlocked.every(Boolean);return g});
  var body=$("devicesBody");
  if(body){
   body.innerHTML=devices.length?devices.map(function(d){
@@ -318,7 +320,7 @@ function renderState(){
    "<td class='p-3.5 font-mono text-xs'>"+esc(d.ip)+"</td>"+
    "<td class='p-3.5'><span class='px-2.5 py-1 rounded-full text-xs font-bold "+(d.blocked?"bg-red-100 text-red-800":"bg-emerald-100 text-emerald-800")+"'>"+(d.blocked?"محظور":"مسموح")+"</span></td>"+
    "<td class='p-3.5'>"+esc(sched)+"</td>"+
-   "<td class='p-3.5'><button onclick=\"toggleBlockMac('"+esc(d.mac)+"',"+(d.blocked?"false":"true")+",this)\" class='px-3 py-1 rounded-lg "+(d.blocked?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(d.blocked?"فك الحظر":"حظر الجهاز")+"</button></td></tr>";
+   "<td class='p-3.5'>"+(d.macs&&d.macs.length?"<button onclick=\"toggleBlockMac('"+esc(d.macs.join(","))+"',"+(d.blocked?"false":"true")+",this)\" class='px-3 py-1 rounded-lg "+(d.blocked?"bg-emerald-600":"bg-red-600")+" text-white text-xs font-bold'>"+(d.blocked?"فك الحظر":"حظر الجهاز")+"</button>":"<span class='text-xs text-slate-500'>كيبل فقط — حظر الواي فاي لا يقطعه</span>")+"</td></tr>";
   }).join(""):"<tr><td colspan='6' class='p-3.5'>لا أجهزة حقيقية ظاهرة الآن. "+esc(state.devicesError||"تأكد أن الكمبيوتر على شبكة المودم ثم حدّث.")+"</td></tr>";
  }
  var sel=$("scheduleTarget");
@@ -765,12 +767,16 @@ function renderActionLog(){
 }
 window.renderActionLog=renderActionLog;
 window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-block"))return;
+ var macs=String(mac||"").split(",").map(function(x){return x.trim()}).filter(Boolean);mac=macs[0]||mac;
  if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","سيُطبق "+(blocked?"الحظر":"فك الحظر")+" على شبكة هذا الجهاز فقط. قد يعيد المودم تشغيل الواي فاي ثواني فينقطع اتصال كمبيوترك لحظات، ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك — لا تضغط الزر مرة أخرى أثناء الانتظار. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
  var label=(blocked?"حظر ":"فك حظر ")+mac;
  var done=busy(btn,"جارٍ التطبيق على شبكة الجهاز… قد ينقطع الواي فاي ثواني ويعود تلقائيًا");
- pair().then(function(){
-  npRecordAction({title:label,status:"pending",steps:["1) ✓ تم الاتصال بالوسيط المحلي ("+base+")","2) ⏳ جارٍ إرسال أمر "+(blocked?"device.block":"device.unblock")+" للمودم…"]});
-  return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},120000);})
+ pair(true).then(function(info){
+  var pageVersion=window.__NP_PAGE_VERSION||"";
+  function cmp(a,b){var x=String(a).split(".").map(Number),y=String(b).split(".").map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+  if(pageVersion&&cmp(agentVersion,pageVersion)<0)throw new Error("الوسيط العامل أقدم من الصفحة (الوسيط v"+agentVersion+"، الصفحة v"+pageVersion+")؛ حدّث الوسيط أولًا، ولم يُرسل الحظر لوسيط قديم");
+  npRecordAction({title:label,status:"pending",steps:["1) ✓ الوسيط الحالي v"+agentVersion+" على "+base,"2) ⏳ جارٍ إرسال أمر "+(blocked?"device.block":"device.unblock")+" لعناوين الواي فاي: "+macs.join("، ")]});
+  return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,macs:macs,confirmed:true},120000);})
  .then(function(j){
   var verified=!(j.result&&j.result.verified===false);
   npRecordAction({title:label,status:verified?"verified":"pending",
@@ -779,8 +785,8 @@ window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-b
   toast(j.message||(verified?"تم التنفيذ على المودم وتُحقق منه":"أُرسل "+(blocked?"الحظر":"فك الحظر")+" إلى المودم، وجارٍ التحقق تلقائيًا بعد عودة الشبكة"));
   var tries=0;var again=function(){return refreshServices(false).then(function(){
    if(verified)return;
-   var d=((state&&state.devices)||[]).filter(function(x){return x.mac===mac})[0];
-   if(d&&!!d.blocked===!!blocked){
+   var ds=((state&&state.devices)||[]).filter(function(x){return macs.indexOf(x.mac)>=0});
+   if(ds.length===macs.length&&ds.every(function(x){return !!x.blocked===!!blocked})){
     npRecordAction({title:label,status:"verified",steps:["1) ✓ الوسيط أعاد الاتصال","2) ✓ تُحقق تلقائيًا من قائمة المودم"],detail:blocked?"الجهاز محظور الآن فعليًا على المودم":"فُك حظر الجهاز الآن فعليًا على المودم"});
     toast(blocked?"تُحقق تلقائيًا: الجهاز محظور الآن فعليًا على المودم":"تُحقق تلقائيًا: فُك حظر الجهاز الآن فعليًا على المودم");return;}
    if(++tries<18)return new Promise(function(r){setTimeout(r,3500)}).then(again);
@@ -796,8 +802,8 @@ window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-b
   toast(applied?("طُبّق "+(blocked?"الحظر":"فك الحظر")+" على المودم ولم يُتحقق منه بعد؛ الوسيط يعيد الربط تلقائيًا، يتحقق النظام تلقائيًا بعد عودة الشبكة، لا تضغط الزر مرة أخرى")
                :("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message+" — الوسيط سيعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل قبل إعادة المحاولة"));
   var tries=0;var again=function(){return refreshServices(false).then(function(){
-   var d=((state&&state.devices)||[]).filter(function(x){return x.mac===mac})[0];
-   if(d&&!!d.blocked===!!blocked){
+   var ds=((state&&state.devices)||[]).filter(function(x){return macs.indexOf(x.mac)>=0});
+   if(ds.length===macs.length&&ds.every(function(x){return !!x.blocked===!!blocked})){
     npRecordAction({title:label,status:"verified",steps:["1) ✓ الوسيط أعاد الاتصال","2) ✓ تُحقق تلقائيًا من قائمة المودم"],detail:blocked?"الجهاز محظور الآن فعليًا على المودم":"فُك حظر الجهاز الآن فعليًا على المودم"});
     toast(blocked?"تُحقق تلقائيًا: الجهاز محظور الآن":"تُحقق تلقائيًا: فُك حظر الجهاز");return;}
    if(++tries<20)return new Promise(function(r){setTimeout(r,4000)}).then(again);

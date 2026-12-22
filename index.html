@@ -7,10 +7,10 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>بوابة NetPro لإدارة الشبكة المنزلية</title>
   <script>
-  // v3.28.49 forced-update guard: a stale tab/service-worker must never keep
+  // v3.28.50 forced-update guard: a stale tab/service-worker must never keep
   // running an old build. Compare page version with health.json (no-store);
   // if the server is newer, clear SW+caches and reload ONCE per version.
-  (function(){var PAGE="3.28.49";window.__NP_PAGE_VERSION=PAGE;
+  (function(){var PAGE="3.28.50";window.__NP_PAGE_VERSION=PAGE;
    function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
     for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
    try{
@@ -236,7 +236,7 @@
         <span class="text-slate-300 dark:text-slate-700">|</span>
         <span id="userGreeting" class="text-brand-700 dark:text-sky-300">مرحبًا: زائر</span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          الإصدار v3.28.49
+          الإصدار v3.28.50
           <span id="connDot" title="حالة اتصال المودم" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#dc2626;vertical-align:middle"></span>
           <span id="connTimer" title="مدة اتصال المودم">غير متصل</span>
           <span id="speedBadge" title="آخر فحص سرعة حقيقي">⚡ السرعة: --</span>
@@ -244,7 +244,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <a id="agentDlBtn" href="NetPro-Setup.bat" download title="شغّل المثبّت مرة واحدة؛ رسائل نافذته إنجليزية بسيطة وتُغلق تلقائيًا، والنتيجة تظهر هنا بالعربية" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.49</a>
+        <a id="agentDlBtn" href="NetPro-Setup.bat" download title="شغّل المثبّت مرة واحدة؛ رسائل نافذته إنجليزية بسيطة وتُغلق تلقائيًا، والنتيجة تظهر هنا بالعربية" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">⬇️ تنزيل/تحديث الوسيط v3.28.50</a>
         <span id="agentDlNote" class="text-[11px] text-slate-500 dark:text-slate-400">المثبّت يُغلق تلقائيًا؛ لا تضغط Enter، وارجع لهذه الصفحة لرؤية النتيجة بالعربية.</span>
         <button id="podcastBtn" onclick="togglePodcast()" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
           <span id="podcastIcon">🎙️</span>
@@ -1161,7 +1161,7 @@
 
         <div class="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>© 2026 بوابة NetPro لإدارة الشبكات المنزلية. جميع الحقوق محفوظة.</span>
-          <span>الإصدار v3.28.49 — المملكة العربية السعودية</span>
+          <span>الإصدار v3.28.50 — المملكة العربية السعودية</span>
         </div>
       </div>
     </footer>
@@ -1794,14 +1794,14 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="assets/core.js?v=32848"></script>
-<script src="assets/cloud.js?v=32848"></script>
-<script src="assets/hussein-design.js?v=32848"></script>
-<script src="assets/services-plus.js?v=32848"></script>
-<script src="assets/finance-plus.js?v=32848"></script>
-<script src="assets/finance-pro.js?v=32848"></script>
+<script src="assets/core.js?v=32850"></script>
+<script src="assets/cloud.js?v=32850"></script>
+<script src="assets/hussein-design.js?v=32850"></script>
+<script src="assets/services-plus.js?v=32850"></script>
+<script src="assets/finance-plus.js?v=32850"></script>
+<script src="assets/finance-pro.js?v=32850"></script>
 <script>
-(function(){var PAGE="3.28.49";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
+(function(){var PAGE="3.28.50";function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
 async function check(){var btn=document.getElementById('agentDlBtn');if(!btn)return;var note=document.getElementById('agentDlNote');
 for(var port=8765;port<=8784;port++){try{var r=await fetch('http://127.0.0.1:'+port+'/api/health',{signal:AbortSignal.timeout(700)});if(!r.ok)continue;var d=await r.json();var v=d.version||d.agentVersion||'';if(v&&cmp(v,PAGE)>=0){btn.style.display='none';if(note)note.style.display='none';return}if(v){btn.textContent='⬇️ تحديث الوسيط إلى v'+PAGE;btn.style.display='';if(note)note.style.display='';return}}catch(e){}}
 btn.style.display='';if(note)note.style.display='';}
