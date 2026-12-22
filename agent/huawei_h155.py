@@ -79,6 +79,7 @@ class HuaweiH155:
         # values blanked). An empty container list carries no template, so
         # without this a manually-added-then-removed entry teaches nothing.
         self.security_template_path=None; self._security_template=None
+        self._devices_cache=None; self._ssids_cache=None
     def _http(self,method,path,body=None,headers=None):
         conn=http.client.HTTPConnection(self.address,80,timeout=6)
         try:
@@ -224,6 +225,7 @@ class HuaweiH155:
                         "enabled":str(s.get("WifiEnable"))=="1",
                         "guest":str(s.get("wifiisguestnetwork","0"))=="1",
                         "broadcast":str(s.get("WifiBroadcast","1"))=="1"})
+        self._ssids_cache=(time.time(),out)
         return out
     @staticmethod
     def _write_payload(ssids):
@@ -361,6 +363,7 @@ class HuaweiH155:
                         "mac":mac,"ssid":str(h.get("AssociatedSsid") or h.get("Ssid") or ""),
                         "wired":str(h.get("InterfaceType") or h.get("interface") or "").lower() in ("lan","ethernet","wired"),
                         "active":str(h.get("Active") or h.get("Associated") or "1") not in ("0","false","False")})
+        self._devices_cache=(time.time(),out)
         return out
     def _credential_payload(self,rows):
         result=self._write_payload(rows)
@@ -876,16 +879,10 @@ class HuaweiH155:
                                  "security_mac_filter_rejected",409,
                                  schema_keys=self._schema_keys(state["data"]),
                                  security_status="%s=%s"%(schema["statusField"],schema["status"])) from e
-        try:
-            ok,last_read,used=self._verify_blocked(
-                macs,blocked,verify_secs,
-                reader=lambda: self._security_mac_filter_locked()["blocked"])
-        except ModemError as e:
-            raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+
-                             " في قائمة تصفية MAC بجدار الحماية بعد القراءة الراجعة.",
-                             "security_verify_pending",409,last_read=None,
-                             schema_keys=self._schema_keys(state["data"]),
-                             security_status="%s=%s"%(schema["statusField"],schema["status"])) from e
+        ok,last_read=self._quick_read_blocked(
+            macs,blocked,
+            reader=lambda: self._security_mac_filter_locked()["blocked"])
+        used=0
         if not ok:
             raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+
                              " في قائمة تصفية MAC بجدار الحماية بعد القراءة الراجعة.",
@@ -943,6 +940,32 @@ class HuaweiH155:
                 time.sleep(min(3,max(0.1,deadline-time.time())))
             else:
                 return False,last,logins
+    def _quick_read_blocked(self,macs,blocked,reader=None):
+        """ONE immediate read-back (fast path, 2026-12-22).
+
+        Hussein's h155_381_gui.py blocks/unblocks instantly with a
+        single write and no verification at all. NetPro keeps exactly
+        one quick read-back as proof -- request() already re-logs in
+        once if the write killed the session token (125001/2/3) -- and
+        drops the old polling loop (up to verify_secs, sleep 3s between
+        reads), the device-gone wait, and the extra payload shapes.
+        Returns (verified, last_read_or_None). None = modem did not
+        answer the read: outcome unknown, never rewrite blindly.
+        One short session-recovery retry (1s + re-login) covers the
+        WLAN restart killing the token twice (125003); that is not
+        the old 40s polling loop."""
+        for attempt in range(2):
+            try:
+                now=reader() if reader else self._mac_filter_locked()["blocked"]
+                return all((m in now)==bool(blocked) for m in macs),now
+            except Exception:
+                if attempt: return False,None
+                time.sleep(1)
+                try:
+                    self.authenticated=False; self.cookie=""; self.token=""
+                    self.login()
+                except Exception:
+                    return False,None
     def _device_gone(self,mac,deadline_secs=15):
         macs={mac} if isinstance(mac,str) else set(mac)
         """Secondary proof: device no longer associated. Host lists can
@@ -973,10 +996,14 @@ class HuaweiH155:
         # Device's associated SSID name -> index, when the modem reports it.
         try:
             ssid_name=""
-            for d in self.devices():
+            cached=self._devices_cache
+            devs=cached[1] if cached and time.time()-cached[0]<120 else self.devices()
+            for d in devs:
                 if d.get("mac")==mac and d.get("ssid"): ssid_name=d["ssid"]; break
             if ssid_name:
-                idx=[x["index"] for x in self._ssids() if x["ssid"]==ssid_name and x["enabled"]]
+                sc=self._ssids_cache
+                ssids=sc[1] if sc and time.time()-sc[0]<120 else self._ssids()
+                idx=[x["index"] for x in ssids if x["ssid"]==ssid_name and x["enabled"]]
                 row_idx={str(r.get("Index","")) for r in rows}
                 idx=[i for i in idx if i in row_idx]
                 if idx: return idx
@@ -986,7 +1013,9 @@ class HuaweiH155:
         try:
             # Unknown network: every enabled real network incl. guest,
             # else the device escapes through the one we skipped.
-            main=[x["index"] for x in self._ssids()
+            sc=self._ssids_cache
+            ssids=sc[1] if sc and time.time()-sc[0]<120 else self._ssids()
+            main=[x["index"] for x in ssids
                   if x["enabled"] and not x["ssid"].upper().startswith("H155")]
             row_idx={str(r.get("Index","")) for r in rows}
             main=[i for i in main if i in row_idx]
@@ -1020,16 +1049,17 @@ class HuaweiH155:
             if mac not in macs: macs.append(mac)
         if not macs: raise ModemError("عنوان MAC غير صالح.","bad_mac",400)
         started=time.time(); names={}
-        try:
-            for d in self._devices_locked():
-                if d.get("mac") in macs and d.get("name") not in ("","--"):
-                    names[d["mac"]]=re.sub(r"[^A-Za-z0-9 _.-]","",d["name"])[:32]
-        except Exception: pass
+        # Fast path (2026-12-22, Hussein's proven method): one direct
+        # WLAN write + one quick read-back. No device-list pre-read for
+        # names, no polling, no device-gone wait, and the firewall list
+        # is touched ONLY on an explicit WLAN failure (modem rejected
+        # the write, or the read-back proves it was silently ignored,
+        # or allow-mode/full/schema) -- never as routine extra work.
         wlan_result=None; wlan_error=None
         try:
             wlan_result=self._set_wlan_blocked_locked(macs,blocked,verify_secs)
         except ModemError as e:
-            if getattr(e,"code","")=="verify_pending" and getattr(e,"last_read",None) is None and blocked:
+            if getattr(e,"code","")=="verify_pending" and getattr(e,"last_read",None) is None:
                 # Modem never answered after the write: outcome unknown,
                 # never rewrite blindly on the other list.
                 raise
@@ -1037,10 +1067,24 @@ class HuaweiH155:
         if blocked and wlan_result:
             wlan_result.setdefault("blockPath","wlan/multi-macfilter-settings")
             return wlan_result
+        if not blocked and wlan_result:
+            # Unblock proof must cover the firewall list too (a manual
+            # firewall block would otherwise survive): ONE quick read,
+            # and a removal write only if the MAC is actually there.
+            try:
+                sec=self._security_mac_filter_locked()
+                if any(m in sec["blocked"] for m in macs):
+                    self._set_security_blocked_locked(macs,False,names,verify_secs)
+            except Exception as e:
+                wlan_result["securityError"]=getattr(e,"code","") or "security_read_failed"
+            wlan_result.setdefault("blockPath","wlan/multi-macfilter-settings")
+            return wlan_result
+        # Explicit WLAN failure only: firewall fallback, one write +
+        # one quick read-back.
         security_result=None; security_error=None
         try:
             security_result=self._set_security_blocked_locked(
-                macs,blocked,names,min(verify_secs,15))
+                macs,blocked,names,verify_secs)
         except ModemError as e:
             if getattr(e,"code","")=="security_verify_pending" and getattr(e,"last_read",None) is None and blocked:
                 raise ModemError("أُرسل طلب الحظر ولم يرد المودم للتحقق؛ لم يثبت التنفيذ بعد، حدّث الأجهزة بعد قليل.",
@@ -1048,42 +1092,24 @@ class HuaweiH155:
             security_error=e
         if blocked:
             if security_result:
-                gone=self._device_gone(macs,deadline_secs=3)
                 return {"mac":macs[0],"macs":macs,"blocked":True,"verified":True,
-                        "deviceGone":gone,"targetIndexes":[],
+                        "deviceGone":None,"targetIndexes":[],
                         "elapsedSecs":round(time.time()-started,1),
-                        "note":"طُبّق الحظر وتُحقق منه في قائمة تصفية MAC بجدار الحماية"+
-                               (" وانقطع الجهاز فعلًا." if gone else
-                                "؛ قد يبقى الجهاز ظاهرًا متصلًا لكن بلا إنترنت، جرّبه فعليًا."),
+                        "note":"طُبّق الحظر وتُحقق منه في قائمة تصفية MAC بجدار الحماية؛ قد يبقى الجهاز ظاهرًا متصلًا لكن بلا إنترنت، جرّبه فعليًا.",
                         **security_result}
             raise ModemError("لم يثبت الحظر في قائمة الواي فاي ولا في قائمة جدار الحماية بعد القراءة الراجعة؛ لم يُعلن نجاحًا.",
                              "verify_pending",409,
                              security_error=getattr(security_error,"code","") if security_error else "",
                              schema_keys=getattr(security_error,"schema_keys",None) if security_error else None,
                              security_status=getattr(security_error,"security_status",None) if security_error else None) from (wlan_error or security_error)
-        # Unblock: both lists attempted above; the union read is proof.
-        try:
-            still=[m for m in macs if m in self.mac_filter()["blocked"]]
-        except Exception:
-            still=None
-        if still:
-            raise ModemError("ما زال الجهاز في قائمة حظر بالمودم؛ لم يثبت فك الحظر كاملًا.",
-                             "verify_pending",409,
-                             security_error=getattr(security_error,"code","") if security_error else "",
-                             schema_keys=getattr(security_error,"schema_keys",None) if security_error else None,
-                             security_status=getattr(security_error,"security_status",None) if security_error else None)
-        if still is None and wlan_result is None and security_result is None:
-            raise wlan_error or security_error or ModemError(
-                "لم يثبت فك الحظر بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409)
-        result=wlan_result or {"mac":macs[0],"macs":macs,"blocked":False,
-                               "verified":True,"deviceGone":None,
-                               "note":"فُك الحظر وتُحقق من قوائم المودم."}
-        result.setdefault("blockPath","wlan/multi-macfilter-settings")
-        if security_error is not None and still is not None:
-            result["securityError"]=getattr(security_error,"code","")
-            result["securitySchemaKeys"]=getattr(security_error,"schema_keys",None)
-            result["securityStatus"]=getattr(security_error,"security_status",None)
-        return result
+        if security_result:
+            return {"mac":macs[0],"macs":macs,"blocked":False,"verified":True,
+                    "deviceGone":None,"targetIndexes":[],
+                    "elapsedSecs":round(time.time()-started,1),
+                    "note":"فُك الحظر وتُحقق منه في قائمة تصفية MAC بجدار الحماية.",
+                    **security_result}
+        raise wlan_error or security_error or ModemError(
+            "لم يثبت فك الحظر بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409)
     def _set_wlan_blocked_locked(self,macs_in,blocked,verify_secs=40):
         if not self.authenticated: self.login()
         macs=[]
@@ -1111,18 +1137,7 @@ class HuaweiH155:
             for _m in macs:
                 for _idx in self._target_ssid_indexes(_m,original,blocked):
                     if _idx not in targets: targets.append(_idx)
-            # Device hostname for its slot: documented HiLink examples
-            # always send wifihostname{i}; blank hostnames and full-row
-            # copies with read-only fields are the prime suspects for a
-            # write the firmware silently ignores.
-            dev_names={}
-            try:
-                for d in self._devices_locked():
-                    if d.get("mac") in macs and d.get("name") not in ("","--"):
-                        dev_names[d["mac"]]=re.sub(r"[^A-Za-z0-9 _.-]","",d["name"])[:32]
-            except Exception: pass
             plans={}   # index -> (new_list, {mac: hostname})
-            other_lists={}
             for r in original:
                 idx=str(r.get("Index","")); cur=slots(r); names=hostnames(r)
                 if idx in targets:
@@ -1133,10 +1148,8 @@ class HuaweiH155:
                     if blocked:
                         if len(kept)+len(macs)>16: raise ModemError("قائمة الحظر ممتلئة (16 جهازًا).","mac_filter_full",409)
                         for _m in macs:
-                            kept.append(_m); names[_m]=dev_names.get(_m) or "NetPro-device"
+                            kept.append(_m); names[_m]="NetPro-device"
                     plans[idx]=(kept,names)
-                elif cur:
-                    other_lists[idx]=(cur,names)
             if not plans:
                 raise ModemError("تعذر تحديد شبكة الجهاز في قائمة الحظر؛ لم يُرسل تغيير.","mac_filter_schema",409)
             def hussein_rows():
@@ -1173,68 +1186,30 @@ class HuaweiH155:
                                 if v and str(v).replace("-",":").upper() in macs:
                                     r[k]=""
                 return rows
-            def minimal_rows():
-                rows=[]
-                for idx,(macs,names) in plans.items():
-                    item={"Index":idx,"WifiMacFilterStatus":"2" if macs else "0"}
-                    for i,m in enumerate(macs):
-                        item["WifiMacFilterMac%d"%i]=m
-                        item["wifihostname%d"%i]=names.get(m) or "NetPro-device"
-                    rows.append(item)
-                return rows
-            def full_rows():
-                rows=[]
-                for r in original:
-                    idx=str(r.get("Index",""))
-                    if idx not in plans: continue
-                    macs,names=plans[idx]; item=dict(r)
-                    item["WifiMacFilterStatus"]="2" if macs else "0"
-                    for i in range(16):
-                        item["WifiMacFilterMac%d"%i]=macs[i] if i<len(macs) else ""
-                        if "wifihostname%d"%i in item or i<len(macs):
-                            item["wifihostname%d"%i]=names.get(macs[i],"") if i<len(macs) else ""
-                    rows.append(item)
-                return rows
-            shapes=[("hussein-all-rows",hussein_rows),("minimal",minimal_rows),("full",full_rows)]
-            logins=0; last_read=None
-            for pos,(shape,build) in enumerate(shapes):
-                try:
-                    self.request("POST",path,{"Ssids":{"Ssid":build()}})
-                except ModemError as e:
-                    if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
-                        if pos<len(shapes)-1: continue   # rejected shape: try the next
-                        raise
-                    # Connection dropped mid-restart: write may have
-                    # landed. Verify by read; do not rewrite blindly.
-                ok,last_read,used=self._verify_blocked(macs,blocked,verify_secs); logins+=used
-                if ok:
-                    # Restore other networks only if a shape wiped them.
-                    if other_lists:
-                        try:
-                            after=self._mac_filter_locked()["data"]
-                            arows=self._mac_rows(after) or {}
-                            lost=[idx for idx,(cur,_n) in other_lists.items()
-                                  if set(arows.get(idx,("0",[]))[1])!=set(cur)]
-                            if lost:
-                                saved=dict(plans); plans.clear()
-                                for idx in lost: plans[idx]=other_lists[idx]
-                                self.request("POST",path,{"Ssids":{"Ssid":minimal_rows()}})
-                                plans.clear(); plans.update(saved)
-                                _n,used=self._read_blocked(20); logins+=used
-                        except Exception:
-                            pass
-                    gone=self._device_gone(macs,deadline_secs=5) if blocked else None
-                    return {"mac":mac,"macs":macs,"blocked":bool(blocked),"verified":True,
-                            "deviceGone":gone,"payloadShape":shape,
-                            "targetIndexes":targets,"blockedMacs":last_read,
-                            "loginsDuringVerify":logins,
-                            "elapsedSecs":round(time.time()-started,1),
-                            "note":("طُبّق الحظر وتُحقق من قائمة المودم"+(" وانقطع الجهاز فعلًا." if gone else "؛ لم يختفِ الجهاز من قائمة المتصلين بعد، جرّبه فعليًا."))
-                            if blocked else "فُك الحظر وتُحقق من قائمة المودم."}
-                if last_read is None:
-                    break   # modem never answered: unknown, don't rewrite
-                # Read succeeded and list is unchanged: this shape was
-                # silently ignored. One retry with the other shape.
+            # Fast path: ONE direct write in Hussein's proven shape +
+            # ONE quick read-back. The old loop tried up to 3 payload
+            # shapes, polling the deny-list for verify_secs (40s) after
+            # each, restoring other networks, then waiting up to 5s for
+            # the device to vanish -- minutes where his GUI is instant.
+            try:
+                self.request("POST",path,{"Ssids":{"Ssid":hussein_rows()}})
+            except ModemError as e:
+                if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
+                    # Explicit modem rejection: caller may fall back to
+                    # the firewall list. last_read=[] marks it explicit.
+                    raise ModemError("رفض المودم كتابة قائمة حظر الواي فاي.",
+                                     "wlan_mac_filter_rejected",409,last_read=[]) from e
+                # Connection dropped mid-restart: write may have landed.
+                # One read-back decides; do not rewrite blindly.
+            ok,last_read=self._quick_read_blocked(macs,blocked)
+            if ok:
+                return {"mac":mac,"macs":macs,"blocked":bool(blocked),"verified":True,
+                        "deviceGone":None,"payloadShape":"hussein-all-rows",
+                        "targetIndexes":targets,"blockedMacs":last_read,
+                        "loginsDuringVerify":0,
+                        "elapsedSecs":round(time.time()-started,1),
+                        "note":("طُبّق الحظر وتُحقق من قائمة المودم؛ جرّب الجهاز فعليًا للتأكد من انقطاع إنترنته."
+                                if blocked else "فُك الحظر وتُحقق من قائمة المودم.")}
             raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+" في قائمة الواي فاي بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409,last_read=last_read)
         # Non-Ssids structures: build only from recognized shapes.
         clients=None; key=None
@@ -1271,8 +1246,8 @@ class HuaweiH155:
         except ModemError as e:
             if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
                 raise
-        ok,now,_used=self._verify_blocked(macs,blocked,verify_secs)
+        ok,now=self._quick_read_blocked(macs,blocked)
         if not ok:
-            raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+" بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409)
+            raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+" بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409,last_read=now)
         return {"mac":mac,"macs":macs,"blocked":bool(blocked),"verified":True,"blockedMacs":now,
-                "deviceGone":self._device_gone(macs) if blocked else None}
+                "deviceGone":None}

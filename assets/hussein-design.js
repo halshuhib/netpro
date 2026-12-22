@@ -98,7 +98,8 @@ function arabicUserMessage(m){
  text=text.replace(/Firestore/g,"قاعدة البيانات").replace(/Firebase/g,"خدمة الحسابات")
   .replace(/Administrator/g,"مدير النظام").replace(/businessRecords/g,"سجلات الأعمال")
   .replace(/403 Forbidden/g,"رفض الصلاحية").replace(/netpro_agent\.py/g,"الوسيط المحلي")
-  .replace(/Parental Control/g,"الرقابة الأبوية").replace(/\bPing\b/g,"فحص الاتصال");
+  .replace(/Parental Control/g,"الرقابة الأبوية").replace(/\bPing\b/g,"فحص الاتصال")
+  .replace(/Failed to fetch|NetworkError|Load failed/g,"تعذر الاتصال بالوسيط على كمبيوترك");
  if(!isErr)return text;
  // v3.28.32: never swallow the named Arabic detail (source + cause + step)
  // just because a technical code is present; strip only raw English runs,
@@ -246,7 +247,10 @@ function req(path,data,timeout,retried){
  return fetch(base+path,o).then(function(r){return r.json().then(function(j){j._status=r.status;
    if(r.status===401&&!retried&&path.indexOf("/api/pair")!==0){token="";return pair(true).then(function(){return req(path,data,timeout,true)})}
    if(!j.ok){var err=new Error(j.error||("HTTP "+r.status));err.code=j.code||"";err.status=r.status;throw err}return j})})
- .catch(function(e){if(e.name==="AbortError")throw new Error("انتهت مهلة الوسيط؛ تأكد أنه يعمل على كمبيوترك");throw e})
+ .catch(function(e){if(e.name==="AbortError")throw new Error("انتهت مهلة الوسيط؛ تأكد أنه يعمل على كمبيوترك");
+   if(e instanceof TypeError||/Failed to fetch|NetworkError|Load failed/i.test(String(e.message||e)))
+    throw new Error("تعذر الاتصال بالوسيط على كمبيوترك؛ قد يكون أُعيد تشغيله أو توقف لحظيًا. حدّث الوسيط من الزر أعلى الصفحة ثم أعد المحاولة مرة واحدة");
+   throw e})
  .finally(function(){if(t)clearTimeout(t)});
 }
 var agentVersion="";
@@ -776,7 +780,7 @@ window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-b
   function cmp(a,b){var x=String(a).split(".").map(Number),y=String(b).split(".").map(Number);for(var i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0)}return 0}
   if(pageVersion&&cmp(agentVersion,pageVersion)<0)throw new Error("الوسيط العامل أقدم من الصفحة (الوسيط v"+agentVersion+"، الصفحة v"+pageVersion+")؛ حدّث الوسيط أولًا، ولم يُرسل الحظر لوسيط قديم");
   npRecordAction({title:label,status:"pending",steps:["1) ✓ الوسيط الحالي v"+agentVersion+" على "+base,"2) ⏳ جارٍ إرسال أمر "+(blocked?"device.block":"device.unblock")+" لعناوين الواي فاي: "+macs.join("، ")]});
-  return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,macs:macs,confirmed:true},120000);})
+  return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,macs:macs,confirmed:true},30000);})
  .then(function(j){
   var verified=!(j.result&&j.result.verified===false);
   npRecordAction({title:label,status:verified?"verified":"pending",

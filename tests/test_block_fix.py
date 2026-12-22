@@ -73,13 +73,13 @@ def adapter(f):
     a = HuaweiH155("192.168.8.1", "admin", "new-secret", f); a.login(); return a
 
 class BlockFixT(unittest.TestCase):
-    def test_hussein_all_rows_payload_and_device_gone(self):
+    def test_hussein_all_rows_payload_fast_path(self):
         # Hussein's proven h155_381_gui.py shape: every Ssid row posted
         # exactly as read, only the target row mutated (status=2, MAC in
         # first empty slot), no fields added or stripped.
         f = Fake(); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=5)
-        self.assertTrue(r["verified"]); self.assertTrue(r["deviceGone"])
+        self.assertTrue(r["verified"]); self.assertIsNone(r["deviceGone"])  # no device-gone wait
         self.assertEqual(r["payloadShape"], "hussein-all-rows")
         self.assertEqual(r["blockPath"], "wlan/multi-macfilter-settings")
         self.assertEqual(r["targetIndexes"], ["1"])
@@ -117,12 +117,15 @@ class BlockFixT(unittest.TestCase):
         r = a.set_blocked(MAC, False, verify_secs=5)
         self.assertTrue(r["verified"])
 
-    def test_all_shapes_ignored_is_pending_not_false_success(self):
+    def test_write_ignored_is_pending_not_false_success(self):
+        # Fast path: ONE write + ONE read-back. A silently ignored write
+        # is an explicit failure (read-back unchanged), never success,
+        # and no extra payload shapes are tried.
         f = Fake(ignore_all=True); a = adapter(f)
         with self.assertRaises(ModemError) as e:
             a.set_blocked(MAC, True, verify_secs=1)
         self.assertEqual(e.exception.code, "verify_pending")
-        self.assertEqual(len(f.posts), 3)  # tried all shapes, claimed nothing
+        self.assertEqual(len(f.posts), 1)
 
     def test_modem_vanishes_no_blind_rewrite(self):
         f = Fake(drop_after_post=True); a = adapter(f)
@@ -443,3 +446,33 @@ class PolicyMacfiltersT(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FastPathT(unittest.TestCase):
+    def test_block_is_one_write_one_readback_no_security_touch(self):
+        f = SecurityFake(); a = adapter(f)
+        gets = {"n": 0}
+        orig = f.__call__
+        def transport(method, path, body, headers):
+            if method == "GET" and path.endswith("multi-macfilter-settings"):
+                gets["n"] += 1
+            return orig(method, path, body, headers)
+        a.transport = transport
+        t0 = time.time()
+        r = a.set_blocked(MAC, True, verify_secs=40)
+        self.assertTrue(r["verified"])
+        self.assertEqual(len(f.posts), 1)          # one direct write
+        self.assertEqual(gets["n"], 2)             # initial read + ONE read-back
+        self.assertEqual(f.sec_posts, [])          # firewall untouched on success
+        self.assertLess(time.time() - t0, 2)       # no polling / gone-wait
+
+    def test_unblock_removes_firewall_entry_only_if_present(self):
+        f = PolicyMacfiltersFake(entries=[MAC]); f.lists["1"] = [MAC]; f.status["1"] = "2"
+        a = adapter(f)
+        r = a.set_blocked(MAC, False, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(f.lists["1"], []); self.assertEqual(f.sec_entries, [])
+        # Second unblock: nothing anywhere, no security write needed.
+        n = len(f.sec_posts)
+        r = a.set_blocked(MAC, False, verify_secs=5)
+        self.assertTrue(r["verified"]); self.assertEqual(len(f.sec_posts), n)
