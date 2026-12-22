@@ -362,7 +362,11 @@ class HuaweiH155:
             raise ModemError("رقم الاتصال من 8 إلى 63 حرفًا.","bad_password",400)
         before=self._ssids(); matches=[x for x in before if x["index"] in indexes]
         if len(matches)!=len(indexes): raise ModemError("تعذر تحديد الشبكة.","bad_index",400)
-        original=self._credential_payload(before)
+        pure_toggle = (ssid is None and not password and enabled is not None)
+        if pure_toggle:
+            original=self._write_payload(before)
+        else:
+            original=self._credential_payload(before)
         changed=[dict(x,raw=dict(x["raw"])) for x in before]
         for x in changed:
             if x["index"] in indexes:
@@ -373,7 +377,7 @@ class HuaweiH155:
                     x["raw"][key]=password
                     if str(x["raw"].get("WifiAuthmode","")).upper() in ("OPEN","NONE","NOENCRYPTION",""):
                         x["raw"]["WifiAuthmode"]="WPA2-PSK"
-        updated=self._credential_payload(changed)
+        updated=self._write_payload(changed) if pure_toggle else self._credential_payload(changed)
         def ok(rows,exp):
             m={x["index"]:x for x in rows}
             for x in before:

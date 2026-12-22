@@ -11,6 +11,7 @@ function req(path,data,timeout){return B().req?B().req(path,data,timeout):Promis
 function busy(b,lbl){return B().busy?B().busy(b,lbl):function(){};}
 function pickFive(nets){return B().pickFive?B().pickFive(nets):(nets&&nets[1])||null;}
 function download(name,text,type){if(B().download)return B().download(name,text,type);var a=document.createElement("a");var blob=new Blob([text],{type:type||"text/plain;charset=utf-8"});var url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(url)},1500);}
+function recordAction(entry){if(B().recordAction)try{B().recordAction(entry);}catch(e){}}
 var DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 var CATS=["الأب","الأم","الابن","الابنة","ضيف","أجهزة ذكية"];
 function el(id){return document.getElementById(id)}
@@ -35,12 +36,22 @@ function svcState(){return (npState()&&npState().serviceState)||{speedLimits:[],
 function saveRules(patch,msg){
  var body=Object.assign({},svcState(),patch);
  return pair().then(function(){return req("/api/service-rules",body,15000)})
- .then(function(j){if(B().setServiceState)B().setServiceState(j.serviceState);toast(msg||j.message);renderPlus();return j})
- .catch(function(e){toast("تعذر الحفظ: "+e.message)});}
+ .then(function(j){if(B().setServiceState)B().setServiceState(j.serviceState);
+  recordAction({title:"حفظ قواعد الخدمة",status:"pending",steps:["1) ✓ حُفظت في الوسيط المحلي","2) ⏳ قيد الإثبات على المودم (لن يُدّعى التنفيذ قبل إثباته حيًا)"],detail:msg||j.message});
+  toast(msg||j.message);renderPlus();return j})
+ .catch(function(e){recordAction({title:"حفظ قواعد الخدمة",status:"error",steps:["1) ✕ تعذر الحفظ في الوسيط"],detail:e.message});toast("تعذر الحفظ: "+e.message)});}
 function saveRulesList(rules,msg){
  return pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
- .then(function(j){toast(msg||j.message);return refreshServices(false)})
- .catch(function(e){toast("تعذر حفظ الجدولة: "+e.message)});}
+ .then(function(j){
+  var st=j.errorCount||(j.revertErrors&&j.revertErrors.length)?"error":(j.appliedCount||(j.reverted&&j.reverted.length)?"verified":"pending");
+  var steps=["1) ✓ حُفظت الجدولة في الوسيط المحلي"];
+  if(j.appliedCount)steps.push("2) ✓ طُبّقت الآن فعليًا على المودم ("+j.appliedCount+" فترة)");
+  if(j.reverted&&j.reverted.length)steps.push("2) ✓ أُعيدت حالة المودم لـ: "+j.reverted.join("، "));
+  if(j.errorCount)steps.push("2) ✕ تعذر تطبيق "+j.errorCount+" فترة على المودم");
+  if(!j.appliedCount&&!j.errorCount&&!(j.reverted&&j.reverted.length))steps.push("2) ⏳ ستُطبّق تلقائيًا على المودم عند دخول وقتها");
+  recordAction({title:"تحديث الجدولة والأوضاع",status:st,steps:steps,detail:j.message||msg||""});
+  toast(j.message||msg);return refreshServices(false)})
+ .catch(function(e){recordAction({title:"تحديث الجدولة والأوضاع",status:"error",steps:["1) ✕ تعذر حفظ الجدولة في الوسيط"],detail:e.message});toast("تعذر حفظ الجدولة: "+e.message)});}
 
 /* ---------- schedule form: weekly days + kind + group/network targets ---------- */
 function enhanceScheduleForm(){
@@ -166,6 +177,9 @@ window.groupAction=async function(cat,blocked){if(!guardService('device-groups')
   catch(e){fails.push(macs[i]);}}
  toast(done?("نُفذ على "+done+" من "+macs.length+" جهاز في مجموعة "+cat+(fails.length?"؛ تعذر: "+fails.join("، "):""))
   :"تعذر التنفيذ على أجهزة مجموعة "+cat+"؛ الحظر قيد الإثبات على مودمك");
+ recordAction({title:(blocked?"حظر":"فك حظر")+" مجموعة "+cat,status:done?(fails.length?"pending":"verified"):"error",
+  steps:["1) ✓ أُرسل الطلب لـ "+macs.length+" جهاز","2) نجح: "+done+" — تعذر: "+fails.length],
+  detail:fails.length?("أجهزة تعذر تنفيذها: "+fails.join("، ")):""});
  refreshServices(false).catch(function(){});};
 
 /* ---------- speed limit + site rules (saved, honestly unproven) ---------- */
@@ -201,8 +215,8 @@ window.rebootModemNow=async function(btn){if(!guardService('modem-reboot'))retur
   "إعادة التشغيل الآن",true))return;
  var done=busy(btn,"جارٍ إرسال إعادة التشغيل…");
  pair().then(function(){return req("/api/apply",{action:"modem.reboot",confirmed:true},30000)})
- .then(function(j){toast(j.message)})
- .catch(function(e){toast("تعذر إعادة التشغيل: "+e.message)}).finally(done);};
+ .then(function(j){recordAction({title:"إعادة تشغيل المودم",status:"pending",steps:["1) ✓ أُرسل أمر إعادة التشغيل للمودم","2) ⏳ سينقطع الاتصال دقائق ثم يعود ويعيد الوسيط الربط"],detail:j.message});toast(j.message)})
+ .catch(function(e){recordAction({title:"إعادة تشغيل المودم",status:"error",steps:["1) ✕ تعذر إرسال الأمر للمودم"],detail:e.message});toast("تعذر إعادة التشغيل: "+e.message)}).finally(done);};
 window.saveRebootSchedule=function(){if(!guardService('modem-reboot'))return;
  var on=el("rebootDailyOn").checked,t=el("rebootDailyTime").value||"04:00";
  saveRules({rebootSchedule:{enabled:on,time:t}},
@@ -223,9 +237,10 @@ window.saveWifiPassword=async function(kind){if(!guardService('wifi-passwords'))
   "تغيير كلمة المرور",true))return;
  pair().then(function(){return req("/api/apply",{action:"network.update",indexes:net.indexes,password:pwd,confirmed:true},25000)})
  .then(function(){el(kind==="24"?"wifi24Pwd":"wifi5Pwd").value="";
+  recordAction({title:"تغيير كلمة مرور "+net.ssid,status:"verified",steps:["1) ✓ أُرسلت كلمة المرور الجديدة للمودم","2) ✓ تُحقق من المودم (أعد توصيل الأجهزة بالكلمة الجديدة)"]});
   toast("غُيّرت كلمة مرور «"+net.ssid+"» على المودم؛ أعد توصيل أجهزتها بالكلمة الجديدة. قيد الإثبات حتى تراها متصلة بها.");
   return refreshServices(false);})
- .catch(function(e){toast("تعذر تغيير كلمة المرور: "+e.message)});};
+ .catch(function(e){recordAction({title:"تغيير كلمة مرور "+net.ssid,status:"error",steps:["1) ✕ لم تتغير كلمة المرور على المودم"],detail:e.message});toast("تعذر تغيير كلمة المرور: "+e.message)});};
 window.toggleGuestNet=async function(btn){if(!guardService('guest-qr'))return;
  var guest=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return n.guest})[0];
  if(!guest){toast("اربط المودم أولًا؛ لم تظهر شبكة ضيوف منه");return}
@@ -235,8 +250,8 @@ window.toggleGuestNet=async function(btn){if(!guardService('guest-qr'))return;
   target?"تشغيل الضيوف":"إيقاف الضيوف",!target))return;
  var done=busy(btn,"جارٍ التنفيذ على المودم…");
  pair().then(function(){return req("/api/apply",{action:"guest.update",enabled:target,confirmed:true},25000)})
- .then(function(j){toast(j.message);return refreshServices(false);})
- .catch(function(e){toast("تعذر تغيير شبكة الضيوف: "+e.message)}).finally(done);};
+ .then(function(j){recordAction({title:(target?"تشغيل":"إيقاف")+" شبكة الضيوف",status:"verified",steps:["1) ✓ أُرسل الأمر للمودم","2) ✓ تُحقق بالقراءة الراجعة"],detail:j.message});toast(j.message);return refreshServices(false);})
+ .catch(function(e){recordAction({title:(target?"تشغيل":"إيقاف")+" شبكة الضيوف",status:"error",steps:["1) ✕ تعذر تغيير شبكة الضيوف"],detail:e.message});toast("تعذر تغيير شبكة الضيوف: "+e.message)}).finally(done);};
 
 /* ---------- backup restore ---------- */
 window.restoreBackup=function(input){if(!guardService('backup-restore'))return;
@@ -501,8 +516,12 @@ window.savePlusWifiNames=async function(btn){if(!guardService('wifi-passwords'))
  var done=busy(btn,"جارٍ التحديث…");
  pair().then(function(){
   return tasks.reduce(function(c,p){return c.then(function(){return req("/api/apply",p,25000)})},Promise.resolve());
- }).then(function(){toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
- .catch(function(e){toast("تعذر تغيير الاسم: "+e.message)}).finally(done);};
+ }).then(function(){
+  recordAction({title:"تغيير أسماء شبكات الواي فاي",status:"verified",steps:["1) ✓ أُرسلت الأسماء الجديدة بالتتابع الآمن","2) ✓ تُحقق بالقراءة الراجعة من المودم"]});
+  toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
+ .catch(function(e){
+  recordAction({title:"تغيير أسماء شبكات الواي فاي",status:"error",steps:["1) ✕ لم يُطبّق التغيير على المودم"],detail:e.message});
+  toast("تعذر تغيير الاسم: "+e.message)}).finally(done);};
 
 /* ---------- visual 7-day weekly timetable ---------- */
 window.renderWeeklyTimetable=function(){

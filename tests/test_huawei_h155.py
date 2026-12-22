@@ -225,3 +225,32 @@ class Block125003T(unittest.TestCase):
         a=HuaweiH155("192.168.8.1","admin","new-secret",transport); a.login()
         r=a.set_blocked("AA:BB:CC:DD:EE:FF",True)
         self.assertTrue(r["verified"]); self.assertEqual(f.lists["1"],["AA:BB:CC:DD:EE:FF"])
+    def test_pure_toggle_works_with_masked_keys_and_ssid_refuses(self):
+        f=Fake(); enabled={"0":"1","1":"0"}; writes=[]
+        def masked(method,path,body,headers):
+            if path.endswith("multi-basic-settings") and method=="POST":
+                writes.append(body)
+                assert b"****" not in body and b"WifiWpapsk" not in body
+                root=ET.fromstring(body)
+                for row in root.findall("./Ssids/Ssid"):
+                    enabled[row.findtext("Index")]=row.findtext("WifiEnable")
+                return 200,{},b"<response>OK</response>"
+            status,h,data=f(method,path,body,headers)
+            if method=="GET" and path.endswith("multi-basic-settings"):
+                root=ET.fromstring(data)
+                for row in root.findall("./Ssids/Ssid"):
+                    row.find("WifiEnable").text=enabled[row.findtext("Index")]
+                    row.find("WifiWpapsk").text="********"
+                return status,h,ET.tostring(root)
+            return status,h,data
+        a=HuaweiH155("192.168.8.1","admin","new-secret",masked); a.login()
+        # Pure enabled toggle (toggleWifi5 / set_all_wifi / sleep mode) succeeds without touching password
+        r=a.update_network(["0"],enabled=False)
+        self.assertTrue(r["verified"]); self.assertEqual(enabled["0"],"0")
+        self.assertEqual(len(writes),1)
+        # Re-enable all Wi-Fi
+        r2=a.set_all_wifi(True)
+        self.assertTrue(r2["verified"]); self.assertEqual(enabled["0"],"1"); self.assertEqual(enabled["1"],"1")
+        # SSID rename via update_network still refuses masked passwords
+        with self.assertRaises(ModemError) as e: a.update_network(["0"],ssid="NewHome")
+        self.assertEqual(e.exception.code,"credentials_unavailable")

@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.46"
+VERSION = "3.28.47"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -335,30 +335,92 @@ def schedule_active(rule,now=None):
             ui_day=(ui_day-1)%7
         if ui_day not in days: return False
     return a<=cur<b if a<b else cur>=a or cur<b
+def _schedule_target_key(rule):
+    t=rule.get("target") or ""
+    if t=="all-wifi": return ("all-wifi","")
+    if t=="guest": return ("guest","")
+    if t=="network": return ("network",",".join(sorted(str(i) for i in (rule.get("indexes") or []))))
+    if t=="group": return ("group",str(rule.get("category") or ""))
+    if rule.get("mac"): return ("mac",str(rule.get("mac") or "").replace("-",":").upper())
+    return ("","")
+def _apply_rule_state(adapter, st, rule, active):
+    t=rule.get("target")
+    if t=="all-wifi":
+        if not hasattr(adapter,"set_all_wifi"): raise ModemError("إيقاف كامل الواي فاي غير متاح لهذا الطراز.","capability_unproven",409)
+        adapter.set_all_wifi(not active)
+    elif t=="guest":
+        if not hasattr(adapter,"set_guest"): raise ModemError("تشغيل/إيقاف شبكة الضيوف غير متاح لهذا الطراز.","capability_unproven",409)
+        adapter.set_guest(not active)
+    elif t=="network" and rule.get("indexes"):
+        if not hasattr(adapter,"update_network"): raise ModemError("تعديل هذه الشبكة غير متاح لهذا الطراز.","capability_unproven",409)
+        adapter.update_network([str(i) for i in rule["indexes"]],None,None,not active)
+    elif t=="group":
+        if not hasattr(adapter,"set_blocked"): raise ModemError("حظر المجموعات غير متاح لهذا الطراز.","capability_unproven",409)
+        cat=rule.get("category") or ""
+        macs=[m for m,meta in (st.get("deviceNames") or {}).items()
+              if (meta or {}).get("category")==cat]
+        if not macs: raise ValueError("لا أجهزة مصنفة في مجموعة «"+cat+"» بعد؛ صنّف أجهزتها أولًا")
+        for m in macs: adapter.set_blocked(m,active)
+    elif rule.get("mac"):
+        if not hasattr(adapter,"set_blocked"): raise ModemError("حظر الأجهزة غير متاح لهذا الطراز.","capability_unproven",409)
+        adapter.set_blocked(rule["mac"],active)
+    else: raise ValueError("هدف الجدولة غير محدد")
+def revert_removed_schedules(prev_rules, new_rules, st):
+    adapter=(STATE.modem or {}).get("adapter")
+    still_active={_schedule_target_key(r) for r in (new_rules or [])
+                  if r.get("enabled",True) and schedule_active(r)}
+    new_by_id={r.get("id"):r for r in (new_rules or []) if r.get("id")}
+    reverted=[]; errors=[]
+    for old in (prev_rules or []):
+        if old.get("lastApplied")!="active": continue
+        cur=new_by_id.get(old.get("id"))
+        if cur and cur.get("enabled",True): continue
+        key=_schedule_target_key(old)
+        if not key[0] or key in still_active: continue
+        if not adapter:
+            errors.append(str(old.get("label") or key[0])+": المودم غير مربوط لإعادة التشغيل")
+            continue
+        try:
+            _apply_rule_state(adapter, st, old, False)
+            reverted.append(str(old.get("label") or key[0]))
+        except Exception as e:
+            errors.append(str(old.get("label") or key[0])+": "+str(e))
+    return reverted, errors
+def modem_capabilities():
+    m=STATE.modem or {}
+    a=m.get("adapter")
+    if not a:
+        return {"connected":False,"wifiToggle":False,"wifiRename":False,"guestToggle":False,
+                "deviceBlock":False,"reboot":False,"familyId":None,"modelName":"--"}
+    return {"connected":True,
+            "familyId":m.get("familyId"),
+            "modelName":m.get("modelName") or "--",
+            "wifiToggle":hasattr(a,"update_network") or hasattr(a,"set_all_wifi"),
+            "wifiRename":hasattr(a,"rename_wifi") and "H155" in str(m.get("modelName") or ""),
+            "guestToggle":hasattr(a,"set_guest"),
+            "deviceBlock":hasattr(a,"set_blocked"),
+            "reboot":hasattr(a,"reboot")}
 def apply_schedules():
     st=load_service_state(); adapter=(STATE.modem or {}).get("adapter"); changed=False
     for rule in st["schedules"]:
         if not rule.get("enabled",True): continue
         active=schedule_active(rule); key="active" if active else "inactive"
         if rule.get("lastApplied")==key: continue
+        # Newly added rule outside its window: do NOT disturb the modem unnecessarily.
+        if not active and rule.get("lastApplied")!="active":
+            rule["lastApplied"]="inactive"
+            rule["status"]="بانتظار وقت التفعيل ("+str(rule.get("from") or "")+"–"+str(rule.get("to") or "")+")"
+            rule["error"]=""
+            changed=True; continue
         if not adapter:
-            rule["status"]="بانتظار ربط المودم"; continue
+            rule["status"]="بانتظار ربط المودم"; changed=True; continue
         try:
-            if rule.get("target")=="all-wifi": adapter.set_all_wifi(not active)
-            elif rule.get("target")=="guest": adapter.set_guest(not active)
-            elif rule.get("target")=="network" and rule.get("indexes"):
-                adapter.update_network(rule["indexes"],None,None,not active)
-            elif rule.get("target")=="group":
-                cat=rule.get("category") or ""
-                macs=[m for m,meta in (st.get("deviceNames") or {}).items()
-                      if (meta or {}).get("category")==cat]
-                if not macs: raise ValueError("لا أجهزة مصنفة في مجموعة «"+cat+"» بعد؛ صنّف أجهزتها أولًا")
-                for m in macs: adapter.set_blocked(m,active)
-            elif rule.get("mac"): adapter.set_blocked(rule["mac"],active)
-            else: raise ValueError("هدف الجدولة غير محدد")
-            rule["lastApplied"]=key; rule["status"]="يعمل الآن" if active else "خارج فترة الإيقاف"; rule["error"]=""
+            _apply_rule_state(adapter, st, rule, active)
+            rule["lastApplied"]=key
+            rule["status"]="نُفذ على المودم الآن ✓" if active else "أُعيدت الحالة (خارج وقت الإيقاف)"
+            rule["error"]=""
         except Exception as e:
-            rule["status"]="تعذر التطبيق"; rule["error"]=str(e)
+            rule["status"]="تعذر التطبيق على المودم"; rule["error"]=str(e)
         changed=True
     if changed:
         try: save_service_state(st)
@@ -823,6 +885,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e: err=str(e)
             devices,blocked,dev_err=merged_devices()
             return self.send_json(200,{"ok":True,"version":VERSION,"modem":modem,"modemError":err,
+                "modemCapabilities":modem_capabilities(),
                 "devices":devices,"blockedMacs":blocked,"devicesError":dev_err,
                 "schedules":apply_schedules(),"serviceState":load_service_state(),
                 "dashboard":dashboard_data(preloaded_devices=(devices,blocked,dev_err))})
@@ -1106,11 +1169,26 @@ class Handler(BaseHTTPRequestHandler):
                     "kind":str(r.get("kind") or "custom")[:20],"days":days,
                     "from":str(r.get("from") or ""),"to":str(r.get("to") or ""),"enabled":bool(r.get("enabled",True)),
                     "lastApplied":str(r.get("lastApplied") or ""),"status":str(r.get("status") or "")[:120]})
-            st=load_service_state(); st["schedules"]=clean
+            st=load_service_state()
+            prev_rules=list(st.get("schedules") or [])
+            st["schedules"]=clean
             try: save_service_state(st)
             except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ الجدولة على الكمبيوتر."})
-            return self.send_json(200,{"ok":True,"schedules":apply_schedules(),
-                "message":"حُفظت الجدولة في الوسيط وسيطبقها على المودم في أوقاتها ما دام الوسيط والمودم مربوطين."})
+            reverted,rev_errors=revert_removed_schedules(prev_rules,clean,st)
+            applied_list=apply_schedules()
+            active_now=[r for r in applied_list if r.get("enabled",True) and r.get("lastApplied")=="active"]
+            err_now=[r for r in applied_list if r.get("enabled",True) and r.get("error")]
+            parts=["حُفظت الجدولة في الوسيط."]
+            if active_now: parts.append("نُفّذت الآن على المودم: "+str(len(active_now))+" فترة.")
+            if reverted: parts.append("أُعيدت الحالة على المودم لـ: "+("، ".join(reverted))+".")
+            if err_now: parts.append("تنبيه: "+str(len(err_now))+" فترة تعذر تطبيقها ("+str(err_now[0].get("error") or "")+").")
+            if rev_errors: parts.append("تعذر إعادة الحالة لـ: "+("؛ ".join(rev_errors))+".")
+            if not active_now and not reverted and not err_now and not rev_errors:
+                parts.append("ستُطبّق تلقائيًا على المودم فور دخول وقتها ما دام الوسيط والمودم مربوطين.")
+            return self.send_json(200,{"ok":True,"schedules":applied_list,
+                "reverted":reverted,"revertErrors":rev_errors,
+                "appliedCount":len(active_now),"errorCount":len(err_now),
+                "message":" ".join(parts)})
         if path == "/api/service-rules":
             st=load_service_state()
             def safe_mbps(v):
@@ -1212,7 +1290,9 @@ class Handler(BaseHTTPRequestHandler):
                     if action in ("network.update","wifi.update"):
                         if not hasattr(adapter,"update_network"):
                             return self.send_json(409,{"ok":False,"code":"capability_unproven","error":"تعديل إعدادات الشبكة قيد الإثبات على هذا الطراز؛ لم يُرسل أي تغيير."})
-                        result=adapter.update_network(data.get("indexes") or data.get("index"),data.get("ssid"),data.get("password") or None,data.get("enabled"))
+                        raw_idx=data.get("indexes") if data.get("indexes") is not None else data.get("index")
+                        norm_idx=[str(i).strip() for i in (raw_idx if isinstance(raw_idx,list) else str(raw_idx or "").split(",")) if str(i).strip()]
+                        result=adapter.update_network(norm_idx,data.get("ssid"),data.get("password") or None,data.get("enabled"))
                     elif action=="guest.update":
                         if data.get("ssid") or data.get("password"):
                             if not hasattr(adapter,"update_network"):

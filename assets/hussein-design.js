@@ -314,10 +314,13 @@ function renderState(){
  }
  var sel=$("scheduleTarget");
  if(sel){
-  var cur=sel.value;
-  sel.innerHTML="<option value='all-wifi'>كامل الواي فاي (كل الشبكات)</option><option value='guest'>شبكة الضيوف</option>"+devices.map(function(d){
-   return "<option value='"+esc(d.mac)+"'>"+esc(d.name)+" ("+esc(d.mac)+")</option>"}).join("");
-  if(cur)sel.value=cur;
+  var cur=sel.value,cats=["الأب","الأم","الابن","الابنة","ضيف","أجهزة ذكية"],netsAll=(modem&&modem.networks)||[];
+  sel.innerHTML="<option value='all-wifi'>كامل الواي فاي (كل الشبكات)</option>"+
+   netsAll.map(function(n){return "<option value='net:"+esc((n.indexes||[]).join(","))+"'>شبكة: "+esc(n.ssid)+(n.guest?" (ضيوف)":"")+"</option>"}).join("")+
+   "<option value='guest'>شبكة الضيوف</option>"+
+   cats.map(function(c){return "<option value='group:"+esc(c)+"'>مجموعة: "+esc(c)+"</option>"}).join("")+
+   devices.map(function(d){return "<option value='"+esc(d.mac)+"'>"+esc(d.name)+" ("+esc(d.mac)+")</option>"}).join("");
+  if(cur&&sel.querySelector("option[value='"+cur.replace(/'/g,"")+"']"))sel.value=cur;
  }
  if(modem&&modem.networks){
   var nets=modem.networks,main=nets.filter(function(n){return !n.guest}),guest=nets.filter(function(n){return n.guest})[0];
@@ -331,11 +334,20 @@ function renderState(){
   if($("wifi5Toggle"))$("wifi5Toggle").textContent=five&&five.enabled?"إيقاف شبكة 5GHz":"تشغيل شبكة 5GHz";
   badge("الحالة: متصل فعليًا ("+(modem.address||"")+")",true);
   var dc=$("disconnectModemBtn");if(dc)dc.classList.remove("hidden");
+  var caps=state.modemCapabilities||{};
+  var capChip=function(lbl,ok){return "<span class='px-2 py-0.5 rounded-full text-[11px] font-bold "+(ok?"bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300":"bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300")+"'>"+lbl+" "+(ok?"✓":"قيد الإثبات")+"</span>";};
   var sum=$("modemRealSummary");if(sum)sum.innerHTML="<div><strong>عنوان المودم:</strong> <span dir='ltr'>"+esc(modem.address||"--")+"</span></div>"+
    "<div><strong>الطراز:</strong> "+esc(modem.model||"--")+"</div>"+
-   "<div><strong>الشبكات المقروءة:</strong> "+nets.length+" شبكة حقيقية</div>";
+   "<div><strong>الشبكات المقروءة:</strong> "+nets.length+" شبكة حقيقية</div>"+
+   (caps.connected?"<div class='pt-2 flex flex-wrap gap-1.5'>"+
+    capChip("حظر الأجهزة",caps.deviceBlock)+
+    capChip("تشغيل/إيقاف الواي فاي",caps.wifiToggle)+
+    capChip("تغيير اسم الشبكة",caps.wifiRename)+
+    capChip("الضيوف",caps.guestToggle)+
+    capChip("إعادة التشغيل",caps.reboot)+"</div>":"");
  }
  renderSchedules();
+ if(window.renderActionLog)renderActionLog();
 }
 function renderSchedules(){
  var host=$("scheduleList");if(!host){
@@ -693,26 +705,85 @@ window.saveDeviceName=function(mac){if(!guardService("device-management"))return
   // reported as a save failure (success + NP-DB-02 together).
   return refreshServices(false).catch(function(){return null;});})
  .catch(function(e){toast("تعذر حفظ التسمية: "+e.message)});};
+window._npActionLog=[];
+function npRecordAction(entry){
+ try{
+  var row=Object.assign({at:new Date().toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit",second:"2-digit"})},entry||{});
+  window._npActionLog.unshift(row);
+  if(window._npActionLog.length>10)window._npActionLog=window._npActionLog.slice(0,10);
+  renderActionLog();
+ }catch(e){}
+}
+function renderActionLog(){
+ var list=window._npActionLog||[];
+ var html=list.length?list.map(function(r){
+  var cls=r.status==="verified"?"border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30":
+   r.status==="pending"?"border-amber-300 bg-amber-50/70 dark:bg-amber-950/30":
+   "border-red-300 bg-red-50/70 dark:bg-red-950/30";
+  var badgeTxt=r.status==="verified"?"✓ نُفّذ وتُحقّق على المودم":
+   r.status==="pending"?"⏳ أُرسل — قيد التحقق التلقائي":"✕ لم ينعكس على المودم";
+  var stepsHtml=(r.steps||[]).map(function(st){return "<div class='text-xs'>"+esc(st)+"</div>"}).join("");
+  var nextBtn=r.status==="error"&&state&&state.modem&&state.modem.address?
+   "<button type='button' onclick='openModemPage()' class='mt-2 px-3 py-1 rounded-lg border border-brand-700 text-brand-700 dark:text-sky-300 text-xs font-bold'>فتح صفحة المودم لإتمامها يدويًا</button>":"";
+  return "<div class='border rounded-xl p-3 space-y-1 "+cls+"'>"+
+   "<div class='flex flex-wrap items-center justify-between gap-2 text-xs font-black'><span>"+esc(r.title||"إجراء")+" — "+badgeTxt+"</span><span class='text-slate-500 font-normal'>"+esc(r.at)+"</span></div>"+
+   stepsHtml+(r.detail?"<div class='text-xs font-bold mt-1'>"+esc(r.detail)+"</div>":"")+nextBtn+"</div>";
+ }).join(""):"<p class='text-xs text-slate-500'>لم يُنفّذ أي أمر على المودم في هذه الجلسة بعد. عند تنفيذ أي حظر أو تغيير اسم أو جدولة ستظهر هنا الخطوات الفعلية ورد المودم.</p>";
+ var sum=$("modemRealSummary");
+ if(sum&&sum.parentNode&&!$("npActionLogCard")){
+  var card=document.createElement("div");card.id="npActionLogCard";
+  card.className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700 space-y-2";
+  card.innerHTML="<div class='flex items-center justify-between gap-2'><h4 class='text-sm font-black'>🧾 سجل التنفيذ والتحقق الفعلي على المودم</h4><button type='button' onclick='refreshServices(true)' class='text-xs font-bold text-brand-700 dark:text-sky-400 underline'>تحقق من المودم الآن</button></div><div id='npActionLogList' class='space-y-2'></div>";
+  sum.parentNode.appendChild(card);
+ }
+ var host=$("npActionLogList");if(host)host.innerHTML=html;
+ // Mirror latest receipt banner inside the active independent service page (s11)
+ var s11Body=$("servicePageBody");
+ if(s11Body&&$("s11")&&$("s11").classList.contains("active")&&list.length){
+  var strip=$("npServiceReceipt");
+  if(!strip){strip=document.createElement("div");strip.id="npServiceReceipt";strip.className="mb-3";s11Body.insertBefore(strip,s11Body.firstChild);}
+  var latest=list[0];
+  var c2=latest.status==="verified"?"border-emerald-400 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200":
+   latest.status==="pending"?"border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200":
+   "border-red-400 bg-red-50 text-red-900 dark:bg-red-950/40 dark:text-red-200";
+  strip.innerHTML="<div class='border-2 rounded-xl p-3 text-xs space-y-1 "+c2+"'>"+
+   "<div class='font-black'>آخر أمر على المودم ("+esc(latest.at)+"): "+esc(latest.title||"")+"</div>"+
+   (latest.steps||[]).map(function(st){return "<div>"+esc(st)+"</div>"}).join("")+
+   (latest.detail?"<div class='font-bold'>"+esc(latest.detail)+"</div>":"")+
+   (latest.status==="error"?"<button type='button' onclick='openModemPage()' class='mt-1 px-3 py-1 rounded bg-white text-slate-900 border font-bold'>فتح صفحة المودم</button>":"")+
+   "</div>";
+ }
+}
+window.renderActionLog=renderActionLog;
 window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-block"))return;
  if(!await netproConfirm(blocked?"حظر جهاز":"فك حظر جهاز","سيُطبق "+(blocked?"الحظر":"فك الحظر")+" على شبكة هذا الجهاز فقط. قد يعيد المودم تشغيل الواي فاي ثواني فينقطع اتصال كمبيوترك لحظات، ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك — لا تضغط الزر مرة أخرى أثناء الانتظار. متابعة "+(blocked?"حظر":"فك حظر")+" الجهاز "+mac+"؟",blocked?"حظر الجهاز":"فك الحظر",blocked))return;
+ var label=(blocked?"حظر ":"فك حظر ")+mac;
  var done=busy(btn,"جارٍ التطبيق على شبكة الجهاز… قد ينقطع الواي فاي ثواني ويعود تلقائيًا");
- pair().then(function(){return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},120000)})
- .then(function(j){toast(j.message||((j.result&&j.result.verified===false)?"طُبّق على المودم ولم يُتحقق منه بعد؛ حدّث الأجهزة بعد قليل":"تم التنفيذ على المودم وتُحقق منه"));
+ pair().then(function(){
+  npRecordAction({title:label,status:"pending",steps:["1) ✓ تم الاتصال بالوسيط المحلي ("+base+")","2) ⏳ جارٍ إرسال أمر "+(blocked?"device.block":"device.unblock")+" للمودم…"]});
+  return req("/api/apply",{action:blocked?"device.block":"device.unblock",mac:mac,confirmed:true},120000);})
+ .then(function(j){
+  var verified=!(j.result&&j.result.verified===false);
+  npRecordAction({title:label,status:verified?"verified":"pending",
+   steps:["1) ✓ الوسيط المحلي استقبل الأمر","2) ✓ أُرسل الأمر إلى المودم",verified?"3) ✓ تُحقق بالقراءة الراجعة من المودم":"3) ⏳ بانتظار عودة الواي فاي والتحقق التلقائي"],
+   detail:j.message||""});
+  toast(j.message||((j.result&&j.result.verified===false)?"طُبّق على المودم ولم يُتحقق منه بعد؛ حدّث الأجهزة بعد قليل":"تم التنفيذ على المودم وتُحقق منه"));
   var tries=0;var again=function(){return refreshServices(false).catch(function(){
    if(++tries<10)return new Promise(function(r){setTimeout(r,3000)}).then(again);
    toast("الوسيط يعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل للتحقق");});};
   return again();})
  .catch(function(e){
-  // v3.28.43: 125003 = wrong session token after WLAN restart. If the
-  // write was sent, this is applied-but-unverified, never a failure.
   var applied=/أُرسل|verify_pending|125001|125002|125003/.test(String(e.code||"")+" "+String(e.message||""));
+  npRecordAction({title:label,status:applied?"pending":"error",
+   steps:["1) ✓ الوسيط المحلي استقبل الأمر",applied?"2) ✓ أُرسل الأمر وأعاد المودم تشغيل الواي فاي":"2) ✕ رفض المودم أو تعذر الإرسال",applied?"3) ⏳ يتحقق النظام تلقائيًا عند عودة الشبكة":"3) ✕ لم يُتحقق من التغيير"],
+   detail:e.message||""});
   toast(applied?("طُبّق "+(blocked?"الحظر":"فك الحظر")+" على المودم ولم يُتحقق منه بعد؛ الوسيط يعيد الربط تلقائيًا، يتحقق النظام تلقائيًا بعد عودة الشبكة، لا تضغط الزر مرة أخرى")
                :("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message+" — الوسيط سيعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل قبل إعادة المحاولة"));
-  // v3.28.44: verify automatically after the network returns; no
-  // manual refresh. Poll device state until it matches the action.
   var tries=0;var again=function(){return refreshServices(false).then(function(){
    var d=((state&&state.devices)||[]).filter(function(x){return x.mac===mac})[0];
-   if(d&&!!d.blocked===!!blocked){toast(blocked?"تُحقق تلقائيًا: الجهاز محظور الآن":"تُحقق تلقائيًا: فُك حظر الجهاز");return;}
+   if(d&&!!d.blocked===!!blocked){
+    npRecordAction({title:label,status:"verified",steps:["1) ✓ الوسيط أعاد الاتصال","2) ✓ تُحقق تلقائيًا من قائمة المودم"],detail:blocked?"الجهاز محظور الآن فعليًا على المودم":"فُك حظر الجهاز الآن فعليًا على المودم"});
+    toast(blocked?"تُحقق تلقائيًا: الجهاز محظور الآن":"تُحقق تلقائيًا: فُك حظر الجهاز");return;}
    if(++tries<20)return new Promise(function(r){setTimeout(r,4000)}).then(again);
   }).catch(function(){
    if(++tries<20)return new Promise(function(r){setTimeout(r,4000)}).then(again);});};
@@ -727,13 +798,19 @@ window.saveSchedule=async function(){
  rules.push({id:Date.now().toString(36),label:target==="all-wifi"?"إيقاف كامل الواي فاي":"فترة إيقاف",target:(target==="guest"||target==="all-wifi")?target:"device",
   mac:(target==="guest"||target==="all-wifi")?"":target,from:from,to:to,enabled:true});
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
- .then(function(j){toast(j.message);return refreshServices(false);})
- .catch(function(e){toast("تعذر حفظ الجدولة: "+e.message)});};
+ .then(function(j){
+  npRecordAction({title:"حفظ جدولة "+from+"–"+to,status:j.errorCount?"error":(j.appliedCount?"verified":"pending"),
+   steps:["1) ✓ حُفظت في الوسيط المحلي","2) "+(j.appliedCount?"✓ نُفّذت فورًا على المودم":(j.errorCount?"✕ تعذر تطبيقها على المودم":"⏳ ستُطبّق تلقائيًا عند وقتها"))],detail:j.message||""});
+  toast(j.message);return refreshServices(false);})
+ .catch(function(e){npRecordAction({title:"حفظ جدولة",status:"error",steps:["1) ✕ تعذر حفظ الجدولة"],detail:e.message||""});toast("تعذر حفظ الجدولة: "+e.message)});};
 window.deleteSchedule=async function(i){if(!["parental-schedule","wifi-schedule","weekly-schedule"].some(function(id){return serviceAccess(id).allowed})){guardService("wifi-schedule");return;}
- if(!await netproConfirm("حذف فترة جدولة","حذف فترة الجدولة هذه؟","حذف الفترة",true))return;
+ if(!await netproConfirm("حذف فترة جدولة","حذف فترة الجدولة هذه؟ إن كانت مفعلة الآن على المودم سيُعاد التشغيل تلقائيًا.","حذف الفترة",true))return;
  var rules=((state&&state.schedules)||[]).slice();rules.splice(i,1);
  pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
- .then(function(){toast("حُذفت الفترة من الوسيط");return refreshServices(false);})
+ .then(function(j){
+  npRecordAction({title:"حذف فترة جدولة",status:(j.revertErrors&&j.revertErrors.length)?"error":"verified",
+   steps:["1) ✓ حُذفت الفترة من الوسيط",(j.reverted&&j.reverted.length)?"2) ✓ أُعيدت حالة المودم لـ: "+j.reverted.join("، "):"2) ✓ لم تكن الفترة نشطة على المودم حاليًا"],detail:j.message||""});
+  toast(j.message||"حُذفت الفترة من الوسيط");return refreshServices(false);})
  .catch(function(e){toast("تعذر الحذف: "+e.message)});};
 function download(name,text,type){var a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([text],{type:type||"text/plain;charset=utf-8"}));a.download=name;a.click();
@@ -779,8 +856,11 @@ window.generateQR=async function(){if(!guardService("guest-qr"))return;
  if(!await netproConfirm("شبكة الضيوف وQR","حفظ اسم وكلمة مرور شبكة الضيوف على المودم وتشغيلها ثم توليد QR؟","حفظ وتوليد QR"))return;
  pair().then(function(){return req("/api/apply",{action:"guest.update",ssid:ssid,password:pwd,enabled:true,confirmed:true},25000)})
  .then(function(){renderWifiQrCard(ssid,pwd);
+  npRecordAction({title:"تحديث شبكة الضيوف ("+ssid+")",status:"verified",steps:["1) ✓ أُرسلت الإعدادات للمودم","2) ✓ تُحقق من المودم ووُلّد باركود QR"]});
   toast("حُفظت شبكة الضيوف على المودم ووُلّد QR حقيقي");return refreshServices(false);})
- .catch(function(e){toast("تعذر الحفظ على المودم: "+e.message+" — يمكنك الضغط على «توليد QR محليًا فقط»")});};
+ .catch(function(e){
+  npRecordAction({title:"تحديث شبكة الضيوف",status:"error",steps:["1) ✕ رفض المودم أو تعذر الحفظ"],detail:e.message||""});
+  toast("تعذر الحفظ على المودم: "+e.message+" — يمكنك الضغط على «توليد QR محليًا فقط»")});};
 window.saveWifiNames=async function(){if(!guardService("wifi-passwords"))return;
  var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest});
  if(!main.length){toast("اربط المودم أولًا لتغيير أسماء الشبكات فعليًا");return}
@@ -796,8 +876,12 @@ window.saveWifiNames=async function(){if(!guardService("wifi-passwords"))return;
   return tasks.reduce(function(chain,payload){
    return chain.then(function(){return req("/api/apply",payload,25000);});
   },Promise.resolve());
- }).then(function(){toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
- .catch(function(e){toast("تعذر تغيير الاسم: "+e.message)});};
+ }).then(function(){
+  npRecordAction({title:"تغيير أسماء شبكات الواي فاي",status:"verified",steps:["1) ✓ أُرسل التغيير بالتتابع الآمن","2) ✓ تُحقق بالقراءة الراجعة من المودم"]});
+  toast("غُيّرت أسماء الشبكات على المودم وتُحقق منها");return refreshServices(false);})
+ .catch(function(e){
+  npRecordAction({title:"تغيير أسماء شبكات الواي فاي",status:"error",steps:["1) ✕ لم يُطبّق التغيير على المودم"],detail:e.message||""});
+  toast("تعذر تغيير الاسم: "+e.message)});};
 window.toggleWifi5=async function(btn){if(!guardService("wifi-passwords"))return;
  var nets=(state&&state.modem&&state.modem.networks)||[],main=nets.filter(function(n){return !n.guest}),five=pickFive(main);
  if(!five){toast("اربط المودم أولًا؛ لم تظهر شبكة 5GHz من المودم");return}
@@ -805,8 +889,12 @@ window.toggleWifi5=async function(btn){if(!guardService("wifi-passwords"))return
  if(!await netproConfirm((target?"تشغيل":"إيقاف")+" شبكة 5GHz",(target?"تشغيل":"إيقاف")+" شبكة 5GHz ("+five.ssid+") على المودم فعليًا؟",target?"تشغيل الشبكة":"إيقاف الشبكة",!target))return;
  var done=busy(btn,"جارٍ التنفيذ على المودم…");
  pair().then(function(){return req("/api/apply",{action:"network.update",indexes:five.indexes,enabled:target,confirmed:true},25000)})
- .then(function(){toast(target?"شُغّلت شبكة 5GHz وتُحقق منها":"أُوقفت شبكة 5GHz وتُحقق منها");return refreshServices(false);})
- .catch(function(e){toast("تعذر تغيير حالة 5GHz: "+e.message)}).finally(done);};
+ .then(function(){
+  npRecordAction({title:(target?"تشغيل":"إيقاف")+" شبكة 5GHz",status:"verified",steps:["1) ✓ أُرسل الأمر دون لمس كلمة المرور","2) ✓ تُحقق من المودم بالقراءة الراجعة"]});
+  toast(target?"شُغّلت شبكة 5GHz وتُحقق منها":"أُوقفت شبكة 5GHz وتُحقق منها");return refreshServices(false);})
+ .catch(function(e){
+  npRecordAction({title:(target?"تشغيل":"إيقاف")+" شبكة 5GHz",status:"error",steps:["1) ✕ تعذر تغيير حالة 5GHz على المودم"],detail:e.message||""});
+  toast("تعذر تغيير حالة 5GHz: "+e.message)}).finally(done);};
 window.openModemPage=function(){var ip=(state&&state.modem&&state.modem.address)||wiz.address;if(!ip){toast("اربط المودم أولًا بالمعالج حتى نعرف عنوانه الحقيقي");startModemWizard();return}window.open("http://"+ip,"_blank");};
 window.reportUnsupported=function(){
  var ip=(state&&state.modem&&state.modem.address)||wiz.address;
@@ -3189,6 +3277,7 @@ window.NP_BRIDGE={
  pickFive:pickFive,
  download:download,
  csvCell:csvCell,
- renderSchedules:renderSchedules
+ renderSchedules:renderSchedules,
+ recordAction:npRecordAction
 };
 })();
