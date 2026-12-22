@@ -5,7 +5,7 @@ Credentials and session material stay in memory.  Reads are whitelist-only;
 the sole write is toggling guest SSIDs, with snapshot, read-back verification
 and rollback.  No label/default credential is embedded or used.
 """
-import copy, threading, time
+import copy, json, os, threading, time
 import base64, hashlib, hmac, http.client, ipaddress, re, secrets
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
@@ -75,6 +75,10 @@ class HuaweiH155:
         # used to race a block write on the same session/token, each
         # re-login invalidating the others mid-write.
         self._lock=threading.RLock(); self.read_lock_timeout=3
+        # Learned security/mac-filter entry template (field structure only,
+        # values blanked). An empty container list carries no template, so
+        # without this a manually-added-then-removed entry teaches nothing.
+        self.security_template_path=None; self._security_template=None
     def _http(self,method,path,body=None,headers=None):
         conn=http.client.HTTPConnection(self.address,80,timeout=6)
         try:
@@ -562,13 +566,53 @@ class HuaweiH155:
         return None
     @staticmethod
     def _schema_keys(data):
+        """Full field-name paths (never values), including list-item fields,
+        so one diagnostic log line captures the modem's actual structure."""
         keys=[]
-        if isinstance(data,dict):
-            for k,v in data.items():
-                keys.append(str(k))
-                if isinstance(v,dict):
-                    keys.extend("%s.%s"%(k,x) for x in v)
-        return keys[:40]
+        def walk(v,path,depth):
+            if len(keys)>=60 or depth>5: return
+            if isinstance(v,dict):
+                for k,x in v.items():
+                    p="%s.%s"%(path,k) if path else str(k)
+                    keys.append(p); walk(x,p,depth+1)
+            elif isinstance(v,list):
+                for x in v[:1]: walk(x,path+"[]",depth+1)
+        walk(data,"",0)
+        return keys[:60]
+    def _learn_security_template(self,schema):
+        if schema.get("kind")!="container" or not schema.get("template"): return
+        tpl=copy.deepcopy(schema["template"])
+        def blank(v):
+            if isinstance(v,dict): return {k:blank(x) for k,x in v.items()}
+            if isinstance(v,list): return [blank(x) for x in v[:1]]
+            return ""
+        tpl=blank(tpl)
+        for idf in ("ID","Id","Index"):
+            if idf in tpl: tpl[idf]="1"
+        learned={"outer":schema["outer"],"inner":schema["inner"],
+                 "macField":schema["macField"],"nameField":schema["nameField"],
+                 "statusField":schema["statusField"],"template":tpl}
+        self._security_template=learned
+        if self.security_template_path:
+            try:
+                with open(self.security_template_path,"w",encoding="utf-8") as f:
+                    json.dump(learned,f)
+            except OSError: pass
+    def _learned_security_template(self,schema):
+        learned=self._security_template
+        if learned is None and self.security_template_path:
+            try:
+                with open(self.security_template_path,encoding="utf-8") as f:
+                    learned=json.load(f)
+                self._security_template=learned
+            except (OSError,ValueError): learned=None
+        if not isinstance(learned,dict): return None
+        if (learned.get("outer")!=schema.get("outer") or
+                learned.get("inner")!=schema.get("inner") or
+                not learned.get("macField") or
+                not isinstance(learned.get("template"),dict)):
+            return None
+        return learned
     def _security_mac_filter_locked(self):
         if not self.authenticated: self.login()
         try:
@@ -581,9 +625,11 @@ class HuaweiH155:
             raise ModemError("بنية قائمة تصفية MAC في جدار الحماية غير معروفة؛ لم يُرسل أي تغيير.",
                              "security_mac_filter_schema",409,
                              schema_keys=self._schema_keys(data))
+        self._learn_security_template(schema)
         blocked=sorted(set(schema["entries"])) if schema["status"]=="2" else []
         return {"path":"security/mac-filter","data":data,"schema":schema,
                 "status":schema["status"],"blocked":blocked,
+                "statusField":schema["statusField"],
                 "schemaKeys":self._schema_keys(data)}
     def _ensure_firewall_mac_switch(self):
         """Documented setter fields (huawei-lte-api set_firewall_switch).
@@ -622,9 +668,14 @@ class HuaweiH155:
                         payload["%s%d"%(nf,i)]=(names.get(entries[i]) or "NetPro-device") if i<len(entries) else ""
             return payload
         if blocked and schema["template"] is None:
-            raise ModemError("قائمة تصفية MAC في جدار الحماية فارغة وبنية عناصرها غير معروفة؛ لم يُرسل أي تغيير.",
-                             "security_mac_filter_schema",409,
-                             schema_keys=self._schema_keys(data))
+            learned=self._learned_security_template(schema)
+            if learned is None:
+                raise ModemError("قائمة تصفية MAC في جدار الحماية فارغة وبنية عناصرها غير معروفة؛ لم يُرسل أي تغيير.",
+                                 "security_mac_filter_schema",409,
+                                 schema_keys=self._schema_keys(data),
+                                 security_status="%s=%s"%(schema["statusField"],schema["status"]))
+            schema=dict(schema,template=copy.deepcopy(learned["template"]),
+                        macField=learned["macField"],nameField=learned.get("nameField"))
         outer=payload.get(schema["outer"])
         rows=((outer.get(schema["inner"]) if isinstance(outer,dict) else outer) or [])
         if isinstance(rows,dict): rows=[rows]
@@ -644,8 +695,8 @@ class HuaweiH155:
                         used=[int(x[idf]) for x in kept if str(x.get(idf,"")).isdigit()]
                         row[idf]=str(max(used)+1) if used else row[idf]
                 kept.append(row)
-        if isinstance(outer,dict): payload[schema["outer"]]={schema["inner"]:kept}
-        else: payload[schema["outer"]]=kept
+        if isinstance(outer,list): payload[schema["outer"]]=kept
+        else: payload[schema["outer"]]={schema["inner"]:kept}
         return payload
     def _set_security_blocked_locked(self,macs,blocked,names,verify_secs):
         state=self._security_mac_filter_locked(); schema=state["schema"]
@@ -653,7 +704,9 @@ class HuaweiH155:
             # Allow-list mode: listed = allowed. Flipping it to deny would
             # invert every existing entry; never do that silently.
             raise ModemError("قائمة تصفية MAC في جدار الحماية بوضع السماح؛ لم يُغيَّر وضعها.",
-                             "security_mac_filter_allow_mode",409)
+                             "security_mac_filter_allow_mode",409,
+                             schema_keys=self._schema_keys(state["data"]),
+                             security_status="%s=%s"%(schema["statusField"],schema["status"]))
         if not blocked and not any(m in schema["entries"] for m in macs):
             return None   # nothing to remove here
         switch=self._ensure_firewall_mac_switch() if blocked else "not-needed"
@@ -664,7 +717,9 @@ class HuaweiH155:
             if getattr(e,"code","") not in ("unreachable","transport","timeout",
                                             "modem_125001","modem_125002","modem_125003"):
                 raise ModemError("رفض المودم كتابة قائمة تصفية MAC في جدار الحماية.",
-                                 "security_mac_filter_rejected",409) from e
+                                 "security_mac_filter_rejected",409,
+                                 schema_keys=self._schema_keys(state["data"]),
+                                 security_status="%s=%s"%(schema["statusField"],schema["status"])) from e
         try:
             ok,last_read,used=self._verify_blocked(
                 macs,blocked,verify_secs,
@@ -672,11 +727,15 @@ class HuaweiH155:
         except ModemError as e:
             raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+
                              " في قائمة تصفية MAC بجدار الحماية بعد القراءة الراجعة.",
-                             "security_verify_pending",409,last_read=None) from e
+                             "security_verify_pending",409,last_read=None,
+                             schema_keys=self._schema_keys(state["data"]),
+                             security_status="%s=%s"%(schema["statusField"],schema["status"])) from e
         if not ok:
             raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+
                              " في قائمة تصفية MAC بجدار الحماية بعد القراءة الراجعة.",
-                             "security_verify_pending",409,last_read=last_read)
+                             "security_verify_pending",409,last_read=last_read,
+                             schema_keys=self._schema_keys(state["data"]),
+                             security_status="%s=%s"%(schema["statusField"],schema["status"]))
         return {"blockPath":"security/mac-filter",
                 "payloadShape":"security-read-modify-write",
                 "firewallMacSwitch":switch,"blockedMacs":last_read,
@@ -836,12 +895,14 @@ class HuaweiH155:
                                  " في قائمة جدار الحماية ولا في قائمة الواي فاي بعد القراءة الراجعة؛ لم يُعلن نجاحًا.",
                                  "verify_pending",409,
                                  security_error=getattr(security_error,"code",""),
-                                 schema_keys=getattr(security_error,"schema_keys",None)) from e
+                                 schema_keys=getattr(security_error,"schema_keys",None),
+                                 security_status=getattr(security_error,"security_status",None)) from e
             raise
         result.setdefault("blockPath","wlan/multi-macfilter-settings")
         if security_error is not None:
             result["securityError"]=getattr(security_error,"code","")
             result["securitySchemaKeys"]=getattr(security_error,"schema_keys",None)
+            result["securityStatus"]=getattr(security_error,"security_status",None)
         if not blocked:
             try:
                 still=[m for m in macs if m in self.mac_filter()["blocked"]]

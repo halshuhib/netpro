@@ -221,6 +221,32 @@ class SecurityBlockT(unittest.TestCase):
         self.assertEqual(r["securityError"], "security_verify_pending")
         self.assertEqual(f.lists["1"], [MAC])
 
+    def test_empty_container_uses_learned_template(self):
+        # Manual entry once (seen on a read) teaches the entry structure;
+        # after it is removed the empty list must still be writable.
+        f = SecurityFake(mode="container"); a = adapter(f)
+        a.mac_filter()  # learns template from the existing entry
+        f.sec_entries = []
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(r["blockPath"], "security/mac-filter")
+        self.assertEqual(f.sec_entries, [MAC])
+
+    def test_empty_container_without_template_reports_schema_keys(self):
+        f = SecurityFake(mode="container"); f.sec_entries = []
+        a = adapter(f)
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertEqual(r["securityError"], "security_mac_filter_schema")
+        self.assertIn("MacFilters", r["securitySchemaKeys"])
+        self.assertEqual(r["securityStatus"], "MacFilterStatus=2")
+        self.assertEqual(f.sec_posts, [])
+
+    def test_schema_keys_include_list_item_fields(self):
+        keys = HuaweiH155._schema_keys(
+            {"MacFilterStatus": "2",
+             "MacFilters": {"MacFilter": [{"ID": "1", "MacAddress": "x"}]}})
+        self.assertIn("MacFilters.MacFilter[].MacAddress", keys)
+
     def test_firewall_mac_switch_turned_on_preserving_others(self):
         f = SecurityFake(switch="0"); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=5)

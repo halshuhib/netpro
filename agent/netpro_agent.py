@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.51"
+VERSION = "3.28.52"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -693,7 +693,7 @@ def auto_reconnect_modem():
     try:
         if fam=="huawei-hilink-5g":
             if HuaweiH155 is None: return False
-            adapter=HuaweiH155(d["address"],"admin",d["password"]); adapter.model=model_name
+            adapter=HuaweiH155(d["address"],"admin",d["password"]); adapter.model=model_name; adapter.security_template_path=os.path.join(ROOT,"netpro-security-macfilter-template.json")
         elif fam=="zte-cpe-ont":
             adapter=ZteAdapter(d["address"],username,d["password"],model_name,d.get("authType") or "password-only")
         elif fam=="huawei-ont-ftth":
@@ -1105,6 +1105,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json(502, {"ok": False, "error": "محوّل HiLink غير موجود في هذه النسخة؛ حدّث الوسيط."})
                     adapter = HuaweiH155(address, "admin", password)
                     adapter.model = model_name
+                    adapter.security_template_path=os.path.join(ROOT,"netpro-security-macfilter-template.json")
                 elif entry["familyId"] == "zte-cpe-ont":
                     adapter = ZteAdapter(address, username, password, model_name, entry["authType"])
                 elif entry["familyId"] == "huawei-ont-ftth":
@@ -1312,19 +1313,21 @@ class Handler(BaseHTTPRequestHandler):
                         try:
                             result=(adapter.set_blocked_many(macs,action=="device.block")
                                     if hasattr(adapter,"set_blocked_many") else adapter.set_blocked(macs[0],action=="device.block"))
-                            log("device %s verified agent=%s macs=%s path=%s shape=%s targets=%s deviceGone=%s securityError=%s" % (
+                            log("device %s verified agent=%s macs=%s path=%s shape=%s targets=%s deviceGone=%s securityError=%s securityStatus=%s schemaKeys=%s" % (
                                 action,VERSION,",".join(str(m) for m in macs),
                                 result.get("blockPath") if isinstance(result,dict) else "--",
                                 result.get("payloadShape") if isinstance(result,dict) else "--",
                                 ",".join(str(i) for i in (result.get("targetIndexes") or [])) if isinstance(result,dict) else "--",
                                 result.get("deviceGone") if isinstance(result,dict) else "--",
-                                result.get("securityError") if isinstance(result,dict) else "--"))
+                                result.get("securityError") if isinstance(result,dict) else "--",
+                                result.get("securityStatus") if isinstance(result,dict) else "--",
+                                ",".join(result.get("securitySchemaKeys") or []) if isinstance(result,dict) else "--"))
                         except ModemError as e:
                             # Applied-but-unverified is NOT a failure: the write
                             # was sent, only the read-back could not confirm it
                             # (session-token codes 125001/125002/125003 after the
                             # WLAN restart). Report applied, never "تعذر الحظر".
-                            log("device %s failed agent=%s macs=%s code=%s securityError=%s schemaKeys=%s" % (action,VERSION,",".join(str(m) for m in macs),getattr(e,"code","modem_error"),getattr(e,"security_error","--"),",".join(getattr(e,"schema_keys",None) or [])))
+                            log("device %s failed agent=%s macs=%s code=%s securityError=%s securityStatus=%s schemaKeys=%s" % (action,VERSION,",".join(str(m) for m in macs),getattr(e,"code","modem_error"),getattr(e,"security_error","--"),getattr(e,"security_status","--"),",".join(getattr(e,"schema_keys",None) or [])))
                             if getattr(e,"code","") in ("verify_pending","modem_125001","modem_125002","modem_125003"):
                                 threading.Thread(target=auto_reconnect_modem,daemon=True).start()
                                 return self.send_json(200,{"ok":True,"result":{"verified":False,"applied":True,"agentVersion":VERSION,"macs":macs,"code":getattr(e,"code","")},
