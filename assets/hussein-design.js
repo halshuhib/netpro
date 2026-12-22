@@ -219,7 +219,9 @@ window.netproConfirm=function(title,message,confirmLabel,danger){
   .then(function(v){return v!==null;});};
 window.netproAlert=function(title,message){
  var text=dedupeNextStep(arabicUserMessage(message));
- var isErr=/تعذر|فشل|خطأ|رفض|غير متوفر|يرجى|تحقق|ممتلئة|عذراً|انتهت|غير صحيح|مرفوض|غير مدعوم|يلزم|أدخل|أكمل/.test(text);
+ var isAppliedInfo=/أُرسل (الحظر|فك الحظر|طلب|الأمر)|طُبّق (الحظر|فك الحظر|على المودم)|تُحقق تلقائيًا|تم التنفيذ|حُفظت|فُعّلت|شُغّلت|أُوقفت|غُيّرت/.test(text);
+ var isHardErr=/تعذر|فشل|خطأ|رفض|غير متوفر|يرجى|ممتلئة|عذراً|انتهت|غير صحيح|مرفوض|غير مدعوم|يلزم|أدخل|أكمل/.test(text);
+ var isErr=isHardErr||(!isAppliedInfo&&/تحقق/.test(text));
  var info=isErr?classifyNetproError(text):null;
  if(info&&text.indexOf("الخطوة التالية")<0)text=text+"\n\nالخطوة التالية: "+info.next;
  return netproModal({title:title,message:text,confirmLabel:"حسنًا",hideCancel:true,errorCode:info?info.code:""});};
@@ -767,11 +769,18 @@ window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-b
   npRecordAction({title:label,status:verified?"verified":"pending",
    steps:["1) ✓ الوسيط المحلي استقبل الأمر","2) ✓ أُرسل الأمر إلى المودم",verified?"3) ✓ تُحقق بالقراءة الراجعة من المودم":"3) ⏳ بانتظار عودة الواي فاي والتحقق التلقائي"],
    detail:j.message||""});
-  toast(j.message||((j.result&&j.result.verified===false)?"طُبّق على المودم ولم يُتحقق منه بعد؛ حدّث الأجهزة بعد قليل":"تم التنفيذ على المودم وتُحقق منه"));
-  var tries=0;var again=function(){return refreshServices(false).catch(function(){
-   if(++tries<10)return new Promise(function(r){setTimeout(r,3000)}).then(again);
-   toast("الوسيط يعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل للتحقق");});};
-  return again();})
+  toast(j.message||(verified?"تم التنفيذ على المودم وتُحقق منه":"أُرسل "+(blocked?"الحظر":"فك الحظر")+" إلى المودم، وجارٍ التحقق تلقائيًا بعد عودة الشبكة"));
+  var tries=0;var again=function(){return refreshServices(false).then(function(){
+   if(verified)return;
+   var d=((state&&state.devices)||[]).filter(function(x){return x.mac===mac})[0];
+   if(d&&!!d.blocked===!!blocked){
+    npRecordAction({title:label,status:"verified",steps:["1) ✓ الوسيط أعاد الاتصال","2) ✓ تُحقق تلقائيًا من قائمة المودم"],detail:blocked?"الجهاز محظور الآن فعليًا على المودم":"فُك حظر الجهاز الآن فعليًا على المودم"});
+    toast(blocked?"تُحقق تلقائيًا: الجهاز محظور الآن فعليًا على المودم":"تُحقق تلقائيًا: فُك حظر الجهاز الآن فعليًا على المودم");return;}
+   if(++tries<18)return new Promise(function(r){setTimeout(r,3500)}).then(again);
+  }).catch(function(){
+   if(++tries<18)return new Promise(function(r){setTimeout(r,3500)}).then(again);
+   toast("الوسيط يعيد الربط تلقائيًا؛ انتظر لحظات وسيظهر التحديث");});};
+  return verified?again():setTimeout(again,3500);})
  .catch(function(e){
   var applied=/أُرسل|verify_pending|125001|125002|125003/.test(String(e.code||"")+" "+String(e.message||""));
   npRecordAction({title:label,status:applied?"pending":"error",
@@ -3192,7 +3201,7 @@ window.openSubscriberManager=function(btn){
   showAdminTab("tab-subscribers",document.querySelectorAll(".admin-tab-btn")[1]);},120);};
 window.loadAdmin=loadAdmin;window.planSettings=planSettings;
 document.addEventListener("DOMContentLoaded",function(){
- injectSubscriberManager();renderAllServices("");
+ injectSubscriberManager();renderAllServices("");renderActionLog();
  var _ss=window.showScreen;
  window.showScreen=function(id,btn){
   if(id!=="s11")restoreServiceTool();
