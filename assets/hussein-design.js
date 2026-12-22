@@ -797,9 +797,9 @@ window.toggleBlockMac=async function(mac,blocked,btn){if(!guardService("device-b
  .catch(function(e){
   var applied=/أُرسل|verify_pending|125001|125002|125003/.test(String(e.code||"")+" "+String(e.message||""));
   npRecordAction({title:label,status:applied?"pending":"error",
-   steps:["1) ✓ الوسيط المحلي استقبل الأمر",applied?"2) ✓ أُرسل الأمر وأعاد المودم تشغيل الواي فاي":"2) ✕ رفض المودم أو تعذر الإرسال",applied?"3) ⏳ يتحقق النظام تلقائيًا عند عودة الشبكة":"3) ✕ لم يُتحقق من التغيير"],
+   steps:["1) ✓ الوسيط المحلي استقبل الأمر",applied?"2) ⏳ أُرسل الطلب ولم يثبت بالقراءة الراجعة بعد":"2) ✕ رفض المودم أو تعذر الإرسال",applied?"3) ⏳ يتحقق النظام تلقائيًا عند عودة الشبكة":"3) ✕ لم يُتحقق من التغيير"],
    detail:e.message||""});
-  toast(applied?("طُبّق "+(blocked?"الحظر":"فك الحظر")+" على المودم ولم يُتحقق منه بعد؛ الوسيط يعيد الربط تلقائيًا، يتحقق النظام تلقائيًا بعد عودة الشبكة، لا تضغط الزر مرة أخرى")
+  toast(applied?("لم يثبت "+(blocked?"الحظر":"فك الحظر")+" بعد بالقراءة الراجعة من المودم، فلا يُعد منفذًا؛ حدّث الأجهزة بعد قليل للتحقق")
                :("تعذر "+(blocked?"الحظر":"فك الحظر")+": "+e.message+" — الوسيط سيعيد الربط تلقائيًا؛ حدّث الأجهزة بعد قليل قبل إعادة المحاولة"));
   var tries=0;var again=function(){return refreshServices(false).then(function(){
    var ds=((state&&state.devices)||[]).filter(function(x){return macs.indexOf(x.mac)>=0});

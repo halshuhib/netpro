@@ -131,5 +131,102 @@ class BlockFixT(unittest.TestCase):
         finally:
             release.set(); t.join(2)
 
+class SecurityFake(Fake):
+    """Firewall LAN MAC filter (security/mac-filter) + firewall switch.
+    mode: slots | container | unknown | allow | ignore"""
+    def __init__(self, mode="slots", switch="1", **kw):
+        super().__init__(**kw)
+        self.mode = mode; self.switch = switch
+        self.sec_entries = ["11:22:33:44:55:66"] if mode == "container" else []
+        self.sec_status = "1" if mode == "allow" else "2"
+        self.sec_posts = []; self.switch_posts = []
+    def __call__(self, method, path, body, headers):
+        def x(v): return 200, {"Set-Cookie": "SessionID=t", "__RequestVerificationToken": "tok2"}, v.encode()
+        if path.endswith("security/firewall-switch"):
+            if method == "POST":
+                root = ET.fromstring(body)
+                self.switch_posts.append({c.tag: c.text for c in root})
+                self.switch = root.findtext("firewallmacfilterswitch") or self.switch
+                return x("<response>OK</response>")
+            return x("<response><FirewallMainSwitch>1</FirewallMainSwitch>"
+                     "<FirewallIPFilterSwitch>1</FirewallIPFilterSwitch>"
+                     "<firewallmacfilterswitch>%s</firewallmacfilterswitch></response>" % self.switch)
+        if path.endswith("security/mac-filter"):
+            if method == "POST":
+                root = ET.fromstring(body)
+                self.sec_posts.append(body.decode())
+                if self.mode != "ignore":
+                    self.sec_status = root.findtext("MacFilterStatus") or self.sec_status
+                    if self.mode == "container":
+                        self.sec_entries = [e.findtext("MacAddress") for e in
+                                            root.findall("./MacFilters/MacFilter")]
+                    else:
+                        self.sec_entries = [root.findtext("MacFilterMac%d" % i) for i in range(10)
+                                            if root.findtext("MacFilterMac%d" % i)]
+                return x("<response>OK</response>")
+            if self.mode == "unknown":
+                return x("<response><SomethingElse>1</SomethingElse></response>")
+            if self.mode == "container":
+                rows = "".join("<MacFilter><ID>%d</ID><MacAddress>%s</MacAddress>"
+                               "<HostName>old</HostName></MacFilter>" % (i + 1, m)
+                               for i, m in enumerate(self.sec_entries))
+                return x("<response><MacFilterStatus>%s</MacFilterStatus>"
+                         "<MacFilters>%s</MacFilters></response>" % (self.sec_status, rows))
+            slots = "".join("<MacFilterMac%d>%s</MacFilterMac%d>" % (i, m, i)
+                            for i, m in enumerate(self.sec_entries))
+            slots += "".join("<MacFilterMac%d></MacFilterMac%d>" % (i, i)
+                             for i in range(len(self.sec_entries), 10))
+            return x("<response><MacFilterStatus>%s</MacFilterStatus>%s</response>"
+                     % (self.sec_status, slots))
+        return super().__call__(method, path, body, headers)
+
+class SecurityBlockT(unittest.TestCase):
+    def test_security_slots_block_first_no_wlan_write(self):
+        f = SecurityFake(); a = adapter(f)
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(r["blockPath"], "security/mac-filter")
+        self.assertEqual(f.sec_entries, [MAC]); self.assertEqual(f.posts, [])
+        self.assertIn(MAC, a.mac_filter()["blocked"])
+        r = a.set_blocked(MAC, False, verify_secs=5)
+        self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [])
+        self.assertNotIn(MAC, a.mac_filter()["blocked"])
+
+    def test_security_container_preserves_existing_entries(self):
+        f = SecurityFake(mode="container"); a = adapter(f)
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(f.sec_entries, ["11:22:33:44:55:66", MAC])
+        self.assertIn("<ID>2</ID>", f.sec_posts[0])
+
+    def test_unknown_security_schema_falls_back_to_wlan(self):
+        f = SecurityFake(mode="unknown"); a = adapter(f)
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(r["securityError"], "security_mac_filter_schema")
+        self.assertEqual(f.sec_posts, []); self.assertEqual(f.lists["1"], [MAC])
+
+    def test_allow_mode_never_flipped_falls_back_to_wlan(self):
+        f = SecurityFake(mode="allow"); f.sec_entries = ["11:22:33:44:55:66"]
+        a = adapter(f)
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(f.sec_posts, []); self.assertEqual(f.sec_status, "1")
+        self.assertEqual(f.lists["1"], [MAC])
+
+    def test_security_silent_ignore_falls_back_to_wlan(self):
+        f = SecurityFake(mode="ignore"); a = adapter(f)
+        r = a.set_blocked(MAC, True, verify_secs=3)
+        self.assertTrue(r["verified"])
+        self.assertEqual(r["securityError"], "security_verify_pending")
+        self.assertEqual(f.lists["1"], [MAC])
+
+    def test_firewall_mac_switch_turned_on_preserving_others(self):
+        f = SecurityFake(switch="0"); a = adapter(f)
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"]); self.assertEqual(r["firewallMacSwitch"], "turned-on")
+        self.assertEqual(f.switch_posts[0]["FirewallIPFilterSwitch"], "1")
+        self.assertEqual(f.switch_posts[0]["firewallmacfilterswitch"], "1")
+
 if __name__ == "__main__":
     unittest.main()
