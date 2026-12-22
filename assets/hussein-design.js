@@ -2733,7 +2733,7 @@ window.choosePlan=async function(plan){
 var SERVICE_TARGETS={
  "ping-dns":["s1","freeToolResult","الفحص والسرعة","📡"],
  "coverage":["s1","freeToolResult","الفحص والسرعة","📶"],
- "modem-guides":["s5","modemWizard","الفحص والسرعة","📘"],
+ "modem-guides":["s1","freeToolResult","الفحص والسرعة","📘"],
  "speed-test":["s3","paidSpeedResult","الفحص والسرعة","🚀"],
  "speed-history":["s3","speedHistoryList","الفحص والسرعة","📈"],
  "security-check":["s3","plusSecurity","الفحص والسرعة","🛡️"],
@@ -2742,7 +2742,7 @@ var SERVICE_TARGETS={
  "device-block":["s4","devicesBody","الأجهزة والرقابة","⛔"],
  "parental-schedule":["s4","scheduleTarget","الأجهزة والرقابة","👨‍👩‍👧‍👦"],
  "dns-sites":["s4","plusSites","الأجهزة والرقابة","🌐"],
- "screen-report":["s3","plusReport","الأجهزة والرقابة","⏱️"],
+ "screen-report":["s3","plusScreenReport","الأجهزة والرقابة","⏱️"],
  "device-groups":["s4","plusGroups","الأجهزة والرقابة","👥"],
  "device-speed-limit":["s4","plusLimits","الأجهزة والرقابة","🐢"],
  "site-time-block":["s4","plusSites","الأجهزة والرقابة","🚫"],
@@ -2757,8 +2757,8 @@ var SERVICE_TARGETS={
  "new-device-alert":["s3","plusAlerts","التنبيهات والتقارير والدعم","🔔"],
  "outage-alert":["s3","plusAlerts","التنبيهات والتقارير والدعم","📴"],
  "weekly-report":["s3","plusReport","التنبيهات والتقارير والدعم","📊"],
- "priority-support":["s3","accountCard","التنبيهات والتقارير والدعم","🎫"],
- "remote-tech":["s3","accountCard","التنبيهات والتقارير والدعم","🧑‍🔧"]};
+ "priority-support":["s3","plusPrioritySupport","التنبيهات والتقارير والدعم","🎫"],
+ "remote-tech":["s3","plusRemoteTech","التنبيهات والتقارير والدعم","🧑‍🔧"]};
 function servicePlans(id){
  var names={trial:"التجربة",basic:"الأساسية",silver:"الفضية",vip:"الذهبية VIP"};
  var out=["trial","basic","silver","vip"].filter(function(pid){
@@ -2933,6 +2933,11 @@ window.openService=function(id){
  var node=page.el?$(page.el):null;
  if(!node&&page.cardOf){var inner=$(page.cardOf);
   node=inner?inner.closest(".bg-white,.bg-slate-900")||inner.parentElement:null;}
+ if(!node&&typeof window.renderPlus==="function"){
+  try{window.renderPlus();}catch(e){}
+  node=page.el?$(page.el):null;
+  if(!node&&page.cardOf){var inner2=$(page.cardOf);
+   node=inner2?inner2.closest(".bg-white,.bg-slate-900")||inner2.parentElement:null;}}
  if(!node){
   body.innerHTML="<div class='bg-white dark:bg-slate-900 border-2 border-red-300 rounded-2xl p-6 font-bold'>تعذر تجهيز أدوات هذه الخدمة الآن؛ حدّث الصفحة وحاول مرة أخرى، وإن تكرر أبلغ الدعم.</div>";
   return showScreenByIndex("s11",9);}
@@ -2951,6 +2956,8 @@ window.openService=function(id){
  else if((id==="device-management"||id==="device-block")&&window.refreshServices)refreshServices(false);
  else if(id==="speed-history"&&window.renderSpeedHistory)renderSpeedHistory();
  else if(id==="screen-report"&&window.renderScreenReport)renderScreenReport();
+ else if(id==="weekly-report"&&window.previewWeeklyReport)previewWeeklyReport();
+ else if(id==="security-check"&&window.checkPwdStrength)checkPwdStrength();
  else if(id==="priority-support"&&window.loadMySupportTickets)loadMySupportTickets("priority");
  else if(id==="remote-tech"&&window.loadMySupportTickets)loadMySupportTickets("remote");
  else if(id==="wifi-passwords"&&window.syncPlusWifiInputs)syncPlusWifiInputs();
@@ -3171,4 +3178,17 @@ window.addEventListener('message',function(e){
   return activatePaidRequest(req);})
  .then(function(r){toast("فُعّلت الباقة في حساب المشترك فعليًا وسُجلت الفاتورة "+r.invoiceNo);return loadAdmin();})
  .catch(function(err){toast("تعذر تفعيل الاشتراك عند خطوة «"+(err._stage||"التفعيل")+"»: "+cloud().errAr(err));});});
+window.NP_BRIDGE={
+ getState:function(){return state;},
+ setServiceState:function(ss){if(state)state.serviceState=ss;},
+ esc:esc,
+ toast:toast,
+ req:req,
+ pair:pair,
+ busy:busy,
+ pickFive:pickFive,
+ download:download,
+ csvCell:csvCell,
+ renderSchedules:renderSchedules
+};
 })();

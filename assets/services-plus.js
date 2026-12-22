@@ -2,6 +2,15 @@
 // Honest labels: anything not proven on the modem shows «قيد الإثبات».
 (function(){
 "use strict";
+function B(){return window.NP_BRIDGE||{};}
+function npState(){return B().getState?B().getState():null;}
+function esc(x){return B().esc?B().esc(x):String(x==null?"":x).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]});}
+function toast(m){if(B().toast)return B().toast(m);if(window.showToast)return window.showToast(m);}
+function pair(force){return B().pair?B().pair(force):Promise.reject(new Error("الوسيط غير جاهز"));}
+function req(path,data,timeout){return B().req?B().req(path,data,timeout):Promise.reject(new Error("الوسيط غير جاهز"));}
+function busy(b,lbl){return B().busy?B().busy(b,lbl):function(){};}
+function pickFive(nets){return B().pickFive?B().pickFive(nets):(nets&&nets[1])||null;}
+function download(name,text,type){if(B().download)return B().download(name,text,type);var a=document.createElement("a");var blob=new Blob([text],{type:type||"text/plain;charset=utf-8"});var url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(url)},1500);}
 var DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 var CATS=["الأب","الأم","الابن","الابنة","ضيف","أجهزة ذكية"];
 function el(id){return document.getElementById(id)}
@@ -22,11 +31,11 @@ function readDays(prefix){
 function daysText(days){
  if(!days||!days.length||days.length===7)return "كل أيام الأسبوع";
  return days.map(function(d){return DAYS[d]}).join("، ");}
-function svcState(){return (state&&state.serviceState)||{speedLimits:[],siteRules:[],rebootSchedule:{enabled:false,time:"04:00"}}}
+function svcState(){return (npState()&&npState().serviceState)||{speedLimits:[],siteRules:[],rebootSchedule:{enabled:false,time:"04:00"}}}
 function saveRules(patch,msg){
  var body=Object.assign({},svcState(),patch);
  return pair().then(function(){return req("/api/service-rules",body,15000)})
- .then(function(j){if(state)state.serviceState=j.serviceState;toast(msg||j.message);renderPlus();return j})
+ .then(function(j){if(B().setServiceState)B().setServiceState(j.serviceState);toast(msg||j.message);renderPlus();return j})
  .catch(function(e){toast("تعذر الحفظ: "+e.message)});}
 function saveRulesList(rules,msg){
  return pair().then(function(){return req("/api/schedules",{schedules:rules},15000)})
@@ -37,7 +46,7 @@ function saveRulesList(rules,msg){
 function enhanceScheduleForm(){
  var sel=el("scheduleTarget");if(!sel||el("scheduleDays"))return;
  var grid=sel.closest(".grid");if(!grid)return;
- var wrap=document.createElement("div");wrap.className="sm:col-span-2 lg:col-span-4 space-y-3";
+ var wrap=document.createElement("div");wrap.id="scheduleDays";wrap.className="sm:col-span-2 lg:col-span-4 space-y-3";
  wrap.innerHTML="<div><span class='text-sm font-bold block mb-1.5'>أيام الأسبوع (اتركها كلها مفعلة لليومي)</span>"+
   daysHtml("sched",[0,1,2,3,4,5,6])+"</div>"+
   "<div class='grid grid-cols-1 sm:grid-cols-2 gap-3'>"+
@@ -49,15 +58,15 @@ function enhanceScheduleForm(){
  grid.appendChild(wrap);
 }
 function rebuildTargets(){
- var sel=el("scheduleTarget");if(!sel||!state)return;
- var cur=sel.value,devices=state.devices||[];
- var nets=((state.modem||{}).networks)||[];
+ var sel=el("scheduleTarget");if(!sel)return;
+ var cur=sel.value,st=npState(),devices=(st&&st.devices)||[];
+ var nets=(st&&st.modem&&st.modem.networks)||[];
  sel.innerHTML="<option value='all-wifi'>كامل الواي فاي (كل الشبكات)</option>"+
   nets.map(function(n){return "<option value='net:"+esc((n.indexes||[]).join(","))+"'>شبكة: "+esc(n.ssid)+(n.guest?" (ضيوف)":"")+"</option>"}).join("")+
   "<option value='guest'>شبكة الضيوف</option>"+
   CATS.map(function(c){return "<option value='group:"+esc(c)+"'>مجموعة: "+esc(c)+"</option>"}).join("")+
   devices.map(function(d){return "<option value='"+esc(d.mac)+"'>"+esc(d.name)+" ("+esc(d.mac)+")</option>"}).join("");
- if(cur)sel.value=cur;
+ if(cur&&sel.querySelector("option[value='"+cur.replace(/'/g,"")+"']"))sel.value=cur;
 }
 window.saveSchedule=async function(){if(!['parental-schedule','wifi-schedule','weekly-schedule'].some(function(id){return serviceAccess(id).allowed})){guardService('parental-schedule');return;}
  var target=el("scheduleTarget").value,from=el("scheduleFrom").value,to=el("scheduleTo").value;
@@ -76,14 +85,14 @@ window.saveSchedule=async function(){if(!['parental-schedule','wifi-schedule','w
  if(target==="all-wifi"&&!await netproConfirm("جدولة إيقاف كامل الواي فاي",
   "ستنقطع كل الأجهزة اللاسلكية في الفترة ("+daysText(days)+" "+from+"–"+to+")، ويفضل أن يكون كمبيوتر الوسيط موصولًا بسلك حتى يعيد التشغيل في نهاية الفترة.",
   "حفظ الجدولة",true))return;
- var rules=((state&&state.schedules)||[]).slice();rules.push(rule);
+ var rules=((npState()&&npState().schedules)||[]).slice();rules.push(rule);
  saveRulesList(rules,"حُفظت الجدولة: "+label+" — "+daysText(days)+" من "+from+" إلى "+to+". التنفيذ على المودم قيد الإثبات حتى تراه فعليًا.");};
 window.renderSchedules=function(){
  var host=el("scheduleList");
  if(!host){var cardEl=el("scheduleTarget");if(!cardEl)return;
   host=document.createElement("div");host.id="scheduleList";host.className="mt-4 space-y-2 text-sm";
   var parent=cardEl.closest(".bg-white,.dark\\:bg-slate-900");if(parent)parent.appendChild(host);}
- var rules=(state&&state.schedules)||[];
+ var rules=(npState()&&npState().schedules)||[];
  host.innerHTML=rules.length?rules.map(function(r,i){
   var who=r.target==="all-wifi"?"كامل الواي فاي":r.target==="guest"?"شبكة الضيوف":
    r.target==="group"?"مجموعة "+(r.category||"--"):r.target==="network"?"شبكة واحدة":(r.mac||"--");
@@ -95,7 +104,7 @@ window.renderSchedules=function(){
   "<button onclick='deleteSchedule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>حذف الفترة</button></span></div>";
  }).join(""):"<p class='text-slate-500'>لا فترات جدولة محفوظة بعد.</p>";};
 window.toggleSchedule=function(i){if(!['parental-schedule','wifi-schedule','weekly-schedule'].some(function(id){return serviceAccess(id).allowed})){guardService('parental-schedule');return;}
- var rules=((state&&state.schedules)||[]).slice();if(!rules[i])return;
+ var rules=((npState()&&npState().schedules)||[]).slice();if(!rules[i])return;
  rules[i]=Object.assign({},rules[i],{enabled:rules[i].enabled===false,lastApplied:""});
  saveRulesList(rules,rules[i].enabled?"فُعّلت فترة الجدولة":"أُوقفت فترة الجدولة مؤقتًا دون حذفها");};
 
@@ -104,7 +113,7 @@ var PRAYERS=[["الفجر","04:30"],["الظهر","12:00"],["العصر","15:15"
 window.savePrayerRules=async function(){if(!guardService('prayer-study'))return;
  var dur=Math.max(5,Math.min(120,+el("prayerDur").value||20));
  var target=el("prayerTarget").value;
- var rules=((state&&state.schedules)||[]).filter(function(r){return r.kind!=="prayer"});
+ var rules=((npState()&&npState().schedules)||[]).filter(function(r){return r.kind!=="prayer"});
  PRAYERS.forEach(function(p,i){
   var t=el("prayer"+i)&&el("prayer"+i).value;if(!t||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))return;
   var end=new Date("2000-01-01T"+t+":00");if(isNaN(end))return;end.setMinutes(end.getMinutes()+dur);
@@ -122,7 +131,7 @@ window.savePrayerRules=async function(){if(!guardService('prayer-study'))return;
  saveRulesList(rules,"حُفظت فترات الصلوات الخمس ("+dur+" دقيقة لكل صلاة) بالمواقيت التي ضبطتها.");};
 window.clearPrayerRules=async function(){if(!guardService('prayer-study'))return;
  if(!await netproConfirm("إلغاء فترات الصلوات","حذف فترات إيقاف الصلوات الخمس المحفوظة؟","حذف الفترات",true))return;
- saveRulesList(((state&&state.schedules)||[]).filter(function(r){return r.kind!=="prayer"}),
+ saveRulesList(((npState()&&npState().schedules)||[]).filter(function(r){return r.kind!=="prayer"}),
   "حُذفت فترات الصلوات؛ بقية الجدولة كما هي.");};
 
 /* ---------- ready modes ---------- */
@@ -139,14 +148,14 @@ window.applyMode=async function(mode){if(!guardService('ready-modes'))return;
   .then(function(j){toast(j.message);return refreshServices(false)})
   .catch(function(e){toast("تعذر تشغيل الضيوف: "+e.message+" — قيد الإثبات على مودمك")});return;}
  if(!await netproConfirm(p.label,"إضافة "+p.label+" كفترة جدولة يومية "+p.from+"–"+p.to+"؟ يمكنك تعديلها أو حذفها من قائمة الجدولة بعدها.","تفعيل الوضع"))return;
- var rules=((state&&state.schedules)||[]).slice();
+ var rules=((npState()&&npState().schedules)||[]).slice();
  rules.push({id:Date.now().toString(36),label:p.label,kind:p.kind,days:[0,1,2,3,4,5,6],
   from:p.from,to:p.to,enabled:true,target:p.target,mac:"",category:p.category||"",indexes:[]});
  saveRulesList(rules,"فُعّل "+p.label+" كجدولة يومية "+p.from+"–"+p.to+"؛ عدّل أوقاته من الجدولة متى شئت.");};
 
 /* ---------- groups ---------- */
 window.groupAction=async function(cat,blocked){if(!guardService('device-groups'))return;
- var macs=((state&&state.devices)||[]).filter(function(d){return d.category===cat}).map(function(d){return d.mac});
+ var macs=((npState()&&npState().devices)||[]).filter(function(d){return d.category===cat}).map(function(d){return d.mac});
  if(!macs.length){toast("لا أجهزة مصنفة في مجموعة «"+cat+"» بعد؛ صنّفها من جدول الأجهزة أولًا");return}
  if(!await netproConfirm((blocked?"حظر":"فك حظر")+" مجموعة "+cat,
   (blocked?"حظر":"فك حظر")+" كل أجهزة مجموعة «"+cat+"» ("+macs.length+" جهاز)؟ يُطبق على شبكة كل جهاز فقط، وقد يعيد المودم تشغيل الواي فاي ثواني مع كل جهاز ثم يعود ويعيد NetPro الربط تلقائيًا دون تدخلك.",
@@ -164,7 +173,7 @@ window.saveSpeedLimit=function(){if(!guardService('device-speed-limit'))return;
  var mac=el("slDevice").value,down=+el("slDown").value||0,up=+el("slUp").value||0;
  if(!mac){toast("اختر جهازًا حقيقيًا من القائمة");return}
  if(down<=0&&up<=0){toast("أدخل حد تنزيل أو رفع أكبر من صفر");return}
- var dev=((state&&state.devices)||[]).filter(function(d){return d.mac===mac})[0];
+ var dev=((npState()&&npState().devices)||[]).filter(function(d){return d.mac===mac})[0];
  var list=(svcState().speedLimits||[]).filter(function(r){return r.mac!==mac});
  list.push({mac:mac,name:dev?dev.name:mac,downMbps:down,upMbps:up});
  saveRules({speedLimits:list},"حُفظ حد سرعة "+(dev?dev.name:mac)+": تنزيل "+down+" / رفع "+up+" Mbps — قيد الإثبات على المودم، لن يُدّعى تطبيقه قبل إثباته حيًا.");};
@@ -202,7 +211,7 @@ window.saveRebootSchedule=function(){if(!guardService('modem-reboot'))return;
 
 /* ---------- wifi passwords + guest toggle ---------- */
 function netByKind(kind){
- var nets=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return !n.guest});
+ var nets=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return !n.guest});
  if(kind==="24")return nets[0]||null;
  return (typeof pickFive==="function"?pickFive(nets):nets[1])||null;}
 window.saveWifiPassword=async function(kind){if(!guardService('wifi-passwords'))return;
@@ -218,7 +227,7 @@ window.saveWifiPassword=async function(kind){if(!guardService('wifi-passwords'))
   return refreshServices(false);})
  .catch(function(e){toast("تعذر تغيير كلمة المرور: "+e.message)});};
 window.toggleGuestNet=async function(btn){if(!guardService('guest-qr'))return;
- var guest=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return n.guest})[0];
+ var guest=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return n.guest})[0];
  if(!guest){toast("اربط المودم أولًا؛ لم تظهر شبكة ضيوف منه");return}
  var target=!guest.enabled;
  if(!await netproConfirm((target?"تشغيل":"إيقاف")+" شبكة الضيوف",
@@ -269,7 +278,7 @@ window.checkAlertsNow=function(btn){if(!['new-device-alert','outage-alert'].some
   return refreshServices(false);})
  .catch(function(e){toast("تعذر فحص التنبيهات: "+e.message)}).finally(done);};
 function alertsHtml(){
- var all=((state&&state.dashboard&&state.dashboard.alerts)||[]).slice().reverse();
+ var all=((npState()&&npState().dashboard&&npState().dashboard.alerts)||[]).slice().reverse();
  var list=_alertsFilter==="all"?all:all.filter(function(a){
   if(_alertsFilter==="outage")return a.kind==="outage"||a.kind==="back";
   return a.kind===_alertsFilter;});
@@ -285,12 +294,12 @@ function alertsHtml(){
 function parseAnyDate(v){if(!v)return NaN;var t=new Date(v).getTime();return isNaN(t)?NaN:t;}
 function fmtMins(m){m=Math.max(0,Math.round(+m||0));var h=Math.floor(m/60),mm=m%60;return h?(h+" س "+mm+" د"):(mm+" د");}
 function computePresenceStats(){
- var pres=(state&&state.dashboard&&state.dashboard.presence)||{};
+ var pres=(npState()&&npState().dashboard&&npState().dashboard.presence)||{};
  var now=new Date(),todayStr=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
  var days7=[];for(var i=0;i<7;i++){var d=new Date(now.getTime()-i*864e5);
   days7.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"));}
  var byMac={};
- var devMap={};((state&&state.devices)||[]).forEach(function(d){devMap[d.mac]=d;});
+ var devMap={};((npState()&&npState().devices)||[]).forEach(function(d){devMap[d.mac]=d;});
  var names=(svcState().deviceNames)||{};
  days7.forEach(function(dk){
   var day=pres[dk];if(!day||typeof day!=="object")return;
@@ -324,16 +333,37 @@ window.exportScreenReportCsv=function(){if(!guardService('screen-report'))return
  toast("نُزّل تقرير وقت الشاشة/الاتصال CSV");};
 function buildWeeklySummary(){
  var hist=[];try{hist=JSON.parse(localStorage.getItem("netpro-speed-history-v1")||"[]")}catch(e){}
- var agentHist=(state&&state.dashboard&&state.dashboard.speedHistory)||[];
+ var agentHist=(npState()&&npState().dashboard&&npState().dashboard.speedHistory)||[];
  var seen={};
  hist=hist.concat(agentHist).filter(function(r){if(!r)return false;var k=(r.isoAt||r.at||"")+"|"+r.down+"|"+r.up;if(seen[k])return false;seen[k]=1;return true;});
  var week=hist.filter(function(r){var t=parseAnyDate(r.isoAt||r.at);return !isNaN(t)&&Date.now()-t<7*864e5});
- var alerts=((state&&state.dashboard&&state.dashboard.alerts)||[])
+ var alerts=((npState()&&npState().dashboard&&npState().dashboard.alerts)||[])
   .filter(function(a){var t=parseAnyDate(a.at);return !isNaN(t)&&Date.now()-t<7*864e5});
- var devices=(state&&state.devices)||[],pres=computePresenceStats();
+ var devices=(npState()&&npState().devices)||[],pres=computePresenceStats();
  var avg=function(k){return week.length?Math.round(week.reduce(function(n,r){return n+(+r[k]||0)},0)/week.length*10)/10:null};
  var maxDown=week.length?Math.max.apply(null,week.map(function(r){return +r.down||0})):null;
  return {week:week,alerts:alerts,devices:devices,pres:pres,avgDown:avg("down"),avgUp:avg("up"),avgPing:avg("ping"),maxDown:maxDown};}
+function buildWeeklyLines(){
+ var s=buildWeeklySummary();
+ var topDev=s.pres.rows[0]?(s.pres.rows[0].name+" ("+fmtMins(s.pres.rows[0].week)+")"):"--";
+ return ["تقرير NetPro الأسبوعي — "+new Date().toLocaleString("ar-SA-u-nu-latn"),
+  "قياسات سرعة هذا الأسبوع: "+s.week.length+(s.week.length?" — متوسط تنزيل "+s.avgDown+" / رفع "+s.avgUp+" Mbps (ذروة "+s.maxDown+" Mbps) / استجابة "+s.avgPing+" ms":" (شغّل فحص السرعة ليبدأ التقرير)"),
+  "أجهزة ظاهرة الآن: "+s.devices.length+" — محظورة: "+s.devices.filter(function(d){return d.blocked}).length,
+  "أكثر جهاز ظهورًا (مرصودًا): "+topDev,
+  "تنبيهات الأسبوع: "+s.alerts.length+" (جديد: "+s.alerts.filter(function(a){return a.kind==="new-device"}).length+
+   "، انقطاع: "+s.alerts.filter(function(a){return a.kind==="outage"}).length+
+   "، عودة: "+s.alerts.filter(function(a){return a.kind==="back"}).length+")",
+  "فترات جدولة محفوظة: "+(((npState()&&npState().schedules)||[]).length),
+  "ملاحظة صادقة: استهلاك البيانات بالجيجابايت لكل جهاز لا يعرضه المودم بعد، فيظهر -- لا أرقامًا وهمية."];}
+window.previewWeeklyReport=function(){
+ var host=el("weeklyReportOut");if(!host)return;
+ host.innerHTML=buildWeeklyLines().map(function(l){return "<div class='py-1 border-b border-slate-100 dark:border-slate-800 last:border-0'>"+esc(l)+"</div>"}).join("");};
+window.checkWifiPwdField=function(inpId,outId){
+ var i=el(inpId),o=el(outId);if(!i||!o)return;var v=i.value;
+ if(!v){o.textContent="8 إلى 63 حرفًا";return;}
+ var sc=0;if(v.length>=8)sc++;if(v.length>=12)sc++;if(/[a-z]/.test(v)&&/[A-Z]/.test(v))sc++;if(/\d/.test(v))sc++;if(/[^A-Za-z0-9]/.test(v))sc++;
+ if(/^(123|password|admin|qwerty)/i.test(v))sc=Math.min(sc,1);
+ o.textContent="القوة: "+["ضعيفة جدًا","ضعيفة","متوسطة","جيدة","قوية","قوية جدًا"][sc]+" ("+v.length+"/63 حرفًا)";};
 window.weeklyReport=function(){if(!['screen-report','weekly-report'].some(function(id){return serviceAccess(id).allowed})){guardService('weekly-report');return;}
  var s=buildWeeklySummary();
  var topDev=s.pres.rows[0]?(s.pres.rows[0].name+" ("+fmtMins(s.pres.rows[0].week)+")"):"--";
@@ -344,7 +374,7 @@ window.weeklyReport=function(){if(!['screen-report','weekly-report'].some(functi
   "تنبيهات الأسبوع: "+s.alerts.length+" (جديد: "+s.alerts.filter(function(a){return a.kind==="new-device"}).length+
    "، انقطاع: "+s.alerts.filter(function(a){return a.kind==="outage"}).length+
    "، عودة: "+s.alerts.filter(function(a){return a.kind==="back"}).length+")",
-  "فترات جدولة محفوظة: "+(((state&&state.schedules)||[]).length),
+  "فترات جدولة محفوظة: "+(((npState()&&npState().schedules)||[]).length),
   "ملاحظة صادقة: استهلاك البيانات بالجيجابايت لكل جهاز لا يعرضه المودم بعد، فيظهر -- لا أرقامًا وهمية."];
  var host=el("weeklyReportOut");
  if(host)host.innerHTML=lines.map(function(l){return "<div class='py-1'>"+esc(l)+"</div>"}).join("");
@@ -363,11 +393,11 @@ window.weeklyReportCsv=function(){if(!guardService('weekly-report'))return;
   ["أجهزة محظورة",s.devices.filter(function(d){return d.blocked}).length],
   ["تنبيهات أجهزة جديدة",s.alerts.filter(function(a){return a.kind==="new-device"}).length],
   ["تنبيهات انقطاع",s.alerts.filter(function(a){return a.kind==="outage"}).length],
-  ["فترات جدولة محفوظة",((state&&state.schedules)||[]).length]];
+  ["فترات جدولة محفوظة",((npState()&&npState().schedules)||[]).length]];
  download("netpro-weekly-report.csv","\ufeff"+rows.map(function(r){return r.map(escCsv).join(",")}).join("\n"),"text/csv;charset=utf-8");
  toast("نُزّل التقرير الأسبوعي CSV");};
 window.securityCheck=function(){if(!guardService('security-check'))return;
- var nets=((state&&state.modem&&state.modem.networks)||[]);
+ var nets=((npState()&&npState().modem&&npState().modem.networks)||[]);
  var out=[],score=100;
  if(!nets.length){score=null;out.push("اربط المودم أولًا لفحص شبكاته الحقيقية وحساب درجة الأمان.");}
  else{
@@ -380,7 +410,7 @@ window.securityCheck=function(){if(!guardService('security-check'))return;
    else out.push("✓ «"+n.ssid+"» محمية بـ"+mode+(n.enabled?" وتعمل الآن":" وموقوفة")+".");
    if(n.guest&&n.enabled){score-=5;out.push("ℹ️ شبكة الضيوف «"+n.ssid+"» مفعلة الآن — أوقفها بعد مغادرة الضيوف.");}
    if(n.broadcast===false)out.push("«"+n.ssid+"» مخفية البث.");});
-  if(state&&state.agentRunning)out.push("✅ الوسيط المحلي يعمل بربط 127.0.0.1 ومقيّد بالأصل (CORS).");
+  if(npState()&&npState().agentRunning)out.push("✅ الوسيط المحلي يعمل بربط 127.0.0.1 ومقيّد بالأصل (CORS).");
   score=Math.max(0,Math.min(100,score));}
  var host=el("securityOut");
  if(host){var badge=score==null?"":("<div class='mb-2 inline-block px-4 py-1.5 rounded-full font-black text-sm "+(score>=80?"bg-emerald-100 text-emerald-800":score>=50?"bg-amber-100 text-amber-800":"bg-red-100 text-red-800")+"'>درجة أمان الشبكة: "+score+" / 100</div>");
@@ -440,7 +470,7 @@ window.addStudyExamPreset=function(kind){if(!guardService('prayer-study'))return
  else if(target.indexOf("group:")===0){rule.target="group";rule.category=target.slice(6);}
  else if(target.indexOf("net:")===0){rule.target="network";rule.indexes=target.slice(4).split(",").filter(Boolean);}
  else rule.mac=target;
- var rules=((state&&state.schedules)||[]).slice();rules.push(rule);
+ var rules=((npState()&&npState().schedules)||[]).slice();rules.push(rule);
  saveRulesList(rules,"أُضيفت "+rule.label+" ("+rule.from+"–"+rule.to+") للهدف المحدد");};
 window.copyDnsValue=function(val,label){
  var done=function(){toast("نُسخ "+label+": "+val)};
@@ -453,12 +483,12 @@ window.quickScheduleGroup=function(cat){
  if(window.openService)openService('weekly-schedule');
  setTimeout(function(){var sel=el("scheduleTarget");if(sel&&sel.querySelector("option[value='group:"+cat+"']"))sel.value="group:"+cat;},80);};
 window.syncPlusWifiInputs=function(){
- var nets=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return !n.guest});
+ var nets=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return !n.guest});
  var five=typeof pickFive==="function"?pickFive(nets):nets[1];
  if(nets[0]&&el("plusWifi24Name")&&document.activeElement!==el("plusWifi24Name"))el("plusWifi24Name").value=nets[0].ssid||"";
  if(five&&el("plusWifi5Name")&&document.activeElement!==el("plusWifi5Name"))el("plusWifi5Name").value=five.ssid||"";};
 window.savePlusWifiNames=async function(btn){if(!guardService('wifi-passwords'))return;
- var nets=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return !n.guest});
+ var nets=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return !n.guest});
  if(!nets.length){toast("اربط المودم أولًا لتغيير أسماء الشبكات");return}
  var five=typeof pickFive==="function"?pickFive(nets):nets[1];
  var n24=el("plusWifi24Name")?el("plusWifi24Name").value.trim():"";
@@ -480,7 +510,7 @@ window.renderWeeklyTimetable=function(){
  if(!host){var st=el("scheduleTarget");if(!st)return;var cardEl=st.closest(".bg-white,.bg-slate-900");if(!cardEl)return;
   host=document.createElement("div");host.id="plusWeeklyTimetable";host.className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700";
   cardEl.appendChild(host);}
- var rules=((state&&state.schedules)||[]).filter(function(r){return r.enabled!==false});
+ var rules=((npState()&&npState().schedules)||[]).filter(function(r){return r.enabled!==false});
  if(!rules.length){host.innerHTML="<p class='text-xs text-slate-500'>الجدول الأسبوعي فارغ حاليًا — أضف فترة أعلاه لتظهر عبر الأيام السبعة.</p>";return}
  host.innerHTML="<h4 class='font-bold text-sm mb-2'>🗓️ الجدول الأسبوعي المرئي (الفترات المفعلة)</h4>"+
   "<div class='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2 text-xs'>"+
@@ -512,11 +542,11 @@ window.filterDevicesTable=function(){
 
 /* ---------- priority support & remote tech booking ---------- */
 function diagSnapshot(){
- var m=(state&&state.modem)||{};
+ var m=(npState()&&npState().modem)||{};
  return "إصدار الصفحة: "+(window.__NP_PAGE_VERSION||"--")+
-  " | الوسيط: "+(state&&state.agentRunning?("يعمل v"+(state.version||"")):"غير متصل")+
+  " | الوسيط: "+(npState()&&npState().agentRunning?("يعمل v"+(npState().version||"")):"غير متصل")+
   " | المودم: "+(m.model||"غير مربوط")+
-  " | أجهزة: "+(((state&&state.devices)||[]).length)+
+  " | أجهزة: "+(((npState()&&npState().devices)||[]).length)+
   " | متصفح: "+navigator.userAgent.slice(0,80);}
 window.submitPriorityTicket=function(btn){if(!guardService('priority-support'))return;
  var cat=el("psCat").value,urg=el("psUrgency").value,msg=el("psMessage").value.trim();
@@ -542,7 +572,7 @@ window.submitRemoteTech=function(btn){if(!guardService('remote-tech'))return;
  .catch(function(e){toast("تعذر إرسال الطلب: "+(e.message||e))}).finally(done);};
 window.loadMySupportTickets=function(kind){
  var host=el(kind==="remote"?"rtList":"psList");if(!host)return;
- var m=(state&&state.modem)||{};
+ var m=(npState()&&npState().modem)||{};
  if(kind==="remote"&&el("rtModel")&&!el("rtModel").value&&m.model)el("rtModel").value=m.model;
  if(kind==="remote"&&el("rtPhone")&&!el("rtPhone").value&&window._mySub)el("rtPhone").value=window._mySub.phone||window._mySub.mobile||"";
  var u=null;try{u=window.NetProCloud&&NetProCloud.ready?NetProCloud.currentUser():null}catch(e){}
@@ -556,7 +586,7 @@ window.loadMySupportTickets=function(kind){
 
 /* ---------- panels ---------- */
 function deviceOptions(){
- return ((state&&state.devices)||[]).map(function(d){
+ return ((npState()&&npState().devices)||[]).map(function(d){
   return "<option value='"+esc(d.mac)+"'>"+esc(d.name)+" ("+esc(d.mac)+")</option>"}).join("");}
 function enhanceExistingCards(){
  // Local QR button next to modem QR button
@@ -709,9 +739,11 @@ function renderPlus(){
    inp("plusWifi5Name","اسم شبكة 5GHz الجديد","text","","placeholder='Home_WiFi_5G'")+"</div>"+
    "<div>"+btn("حفظ أسماء الشبكات على المودم","savePlusWifiNames(this)","bg-brand-700 hover:bg-brand-800 text-white")+"</div>"+
    "<div class='border-t pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4'>"+
-   "<div class='space-y-2'>"+inp("wifi24Pwd","كلمة مرور 2.4GHz الجديدة","password","","autocomplete='new-password'")+
+   "<div class='space-y-2'><div class='relative'>"+inp("wifi24Pwd","كلمة مرور 2.4GHz الجديدة","password","","autocomplete='new-password' oninput=\"checkWifiPwdField('wifi24Pwd','wifi24PwdStr')\"")+
+   "<button type='button' onclick=\"if(window.togglePwd)togglePwd('wifi24Pwd',this)\" class='absolute left-3 bottom-2.5 text-xs font-bold text-brand-700 dark:text-sky-400'>إظهار</button></div><div id='wifi24PwdStr' class='text-xs text-slate-500'>8 إلى 63 حرفًا</div>"+
    btn("تغيير كلمة مرور 2.4GHz","saveWifiPassword('24')")+"</div>"+
-   "<div class='space-y-2'>"+inp("wifi5Pwd","كلمة مرور 5GHz الجديدة","password","","autocomplete='new-password'")+
+   "<div class='space-y-2'><div class='relative'>"+inp("wifi5Pwd","كلمة مرور 5GHz الجديدة","password","","autocomplete='new-password' oninput=\"checkWifiPwdField('wifi5Pwd','wifi5PwdStr')\"")+
+   "<button type='button' onclick=\"if(window.togglePwd)togglePwd('wifi5Pwd',this)\" class='absolute left-3 bottom-2.5 text-xs font-bold text-brand-700 dark:text-sky-400'>إظهار</button></div><div id='wifi5PwdStr' class='text-xs text-slate-500'>8 إلى 63 حرفًا</div>"+
    btn("تغيير كلمة مرور 5GHz","saveWifiPassword('5')")+"</div></div>"+
    "<div class='border-t pt-3 flex flex-wrap items-center gap-3'><span id='guestNetStatus' class='font-bold text-sm'>حالة شبكة الضيوف: --</span>"+
    btn("تشغيل/إيقاف شبكة الضيوف","toggleGuestNet(this)","bg-emerald-600 hover:bg-emerald-700 text-white")+"</div>")+
@@ -742,14 +774,14 @@ function renderPlus(){
    "<button onclick='deleteSiteRule("+i+")' class='px-3 py-1 rounded bg-red-600 text-white text-xs font-bold'>حذف القاعدة</button></div>"}).join("")
    :"<p class='text-slate-500'>لا قواعد حظر مواقع محفوظة بعد.</p>";}
  var mg=el("modesGrid");
- if(mg){var scheds=(state&&state.schedules)||[],guest=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return n.guest})[0];
+ if(mg){var scheds=(npState()&&npState().schedules)||[],guest=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return n.guest})[0];
   var has=function(lbl){return scheds.some(function(r){return r.enabled!==false&&String(r.label||"").indexOf(lbl)>=0})};
   var modeItems=[["sleep","🌙 وضع النوم 23:00–06:00",has("وضع النوم")],["study","📚 وضع المذاكرة 16:00–18:00",has("وضع المذاكرة")],
    ["work","💼 وضع العمل: إيقاف الضيوف 08:00–14:00",has("وضع العمل")],["guest","👥 وضع الضيوف: تشغيل شبكتهم",!!(guest&&guest.enabled)]];
   mg.innerHTML=modeItems.map(function(m){
    return "<button onclick=\"applyMode('"+m[0]+"')\" class='px-4 py-2.5 rounded-lg font-bold text-sm text-white "+(m[2]?"bg-emerald-600 hover:bg-emerald-700":"bg-brand-700 hover:bg-brand-800")+"'>"+m[1]+(m[2]?" ✓":"")+"</button>"}).join("");}
  var gg=el("groupsGrid");
- if(gg){var devs=(state&&state.devices)||[];
+ if(gg){var devs=(npState()&&npState().devices)||[];
   gg.innerHTML=CATS.map(function(c){
    var members=devs.filter(function(dv){return dv.category===c});
    var names=members.slice(0,3).map(function(dv){return esc(dv.name)}).join("، ")+(members.length>3?"…":"");
@@ -759,8 +791,8 @@ function renderPlus(){
     "<button onclick=\"groupAction('"+c+"',false)\" class='px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-xs'>فك حظر</button>"+
     "<button onclick=\"quickScheduleGroup('"+c+"')\" class='px-2.5 py-1 rounded border font-bold text-xs'>جدولة</button></div></div>"}).join("");}
  var bs=el("backupSummary");
- if(bs){var st=svcState(),hist=((state&&state.dashboard&&state.dashboard.speedHistory)||[]).length;
-  bs.textContent="محتوى النسخة الحالية: "+Object.keys(st.deviceNames||{}).length+" تسمية جهاز • "+((state&&state.schedules)||[]).length+" جدولة • "+(st.speedLimits||[]).length+" حد سرعة • "+(st.siteRules||[]).length+" قاعدة موقع • "+hist+" قياس سرعة (بلا كلمات مرور).";}
+ if(bs){var st=svcState(),hist=((npState()&&npState().dashboard&&npState().dashboard.speedHistory)||[]).length;
+  bs.textContent="محتوى النسخة الحالية: "+Object.keys(st.deviceNames||{}).length+" تسمية جهاز • "+((npState()&&npState().schedules)||[]).length+" جدولة • "+(st.speedLimits||[]).length+" حد سرعة • "+(st.siteRules||[]).length+" قاعدة موقع • "+hist+" قياس سرعة (بلا كلمات مرور).";}
  setAlertsFilter(_alertsFilter);
  var rs=svcState().rebootSchedule||{};
  if(el("rebootDailyOn"))el("rebootDailyOn").checked=!!rs.enabled;
@@ -768,12 +800,13 @@ function renderPlus(){
  if(el("rebootStatus"))el("rebootStatus").textContent=rs.enabled?
   ("إعادة التشغيل اليومية مفعلة الساعة "+(rs.time||"04:00")+(rs.status?" — "+rs.status:"")+" — قيد الإثبات حيًا")
   :"إعادة التشغيل اليومية موقوفة.";
- var guestNet=((state&&state.modem&&state.modem.networks)||[]).filter(function(n){return n.guest})[0];
+ var guestNet=((npState()&&npState().modem&&npState().modem.networks)||[]).filter(function(n){return n.guest})[0];
  if(el("guestNetStatus"))el("guestNetStatus").textContent=guestNet?
   ("شبكة الضيوف «"+guestNet.ssid+"»: "+(guestNet.enabled?"تعمل الآن ✓":"موقوفة")):"حالة شبكة الضيوف: اربط المودم أولًا";
  syncPlusWifiInputs();
  renderCoverage();
  renderScreenReport();
+ previewWeeklyReport();
  renderWeeklyTimetable();
  if(typeof renderSchedules==="function")renderSchedules();
  if(window.applyServiceLocks)applyServiceLocks();
@@ -785,5 +818,7 @@ window.refreshServices=function(announce){
   if(window.applyServiceLocks)applyServiceLocks();return j})
  .catch(function(e){renderPlus();
   if(window.applyServiceLocks)applyServiceLocks();throw e});};
-document.addEventListener("DOMContentLoaded",function(){renderPlus();});
+window.renderPlus=renderPlus;
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){renderPlus();});
+else renderPlus();
 })();
