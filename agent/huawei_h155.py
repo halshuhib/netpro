@@ -514,16 +514,25 @@ class HuaweiH155:
     # only the recognized status/entry fields changed. If the structure
     # is not recognized, nothing is written and the field names (never
     # values) are reported for diagnosis.
+    # Live H155-381 (2026-12-22 log): security/mac-filter root is exactly
+    # {policy, macfilters}; policy is the mode field (HiLink encoding
+    # 0=disable, 1=allow, 2=deny, same as WifiMacFilterStatus) and the
+    # modem page showed deny mode with an empty list. It was not
+    # recognized, so status logged as --=-- and no template was learned.
     _SEC_STATUS_FIELDS=("MacFilterStatus","FirewallMacFilterStatus",
-                        "WifiMacFilterStatus","LanMacFilterStatus","FilterStatus")
+                        "WifiMacFilterStatus","LanMacFilterStatus","FilterStatus",
+                        "policy","Policy")
     _SEC_SLOT_PREFIXES=("MacFilterMac","FirewallMacFilterMac",
                         "LanMacFilterMac","WifiMacFilterMac")
-    _SEC_CONTAINERS=(("MacFilters","MacFilter"),("Clients","Client"),
-                     ("Filters","Filter"),("Rules","Rule"),("Hosts","Host"))
-    _SEC_MAC_FIELDS=("MacAddress","MACAddress","Mac","MAC","SourceMacAddress",
-                     "MacFilterMac","FirewallMacFilterMac","WifiMacFilterMac")
-    _SEC_NAME_FIELDS=("HostName","Hostname","DeviceName","Name","wifihostname",
-                      "MacFilterHostName","FirewallMacFilterHostName")
+    _SEC_CONTAINERS=(("macfilters","macfilter"),("MacFilters","MacFilter"),
+                     ("Clients","Client"),("Filters","Filter"),
+                     ("Rules","Rule"),("Hosts","Host"))
+    _SEC_MAC_FIELDS=("MacAddress","MACAddress","macaddress","Mac","MAC",
+                     "SourceMacAddress","MacFilterMac",
+                     "FirewallMacFilterMac","WifiMacFilterMac")
+    _SEC_NAME_FIELDS=("HostName","Hostname","hostname","DeviceName","Name",
+                      "wifihostname","MacFilterHostName",
+                      "FirewallMacFilterHostName")
     @staticmethod
     def _norm_mac(v):
         m=str(v or "").replace("-",":").upper()
@@ -565,6 +574,16 @@ class HuaweiH155:
         def container(outer,inner,rows):
             if rows is None or rows=="": rows=[]
             if isinstance(rows,dict): rows=[rows]
+            # String entries: <macfilters><macfilter>AA:..</macfilter>…
+            # or a bare MAC string in the container itself.
+            if isinstance(rows,str) and cls._norm_mac(rows): rows=[rows]
+            if isinstance(rows,list) and rows and all(
+                    isinstance(r,str) and cls._norm_mac(r) for r in rows):
+                return {"kind":"container","statusField":status_field,
+                        "status":status,"outer":outer,"inner":inner,
+                        "macField":None,"nameField":None,
+                        "entries":[cls._norm_mac(r) for r in rows],
+                        "template":""}
             if not isinstance(rows,list) or not all(isinstance(r,dict) for r in rows):
                 return None
             mac_field=None; name_field=None; entries=[]
@@ -594,6 +613,11 @@ class HuaweiH155:
                         "status":status,"outer":outer,"inner":None,
                         "macField":None,"nameField":None,"entries":[],
                         "template":None}
+            if isinstance(v,str) and cls._norm_mac(v):
+                return {"kind":"container","statusField":status_field,
+                        "status":status,"outer":outer,"inner":None,
+                        "macField":None,"nameField":None,
+                        "entries":[cls._norm_mac(v)],"template":""}
             if isinstance(v,list):
                 got=container(outer,None,v)
                 if got and got["entries"]: return got
@@ -645,7 +669,7 @@ class HuaweiH155:
                  "macField":(schema or {}).get("macField"),
                  "nameField":(schema or {}).get("nameField"),
                  "entriesCount":len((schema or {}).get("entries") or [])}
-        if schema and schema.get("kind")=="container" and schema.get("template"):
+        if schema and schema.get("kind")=="container" and schema.get("template") is not None:
             self._learn_security_template(schema,capture)
         elif self.security_template_path:
             existing=None
@@ -661,7 +685,7 @@ class HuaweiH155:
             except OSError: pass
         return capture
     def _learn_security_template(self,schema,capture=None):
-        if schema.get("kind")!="container" or not schema.get("template"): return
+        if schema.get("kind")!="container" or schema.get("template") is None: return
         tpl=copy.deepcopy(schema["template"])
         def blank(v):
             if isinstance(v,dict): return {k:blank(x) for k,x in v.items()}
@@ -692,8 +716,9 @@ class HuaweiH155:
         if (learned.get("outer")!=schema.get("outer") or
                 (schema.get("inner") is not None and
                  learned.get("inner")!=schema.get("inner")) or
-                not learned.get("macField") or
-                not isinstance(learned.get("template"),dict)):
+                not (isinstance(learned.get("template"),str) or
+                     (learned.get("macField") and
+                      isinstance(learned.get("template"),dict)))):
             return None
         return learned
     def _security_mac_filter_locked(self):
@@ -712,12 +737,17 @@ class HuaweiH155:
                              security_status="%s=%s"%(capture.get("statusField") or "--",
                                                       capture.get("status") or "--"))
         blocked=(sorted(set(schema["entries"]))
-                 if schema["status"] not in ("0","1") else [])
+                 if str(schema["status"]).lower() not in
+                 ("0","1","allow","whitelist","disable","disabled","off")
+                 else [])
         return {"path":"security/mac-filter","data":data,"schema":schema,
                 "status":"%s=%s"%(schema["statusField"] or "--",schema["status"] or "--"),
                 "blocked":blocked,"entries":schema["entries"],
                 "statusField":schema["statusField"],
-                "templateLearned":bool(schema.get("template")),
+                # Accurate: a learned template on disk counts even when
+                # the current list is empty (template None in schema).
+                "templateLearned":bool(schema.get("template") is not None or
+                                       self._learned_security_template(schema)),
                 "schemaKeys":self._schema_keys(data)}
     def _ensure_firewall_mac_switch(self):
         """Documented setter fields (huawei-lte-api set_firewall_switch).
@@ -759,34 +789,53 @@ class HuaweiH155:
             return payload
         if blocked and schema["template"] is None:
             learned=self._learned_security_template(schema)
-            if learned is None:
+            if learned is not None:
+                schema=dict(schema,template=copy.deepcopy(learned["template"]),
+                            inner=schema.get("inner") or learned.get("inner"),
+                            macField=learned["macField"],nameField=learned.get("nameField"))
+            elif schema.get("outer")=="macfilters":
+                # Live H155 structure {policy, macfilters} with an empty
+                # list: no entry exists to learn from, and refusing here
+                # was the v3.28.51-53 failure. Build the entry in the
+                # same lowercase naming (macfilter/macaddress/hostname),
+                # preserve policy exactly, and let read-back verification
+                # prove or refute it; a wrong shape surfaces as
+                # security_verify_pending, never as success.
+                schema=dict(schema,inner=schema.get("inner") or "macfilter",
+                            macField="macaddress",nameField="hostname",
+                            template={"macaddress":"","hostname":""})
+            else:
                 raise ModemError("قائمة تصفية MAC في جدار الحماية فارغة وبنية عناصرها غير معروفة؛ لم يُرسل أي تغيير.",
                                  "security_mac_filter_schema",409,
                                  schema_keys=self._schema_keys(data),
                                  security_status="%s=%s"%(schema["statusField"],schema["status"]))
-            schema=dict(schema,template=copy.deepcopy(learned["template"]),
-                        inner=schema.get("inner") or learned.get("inner"),
-                        macField=learned["macField"],nameField=learned.get("nameField"))
         outer=payload.get(schema["outer"])
         if schema.get("inner") is None:
-            rows=outer if isinstance(outer,list) else ([outer] if isinstance(outer,dict) and outer else [])
+            rows=outer if isinstance(outer,list) else (
+                [outer] if (isinstance(outer,dict) and outer) or
+                (isinstance(outer,str) and outer) else [])
         else:
             rows=((outer.get(schema["inner"]) if isinstance(outer,dict) else outer) or [])
         if isinstance(rows,dict): rows=[rows]
-        kept=[]
-        for r in rows:
-            if self._norm_mac(r.get(schema["macField"])) not in macs: kept.append(r)
+        if isinstance(rows,str): rows=[rows] if rows else []
+        def row_mac(r):
+            return self._norm_mac(r if isinstance(r,str)
+                                  else r.get(schema["macField"]))
+        kept=[r for r in rows if row_mac(r) not in macs]
         if blocked:
-            present={self._norm_mac(r.get(schema["macField"])) for r in kept}
+            present={row_mac(r) for r in kept}
             for m in macs:
                 if m in present: continue
+                if isinstance(schema["template"],str):
+                    kept.append(m); continue
                 row=copy.deepcopy(schema["template"])
                 row[schema["macField"]]=m
                 if schema["nameField"]:
                     row[schema["nameField"]]=names.get(m) or "NetPro-device"
                 for idf in ("ID","Id","Index"):
                     if idf in row and str(row[idf]).isdigit():
-                        used=[int(x[idf]) for x in kept if str(x.get(idf,"")).isdigit()]
+                        used=[int(x[idf]) for x in kept
+                              if isinstance(x,dict) and str(x.get(idf,"")).isdigit()]
                         row[idf]=str(max(used)+1) if used else row[idf]
                 kept.append(row)
         if isinstance(outer,list) or schema.get("inner") is None:
@@ -795,7 +844,7 @@ class HuaweiH155:
         return payload
     def _set_security_blocked_locked(self,macs,blocked,names,verify_secs):
         state=self._security_mac_filter_locked(); schema=state["schema"]
-        if schema["status"]=="1":
+        if str(schema["status"]).lower() in ("1","allow","whitelist"):
             # Allow-list mode: listed = allowed. Flipping it to deny would
             # invert every existing entry; never do that silently.
             raise ModemError("قائمة تصفية MAC في جدار الحماية بوضع السماح؛ لم يُغيَّر وضعها.",

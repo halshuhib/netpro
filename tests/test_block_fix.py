@@ -302,5 +302,97 @@ class GenericCaptureT(unittest.TestCase):
             saved = json.load(open(a.security_template_path))
             self.assertIn("SomethingElse", saved["schemaKeys"])
 
+class PolicyMacfiltersFake(SecurityFake):
+    """Live H155-381 structure from Hussein's 2026-12-22 log:
+    <policy>2</policy><macfilters/> empty, entries as
+    macfilters/macfilter/{macaddress,hostname}."""
+    def __init__(self, policy="2", entries=None, string_entries=False, **kw):
+        super().__init__(mode="container", **kw)
+        self.policy = policy
+        self.sec_entries = list(entries or [])
+        self.string_entries = string_entries
+    def __call__(self, method, path, body, headers):
+        def x(v): return 200, {"Set-Cookie": "SessionID=t", "__RequestVerificationToken": "tok2"}, v.encode()
+        if path.endswith("security/mac-filter"):
+            if method == "POST":
+                root = ET.fromstring(body)
+                self.sec_posts.append(body.decode())
+                self.policy = root.findtext("policy") or self.policy
+                if self.string_entries:
+                    self.sec_entries = [e.text for e in
+                                        root.findall("./macfilters/macfilter") if e.text]
+                else:
+                    self.sec_entries = [e.findtext("macaddress") for e in
+                                        root.findall("./macfilters/macfilter")
+                                        if e.findtext("macaddress")]
+                return x("<response>OK</response>")
+            if self.string_entries:
+                rows = "".join("<macfilter>%s</macfilter>" % m
+                               for m in self.sec_entries)
+            else:
+                rows = "".join("<macfilter><macaddress>%s</macaddress>"
+                               "<hostname>old</hostname></macfilter>" % m
+                               for m in self.sec_entries)
+            return x("<response><policy>%s</policy>"
+                     "<macfilters>%s</macfilters></response>"
+                     % (self.policy, rows))
+        return super().__call__(method, path, body, headers)
+
+class PolicyMacfiltersT(unittest.TestCase):
+    def test_empty_macfilters_block_and_unblock_without_template(self):
+        # The exact v3.28.53 live failure: policy+empty macfilters,
+        # templateLearned=False, write refused as schema. Now the entry
+        # is built in lowercase naming, policy preserved, read-back proves.
+        f = PolicyMacfiltersFake(); a = adapter(f)
+        mf = a.mac_filter()
+        self.assertEqual(mf["securityStatus"], "policy=2")
+        self.assertEqual(mf["securityEntries"], 0)
+        self.assertFalse(mf["securityTemplateLearned"])
+        self.assertEqual(mf["securitySchemaKeys"], ["policy", "macfilters"])
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(r["blockPath"], "security/mac-filter")
+        self.assertEqual(f.sec_entries, [MAC]); self.assertEqual(f.policy, "2")
+        self.assertIn("<macaddress>%s</macaddress>" % MAC, f.sec_posts[0])
+        self.assertIn(MAC, a.mac_filter()["blocked"])
+        r = a.set_blocked(MAC, False, verify_secs=5)
+        self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [])
+        self.assertEqual(f.policy, "2")  # deny mode preserved, not flipped
+
+    def test_manual_entry_recognized_and_template_learned(self):
+        import tempfile, os, json
+        f = PolicyMacfiltersFake(entries=[MAC]); a = adapter(f)
+        with tempfile.TemporaryDirectory() as d:
+            a.security_template_path = os.path.join(d, "tpl.json")
+            mf = a.mac_filter()
+            self.assertIn(MAC, mf["securityBlocked"])
+            self.assertTrue(mf["securityTemplateLearned"])
+            saved = json.load(open(a.security_template_path))
+            self.assertEqual(saved["outer"], "macfilters")
+            self.assertEqual(saved["inner"], "macfilter")
+            self.assertEqual(saved["macField"], "macaddress")
+            self.assertNotIn(MAC, json.dumps(saved))
+            f.sec_entries = []  # removed manually; learned template writes
+            mf = a.mac_filter()
+            self.assertTrue(mf["securityTemplateLearned"])
+            r = a.set_blocked(MAC, True, verify_secs=5)
+            self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [MAC])
+
+    def test_policy_allow_never_written_falls_back_to_wlan(self):
+        f = PolicyMacfiltersFake(policy="1", entries=["11:22:33:44:55:66"])
+        a = adapter(f)
+        self.assertNotIn("11:22:33:44:55:66", a.mac_filter()["securityBlocked"])
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(f.sec_posts, []); self.assertEqual(f.policy, "1")
+        self.assertEqual(f.lists["1"], [MAC])
+
+    def test_string_entries_recognized_and_unblocked(self):
+        f = PolicyMacfiltersFake(entries=[MAC], string_entries=True)
+        a = adapter(f)
+        self.assertIn(MAC, a.mac_filter()["securityBlocked"])
+        r = a.set_blocked(MAC, False, verify_secs=5)
+        self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [])
+
 if __name__ == "__main__":
     unittest.main()
