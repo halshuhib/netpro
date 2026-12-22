@@ -124,7 +124,7 @@ class AgentSecurityTests(unittest.TestCase):
     def test_bat_does_not_kill_processes(self):
         bat = (ROOT / "start_netpro.bat").read_text(encoding="utf-8").lower()
         self.assertNotIn("taskkill", bat)
-        self.assertIn("8765", bat)
+        self.assertIn(r"agent\netpro_agent.py", bat)
 
     def test_safe_plan_preview_and_connect_timeout_without_fake_accounts(self):
         html = (ROOT / "home_network_system.html").read_text(encoding="utf-8")

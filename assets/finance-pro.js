@@ -37,7 +37,9 @@ function metrics(subs,reqs,ledger){
  var approved=reqs.filter(function(r){return r.status==="approved"||r.status==="paid"});
  var pending=reqs.filter(function(r){return r.status==="pending"||r.status==="pending_payment"});
  var rejected=reqs.filter(function(r){return r.status==="rejected"});
- var credits=ledger.filter(function(e){return e.type==="refund"});
+ var reversedIds={};
+ ledger.forEach(function(e){if(e.type==="reversal"&&e.reversalOf)reversedIds[e.reversalOf]=1;});
+ var credits=ledger.filter(function(e){return e.type==="refund"&&!reversedIds[e.id];});
  var creditTotal=credits.reduce(function(a,e){return a+Math.abs(Number(e.amount)||0)},0);
  var collected=approved.reduce(function(a,r){return a+(Number(r.price)||0)},0)-creditTotal;
  var receivables=pending.reduce(function(a,r){return a+(Number(r.price)||0)},0);
@@ -143,10 +145,14 @@ window.exportFinProVatCsv=function(){
   ["المبيعات الخاضعة للنسبة الأساسية 15%",m.salesBase,-m.adjBase,m.vatDue],
   ["صافي المبيعات",m.netBase,"",m.vatDue]];
  var csv="\ufeff"+rows.map(function(r){return r.map(function(c){
-  return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var s=String(c==null?"":c);if(typeof c!=="number"&&/^[=+\-@\t\r]/.test(s))s="'"+s;
+  return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+ var url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
  var a=document.createElement("a");
- a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
- a.download="netpro-vat-return.csv";a.click();toast("نُزّل نموذج محاكاة الإقرار الضريبي CSV فعليًا")};
+ a.href=url;
+ a.download="netpro-vat-return.csv";a.click();
+ setTimeout(function(){URL.revokeObjectURL(url)},1000);
+ toast("نُزّل نموذج محاكاة الإقرار الضريبي CSV فعليًا")};
 
 var _render=window.renderFinance;
 window.renderFinance=function(subs,reqs,ledger){

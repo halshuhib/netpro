@@ -213,10 +213,12 @@ window.exportFinanceExcel=function(){
   sheet("دفتر اليومية","NetPro — دفتر اليومية (قيد مزدوج)",jrows)+
   sheet("ميزان المراجعة","NetPro — ميزان المراجعة",trows)+
   "</Workbook>";
- var a=document.createElement("a");
- a.href=URL.createObjectURL(new Blob(["\ufeff"+xml],
+ var url=URL.createObjectURL(new Blob(["\ufeff"+xml],
   {type:"application/vnd.ms-excel;charset=utf-8"}));
+ var a=document.createElement("a");
+ a.href=url;
  a.download="netpro-financial-report-"+stamp+".xls";a.click();
+ setTimeout(function(){URL.revokeObjectURL(url)},1000);
  toast("نُزّل التقرير المالي Excel منسقًا بأربع ورقات فعليًا")};
 function trialBalance(journal){
  var acc={};
@@ -234,10 +236,14 @@ function trialBalance(journal){
 window.exportFinanceCsv=function(){
  var rows=financeRows();
  var csv="\ufeff"+rows.map(function(r){return r.map(function(c){
-  return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var s=String(c==null?"":c);if(typeof c!=="number"&&/^[=+\-@\t\r]/.test(s))s="'"+s;
+  return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+ var url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
  var a=document.createElement("a");
- a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
- a.download="netpro-finance.csv";a.click();toast("نُزّل التقرير المالي CSV فعليًا")};
+ a.href=url;
+ a.download="netpro-finance.csv";a.click();
+ setTimeout(function(){URL.revokeObjectURL(url)},1000);
+ toast("نُزّل التقرير المالي CSV فعليًا")};
 window.printFinanceReport=function(){
  var host=el("financeExtra");if(!host)return;
  var w=window.open("","_blank");if(!w){toast("اسمح بالنوافذ المنبثقة لطباعة التقرير");return}

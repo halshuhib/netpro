@@ -1692,16 +1692,22 @@
         }
 
         function exportJSON() {
+            const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+            a.href = url;
             a.download = `netpro_finance_backup_${new Date().toISOString().split('T')[0]}.json`;
             a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
             showToast('تم تصدير النسخة الاحتياطية بنجاح');
         }
 
         function importJSON(e) {
             const file = e.target.files[0];
             if (!file) return;
+            if (file.size > 10 * 1024 * 1024) {
+                e.target.value = '';
+                return showToast('حجم الملف يتجاوز الحد المسموح (10 ميجابايت)', 'error');
+            }
             const reader = new FileReader();
             reader.onload = ev => {
                 try {

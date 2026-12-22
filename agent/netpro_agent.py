@@ -108,7 +108,8 @@ def device_id():
     """Stable 48-bit id for Chrome Private Network Access; not a secret."""
     path = os.path.join(ROOT, "netpro-device-id.txt")
     try:
-        v = open(path).read().strip()
+        with open(path, encoding="utf-8") as f:
+            v = f.read().strip()
         if re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", v):
             return v
     except OSError:
@@ -268,9 +269,10 @@ MONITOR_STATE = {"internet": None, "deviceMacs": None}
 def read_jsonl(path, limit=200):
     items=[]
     try:
-        for line in open(path, encoding="utf-8"):
-            try: items.append(json.loads(line))
-            except ValueError: pass
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try: items.append(json.loads(line))
+                except ValueError: pass
     except OSError: pass
     return items[-limit:]
 
@@ -285,7 +287,8 @@ def append_jsonl(path, obj):
 SERVICE_STATE_PATH=os.path.join(ROOT,"netpro-service-state.json")
 def load_service_state():
     try:
-        d=json.load(open(SERVICE_STATE_PATH,encoding="utf-8"))
+        with open(SERVICE_STATE_PATH,encoding="utf-8") as f:
+            d=json.load(f)
         return {"deviceNames":d.get("deviceNames") or {},"schedules":d.get("schedules") or [],
                 "speedLimits":d.get("speedLimits") or [],"siteRules":d.get("siteRules") or [],
                 "rebootSchedule":d.get("rebootSchedule") or {"enabled":False,"time":"04:00"}}
@@ -300,8 +303,11 @@ def merged_devices():
     if adapter and hasattr(adapter,"devices"):
         try:
             for d in adapter.devices():
-                cur=devs.get(d["mac"],{}); cur.update({k:v for k,v in d.items() if v not in ("",None,"--")}); devs[d["mac"]]=cur
+                raw_mac=str(d.get("mac") or "").replace("-",":").upper()
+                if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}",raw_mac): continue
+                cur=devs.get(raw_mac,{}); cur.update({k:v for k,v in d.items() if v not in ("",None,"--")}); cur["mac"]=raw_mac; devs[raw_mac]=cur
         except Exception as e: modem_error=str(e)
+    if adapter and hasattr(adapter,"mac_filter"):
         try: blocked=adapter.mac_filter()["blocked"]
         except Exception as e: modem_error=(modem_error+"; " if modem_error else "")+str(e)
     names=load_service_state()["deviceNames"]
@@ -315,20 +321,19 @@ def merged_devices():
                     "blocked":mac in blocked,"active":d.get("active",True),"wired":bool(d.get("wired"))})
     return sorted(out,key=lambda x:x["name"]),blocked,modem_error
 def schedule_active(rule,now=None):
+    def mins(v):
+        m=re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)",str(v or "")); return int(m.group(1))*60+int(m.group(2)) if m else None
+    a,b=mins(rule.get("from")),mins(rule.get("to"))
+    if a is None or b is None or a==b: return False
     now=now or time.localtime(); cur=now.tm_hour*60+now.tm_min
     days=rule.get("days")
     if isinstance(days,list) and days:
         # Python tm_wday: Mon=0..Sun=6 ; UI days: 0=الأحد..6=السبت
         ui_day=(now.tm_wday+1)%7
-        a0=rule.get("from") or ""; b0=rule.get("to") or ""
         # overnight period belongs to the day it started
-        if a0 and b0 and a0>b0 and cur < (int(b0[:2])*60+int(b0[3:5])):
+        if a>b and cur<b:
             ui_day=(ui_day-1)%7
         if ui_day not in days: return False
-    def mins(v):
-        m=re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)",str(v or "")); return int(m.group(1))*60+int(m.group(2)) if m else None
-    a,b=mins(rule.get("from")),mins(rule.get("to"))
-    if a is None or b is None or a==b: return False
     return a<=cur<b if a<b else cur>=a or cur<b
 def apply_schedules():
     st=load_service_state(); adapter=(STATE.modem or {}).get("adapter"); changed=False
@@ -375,7 +380,37 @@ def arp_devices():
     except (OSError, subprocess.TimeoutExpired):
         return []
 
-def check_alerts(now=None):
+PRESENCE_PATH = os.path.join(ROOT, "netpro-presence.json")
+def load_presence():
+    try:
+        with open(PRESENCE_PATH, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+def record_presence(macs, minutes=1):
+    if not macs:
+        return
+    data = load_presence()
+    today = time.strftime("%Y-%m-%d")
+    day = data.get(today)
+    if not isinstance(day, dict):
+        day = {}
+    for mac in macs:
+        day[mac] = int(day.get(mac) or 0) + minutes
+    data[today] = day
+    # Keep last 30 calendar days only
+    keys = sorted(data.keys())
+    if len(keys) > 30:
+        for k in keys[:-30]:
+            data.pop(k, None)
+    try:
+        with open(PRESENCE_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except OSError:
+        pass
+
+def check_alerts(now=None, record_minutes=False):
     """Real checks only: internet reachability + new ARP devices.
     Signal/temperature stay null until a modem proves them."""
     now = now or time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -383,8 +418,11 @@ def check_alerts(now=None):
     macs = sorted({d["mac"] for d in arp_devices()})
     known = MONITOR_STATE["deviceMacs"]
     if known is None:
-        try: known = json.load(open(KNOWN_DEVICES, encoding="utf-8"))
-        except Exception: known = None
+        try:
+            with open(KNOWN_DEVICES, encoding="utf-8") as f:
+                known = json.load(f)
+        except Exception:
+            known = None
     alerts = []
     if MONITOR_STATE["internet"] is True and not cur_internet:
         alerts.append({"kind":"outage","level":"danger","title":"انقطع الإنترنت","detail":"لا رد من الإنترنت؛ جرّب مساعد الإصلاح."})
@@ -397,6 +435,8 @@ def check_alerts(now=None):
     for a in alerts:
         a.update({"id": a["kind"] + "-" + now, "at": now, "read": False})
         append_jsonl(ALERT_QUEUE, a)
+    if record_minutes and macs:
+        record_presence(macs, 1)
     MONITOR_STATE["internet"] = cur_internet
     MONITOR_STATE["deviceMacs"] = macs
     try:
@@ -425,7 +465,7 @@ def apply_reboot_schedule():
         except OSError: pass
 def monitor_loop():
     while True:
-        try: auto_reconnect_modem(); check_alerts(); apply_schedules(); apply_reboot_schedule()
+        try: auto_reconnect_modem(); check_alerts(record_minutes=True); apply_schedules(); apply_reboot_schedule()
         except Exception: pass
         time.sleep(60)
 
@@ -571,36 +611,51 @@ def auto_reconnect_modem():
         # Verify for real; a stale in-memory session must not block reconnect.
         if time.time()-(STATE.modem.get("lastVerifiedEpoch") or 0) < 60: return True
         adapter=STATE.modem.get("adapter")
-        try:
-            adapter.read(); STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
-        except Exception:
+        if adapter is not None:
             try:
-                adapter.authenticated=False; adapter.login(); adapter.read()
-                STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
+                adapter.read(); STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
             except Exception:
-                # Keep the adapter (password in memory) so the next
-                # minute's retry can self-heal after a Wi-Fi restart
-                # instead of killing the NetPro session outright.
-                pass
+                try:
+                    adapter.authenticated=False; adapter.login(); adapter.read()
+                    STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
+                except Exception:
+                    # Keep the adapter (password in memory) so the next
+                    # minute's retry can self-heal after a Wi-Fi restart
+                    # instead of killing the NetPro session outright.
+                    pass
     d=load_modem_login()
-    if not d or HuaweiH155 is None: return False
+    if not d: return False
+    fam=d.get("familyId") or "huawei-hilink-5g"
+    model_name=d.get("modelName") or ""
+    username=d.get("username") or ""
     try:
-        adapter=HuaweiH155(d["address"],"admin",d["password"]); adapter.model=d.get("modelName") or ""
+        if fam=="huawei-hilink-5g":
+            if HuaweiH155 is None: return False
+            adapter=HuaweiH155(d["address"],"admin",d["password"]); adapter.model=model_name
+        elif fam=="zte-cpe-ont":
+            adapter=ZteAdapter(d["address"],username,d["password"],model_name,d.get("authType") or "password-only")
+        elif fam=="huawei-ont-ftth":
+            adapter=HuaweiOntAdapter(d["address"],username,d["password"],model_name)
+        else:
+            return False
         adapter.login(); adapter.read()
     except Exception:
         return False
     with STATE.lock:
         STATE.modem={"sinceEpoch":int(time.time()),"address":d["address"],"entryId":d.get("entryId"),
-                     "modelName":d.get("modelName"),"familyId":d.get("familyId"),
+                     "modelName":model_name,"familyId":fam,
                      "authType":d.get("authType"),"adapter":adapter,"authenticated":True,"lastVerifiedEpoch":int(time.time())}
-    log("modem auto-reconnected from saved login")
+    log("modem auto-reconnected from saved login family=%s" % fam)
     return True
 
-def dashboard_data():
+def dashboard_data(preloaded_devices=None):
     modem = STATE.modem or {}
     address = modem.get("address") or "192.168.1.1"
     probe, _ = probe_modem(address)
-    devices,blocked,dev_err = merged_devices()
+    if preloaded_devices is not None:
+        devices,blocked,dev_err = preloaded_devices
+    else:
+        devices,blocked,dev_err = merged_devices()
     return {"ok": True, "version": VERSION, "agentRunning": True,
             "startedAt": STARTED_AT, "uptimeSeconds": int(time.time()) - STARTED_EPOCH,
             "internet": internet_up(), "modemAddress": address,
@@ -609,6 +664,7 @@ def dashboard_data():
             "devicesActive": len(devices), "devices": devices, "blockedMacs":blocked, "devicesError":dev_err, "schedules":load_service_state()["schedules"],
             "alerts": read_jsonl(ALERT_QUEUE, 50),
             "speedHistory": read_jsonl(SPEED_QUEUE, 90),
+            "presence": load_presence(),
             "signalDbm": None, "temperatureC": None,
             "note": "الإشارة والحرارة -- حتى يثبتها المودم حيًا."}
 
@@ -636,10 +692,13 @@ def autostart_status():
         return {"enabled": False, "paused": False, "disabled": False, "agentPort": STATE.port}
 
 _RATE={}
+_RATE_LOCK=threading.Lock()
 def rate_limited(key,limit=10,window=60):
-    now=time.time(); hits=[t for t in _RATE.get(key,[]) if now-t<window]
-    hits.append(now); _RATE[key]=hits
-    return len(hits)>limit
+    now=time.time()
+    with _RATE_LOCK:
+        hits=[t for t in _RATE.get(key,[]) if now-t<window]
+        hits.append(now); _RATE[key]=hits
+        return len(hits)>limit
 class Handler(BaseHTTPRequestHandler):
     server_version = "NetProAgent/" + VERSION
     def log_message(self, *a):  # keep console clean, no secrets
@@ -683,7 +742,9 @@ class Handler(BaseHTTPRequestHandler):
     def body_json(self):
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
+            if n <= 0 or n > 2 * 1024 * 1024:
+                return {}
+            return json.loads(self.rfile.read(n).decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             return {}
     def require_auth(self):
@@ -727,7 +788,9 @@ class Handler(BaseHTTPRequestHandler):
             items = []
             try:
                 for line in open(SUPPORT_QUEUE, encoding="utf-8"):
-                    try: items.append(sanitize_support(json.loads(line)) | {"at": json.loads(line).get("at")})
+                    try:
+                        raw = json.loads(line)
+                        items.append(sanitize_support(raw) | {"at": raw.get("at")})
                     except ValueError: pass
             except OSError:
                 pass
@@ -761,11 +824,11 @@ class Handler(BaseHTTPRequestHandler):
             devices,blocked,dev_err=merged_devices()
             return self.send_json(200,{"ok":True,"version":VERSION,"modem":modem,"modemError":err,
                 "devices":devices,"blockedMacs":blocked,"devicesError":dev_err,
-                "schedules":apply_schedules(),"serviceState":load_service_state(),"dashboard":dashboard_data()})
+                "schedules":apply_schedules(),"serviceState":load_service_state(),
+                "dashboard":dashboard_data(preloaded_devices=(devices,blocked,dev_err))})
         if path == "/api/devices":
             if not self.require_auth(): return
             try:
-                out = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=10, **hidden_subprocess_kwargs())
                 devices,blocked,err=merged_devices(); return self.send_json(200, {"ok": True, "devices": devices,"blockedMacs":blocked,"error":err})
             except (OSError, subprocess.TimeoutExpired):
                 return self.send_json(502, {"ok": False, "error": "تعذر قراءة جدول الأجهزة."})
@@ -793,6 +856,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "رمز اقتران تلقائي غير صالح."})
             log("autopair armed by local launcher")
             return self.send_json(200, {"ok": True})
+        if path in ("/api/pair","/api/autopair","/api/pair-auto","/api/modem/connect") and rate_limited(path):
+            return self.send_json(429, {"ok": False, "error": "محاولات كثيرة؛ انتظر دقيقة ثم أعد المحاولة."})
         if path == "/api/autopair":
             if not self.origin_ok() or not self.headers.get("Origin"):
                 return self.send_json(403, {"ok": False, "error": "أصل غير مسموح."})
@@ -800,8 +865,6 @@ class Handler(BaseHTTPRequestHandler):
             if err: return self.send_json(401, {"ok": False, "error": err})
             log("autopaired ok")
             return self.send_json(200, {"ok": True, "token": token, "port": STATE.port})
-        if path in ("/api/pair-auto","/api/modem/connect") and rate_limited(path):
-            return self.send_json(429, {"ok": False, "error": "محاولات كثيرة؛ انتظر دقيقة ثم أعد المحاولة."})
         if path == "/api/pair-auto":
             # Background agent pairing: allowed page origin only. The custom
             # header forces a CORS preflight, so a foreign site cannot even
@@ -1050,10 +1113,13 @@ class Handler(BaseHTTPRequestHandler):
                 "message":"حُفظت الجدولة في الوسيط وسيطبقها على المودم في أوقاتها ما دام الوسيط والمودم مربوطين."})
         if path == "/api/service-rules":
             st=load_service_state()
+            def safe_mbps(v):
+                try: return max(0,min(1000,float(v or 0)))
+                except (TypeError,ValueError): return 0.0
             if isinstance(data.get("speedLimits"),list):
                 st["speedLimits"]=[{"mac":str(r.get("mac") or "").replace("-",":").upper(),
-                    "name":str(r.get("name") or "")[:60],"downMbps":max(0,min(1000,float(r.get("downMbps") or 0))),
-                    "upMbps":max(0,min(1000,float(r.get("upMbps") or 0))),
+                    "name":str(r.get("name") or "")[:60],"downMbps":safe_mbps(r.get("downMbps")),
+                    "upMbps":safe_mbps(r.get("upMbps")),
                     "status":"محفوظة — قيد الإثبات على المودم"} for r in data["speedLimits"][:50] if isinstance(r,dict)]
             if isinstance(data.get("siteRules"),list):
                 st["siteRules"]=[{"site":str(r.get("site") or "").strip().lower()[:120],
@@ -1064,8 +1130,10 @@ class Handler(BaseHTTPRequestHandler):
                     "status":"محفوظة — قيد الإثبات على المودم"} for r in data["siteRules"][:50] if isinstance(r,dict) and str(r.get("site") or "").strip()]
             if isinstance(data.get("rebootSchedule"),dict):
                 rs=data["rebootSchedule"]
+                t_val=str(rs.get("time") or "04:00")[:5]
+                if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d",t_val): t_val="04:00"
                 st["rebootSchedule"]={"enabled":bool(rs.get("enabled")),
-                    "time":str(rs.get("time") or "04:00")[:5],
+                    "time":t_val,
                     "lastDate":str((st.get("rebootSchedule") or {}).get("lastDate") or "")}
             try: save_service_state(st)
             except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ القواعد على الكمبيوتر."})
@@ -1078,8 +1146,9 @@ class Handler(BaseHTTPRequestHandler):
             if backup.get("product")!="NetPro" or not isinstance(svc,dict):
                 return self.send_json(400,{"ok":False,"error":"هذا الملف ليس نسخة NetPro الاحتياطية؛ لم يُستعد شيء."})
             st=load_service_state()
-            for k in ("deviceNames","schedules","speedLimits","siteRules","rebootSchedule"):
-                if k in svc: st[k]=svc[k]
+            type_map={"deviceNames":dict,"schedules":list,"speedLimits":list,"siteRules":list,"rebootSchedule":dict}
+            for k,expected_t in type_map.items():
+                if k in svc and isinstance(svc[k],expected_t): st[k]=svc[k]
             try: save_service_state(st)
             except OSError: return self.send_json(502,{"ok":False,"error":"تعذر حفظ الاستعادة على الكمبيوتر."})
             return self.send_json(200,{"ok":True,"schedules":apply_schedules(),
@@ -1141,14 +1210,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(409,{"ok":False,"error":"اربط المودم أولًا؛ لم يُنفذ شيء."})
                 try:
                     if action in ("network.update","wifi.update"):
+                        if not hasattr(adapter,"update_network"):
+                            return self.send_json(409,{"ok":False,"code":"capability_unproven","error":"تعديل إعدادات الشبكة قيد الإثبات على هذا الطراز؛ لم يُرسل أي تغيير."})
                         result=adapter.update_network(data.get("indexes") or data.get("index"),data.get("ssid"),data.get("password") or None,data.get("enabled"))
                     elif action=="guest.update":
                         if data.get("ssid") or data.get("password"):
+                            if not hasattr(adapter,"update_network"):
+                                return self.send_json(409,{"ok":False,"code":"capability_unproven","error":"تعديل شبكة الضيوف قيد الإثبات على هذا الطراز؛ لم يُرسل أي تغيير."})
                             guests=[n for n in adapter.read()["networks"] if n.get("guest")]
                             if not guests: raise ModemError("لا شبكة ضيوف معرفة في المودم.","no_guest",409)
                             result=adapter.update_network([i for n in guests for i in n["indexes"]],data.get("ssid"),data.get("password") or None,data.get("enabled"))
-                        else: result=adapter.set_guest(bool(data.get("enabled")))
+                        else:
+                            if not hasattr(adapter,"set_guest"):
+                                return self.send_json(409,{"ok":False,"code":"capability_unproven","error":"تشغيل/إيقاف الضيوف قيد الإثبات على هذا الطراز؛ لم يُرسل أي تغيير."})
+                            result=adapter.set_guest(bool(data.get("enabled")))
                     elif action in ("device.block","device.unblock"):
+                        if not hasattr(adapter,"set_blocked"):
+                            return self.send_json(409,{"ok":False,"code":"capability_unproven","error":"حظر الأجهزة وفك حظرها قيد الإثبات على هذا الطراز؛ لم يُرسل أي تغيير."})
                         try:
                             result=adapter.set_blocked(data.get("mac"),action=="device.block")
                         except ModemError as e:

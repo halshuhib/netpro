@@ -119,8 +119,12 @@
       .where("tenantId", "==", uid).get().then(docs); },
     allRequests: function () { return need() || db().collection("subscriptionRequests").get().then(docs); },
     updateRequest: function (id, patch) { return need() || db().doc("subscriptionRequests/" + id).update(patch); },
-    getCoupon: function (code) { return need() || db().doc("coupons/" + code).get()
-      .then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }); },
+    getCoupon: function (code) {
+      var clean = String(code || "").trim().toUpperCase();
+      if (!clean || /[\/\s]/.test(clean) || clean.length > 64)
+        return Promise.reject(new Error("رمز الكود غير صالح."));
+      return need() || db().doc("coupons/" + clean).get()
+        .then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }); },
     listCoupons: function () { return need() || db().collection("coupons").get().then(docs); },
     saveCoupon: function (code, data) { return need() || db().doc("coupons/" + code)
       .set(Object.assign({}, data, { updatedAt: ts() })); },

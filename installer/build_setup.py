@@ -3,7 +3,8 @@
 hard timeouts, safe stop of the old agent before replacing files."""
 import base64, io, os, zipfile
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES=["sw.js","manifest.webmanifest","assets/icons/icon-192.png","assets/icons/icon-512.png","agent/netpro_agent.py","agent/huawei_h155.py","agent/modem_registry.py","agent/modem_adapters.py","agent/netpro_launcher.py","index.html","finance.html","assets/app.js","assets/app.css","assets/core.js","assets/insights.js","assets/cloud.js","assets/console.js","assets/console.css","assets/console-data.js","assets/hussein-design.js","assets/services-plus.js","assets/finance-plus.js","assets/finance-pro.js"]
+FILES=["sw.js","manifest.webmanifest","health.json","assets/icons/icon-192.png","assets/icons/icon-512.png","assets/icons/apple-touch-icon.png","agent/netpro_agent.py","agent/huawei_h155.py","agent/modem_registry.py","agent/modem_adapters.py","agent/netpro_launcher.py","index.html","finance.html","assets/app.js","assets/app.css","assets/core.js","assets/insights.js","assets/cloud.js","assets/console.js","assets/console.css","assets/console-data.js","assets/hussein-design.js","assets/services-plus.js","assets/finance-plus.js","assets/finance-pro.js"]
+BINARY_EXTS=(".png",".jpg",".jpeg",".webp",".gif",".ico",".woff",".woff2")
 INSTALLER=r'''
 import base64, concurrent.futures, io, os, subprocess, sys, time, urllib.request, zipfile
 for _s in (sys.stdout,sys.stderr):
@@ -92,8 +93,9 @@ def build():
  buf=io.BytesIO()
  with zipfile.ZipFile(buf,"w",zipfile.ZIP_LZMA,compresslevel=9) as z:
   for rel in FILES:
-   # All packaged files are text. Keep payloads identical across checkout line endings.
-   with open(os.path.join(ROOT,rel),"rb") as f: data=f.read().replace(b"\r\n",b"\n")
+   with open(os.path.join(ROOT,rel),"rb") as f: data=f.read()
+   if not rel.lower().endswith(BINARY_EXTS):
+    data=data.replace(b"\r\n",b"\n")
    z.writestr(rel,data)
  payload=base64.b64encode(buf.getvalue()).decode()
  lines=['@chcp 65001 >nul & py -3 -x "%~f0" %* 2>nul || python -x "%~f0" %* & exit /b %errorlevel%','# -*- coding: utf-8 -*-']
