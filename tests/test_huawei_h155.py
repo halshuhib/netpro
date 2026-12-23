@@ -114,12 +114,21 @@ class T(unittest.TestCase):
             if path.endswith("host-list"):
                 return x("<response><Hosts><Host><HostName>Phone</HostName><IpAddress>192.168.8.4</IpAddress><MacAddress>AA:BB:CC:DD:EE:FF</MacAddress></Host></Hosts></response>")
             if path.endswith("multi-macfilter-settings"):
+                # V9 Ssids shape: one row per POST, user networks 0+1
                 if method=="POST":
-                    root=ET.fromstring(body); blocked.clear()
-                    for c in root.findall("./Clients/Client"):
-                        blocked.append(c.findtext("WifiMacFilterMac"))
+                    root=ET.fromstring(body)
+                    for row in root.findall("./Ssids/Ssid"):
+                        vals=[row.findtext("WifiMacFilterMac%d"%i) for i in range(16)
+                              if row.findtext("WifiMacFilterMac%d"%i)]
+                        for v in vals:
+                            if v not in blocked: blocked.append(v)
+                        if not vals: blocked.clear()
                     return x("<response>OK</response>")
-                return x("<response><Clients>"+"".join("<Client><WifiMacFilterMac>%s</WifiMacFilterMac></Client>"%m for m in blocked)+"</Clients></response>")
+                rows="".join("<Ssid><Index>%s</Index><WifiMacFilterStatus>%s</WifiMacFilterStatus>%s</Ssid>"%(
+                    idx,"2" if blocked else "0",
+                    "".join("<WifiMacFilterMac%d>%s</WifiMacFilterMac%d>"%(i,m,i)
+                            for i,m in enumerate(blocked))) for idx in ("0","1"))
+                return x("<response><Ssids>%s</Ssids></response>"%rows)
             return f(method,path,body,headers)
         a=HuaweiH155("192.168.8.1","admin","new-secret",transport);a.login()
         self.assertEqual(a.devices()[0]["name"],"Phone")
@@ -128,6 +137,57 @@ class T(unittest.TestCase):
         self.assertTrue(a.set_blocked("AA:BB:CC:DD:EE:FF",False)["verified"])
         self.assertEqual(blocked,[])
 if __name__=="__main__": unittest.main()
+
+class StrictTokenRotationT(unittest.TestCase):
+    """Real modem token rotation (Hussein v3.28.58 link failure):
+    SesTokInfo token is spent by challenge_login, which answers with a
+    one/two pair; authentication_login must send token one, never the
+    spent SesTokInfo token again (modem answers 125003)."""
+    def test_scram_login_sends_fresh_pair_head_not_spent_token(self):
+        sent=[]
+        def transport(method,path,body,headers):
+            sent.append((method,path,headers.get("__RequestVerificationToken")))
+            def pair(one,two,xml):
+                return 200,{"Set-Cookie":"SessionID=t; Path=/",
+                            "__RequestVerificationTokenone":one,
+                            "__RequestVerificationTokentwo":two},xml.encode()
+            if path.endswith("SesTokInfo"):
+                return 200,{"Set-Cookie":"SessionID=t; Path=/",
+                            "__RequestVerificationTokenone":"hdr1",
+                            "__RequestVerificationTokentwo":"hdr2"},(
+                    "<response><SesInfo>SessionID=t</SesInfo>"
+                    "<TokInfo>tok0</TokInfo></response>").encode()
+            if path.endswith("challenge_login"):
+                if headers.get("__RequestVerificationToken")!="tok0":
+                    return 200,{},b"<error><code>125003</code><message>wrong token</message></error>"
+                root=ET.fromstring(body); self.first=root.findtext("firstnonce")
+                return pair("tok1","tok2","<response><salt>00112233</salt>"
+                            "<iterations>100</iterations>"
+                            "<servernonce>server123</servernonce></response>")
+            if path.endswith("authentication_login"):
+                if headers.get("__RequestVerificationToken")!="tok1":
+                    return 200,{},b"<error><code>125003</code><message>wrong token</message></error>"
+                proof,sig=scram_proof("new-secret",bytes.fromhex("00112233"),
+                                      100,self.first,"server123")
+                root=ET.fromstring(body); assert root.findtext("clientproof")==proof
+                return pair("tok3","tok4","<response><serversignature>%s"
+                            "</serversignature></response>"%sig)
+            if path.endswith("state-login"):
+                # Pair queued: GET sends no token (library behaviour).
+                if "__RequestVerificationToken" in headers:
+                    return 200,{},b"<error><code>125003</code><message>wrong token</message></error>"
+                return pair("tok5","tok6","<response><State>0</State>"
+                            "<Username>admin</Username></response>")
+            if path.endswith("user/logout"):
+                if headers.get("__RequestVerificationToken")!="tok5":
+                    return 200,{},b"<error><code>125003</code><message>wrong token</message></error>"
+                return pair("tok7","tok8","<response>OK</response>")
+            return 200,{},b"<error><code>100002</code><message>unsupported</message></error>"
+        a=HuaweiH155("192.168.8.1","admin","new-secret",transport)
+        self.assertTrue(a.login()["authenticated"])
+        a.logout()
+        self.assertEqual([t for _,_,t in sent],
+                         [None,"tok0","tok1",None,"tok5"])
 
 class BlockFake:
     """H155 with 2.4 (idx0) + 5GHz (idx1) + guest (idx2); phone on 5GHz.
@@ -178,18 +238,19 @@ class BlockFake:
         return x("<error><code>100002</code><message>unsupported</message></error>")
 
 class BlockT(unittest.TestCase):
-    def test_block_only_device_network_and_session_recovers(self):
+    def test_block_all_user_networks_one_row_each_session_recovers(self):
         f=BlockFake(); a=HuaweiH155("192.168.8.1","admin","new-secret",f)
         a.login()
         r=a.set_blocked("AA:BB:CC:DD:EE:FF",True)
         self.assertTrue(r["verified"])
-        self.assertEqual(r["targetIndexes"],["1"])       # 5GHz only
-        self.assertEqual(f.posts[0],["1"])                # one row sent
-        self.assertEqual(f.lists["0"],["11:22:33:44:55:66"])  # other list intact
-        self.assertEqual(f.lists["2"],[])                 # guest untouched
+        self.assertEqual(r["targetIndexes"],["0","1","2"])  # V9: all user networks
+        self.assertEqual(f.posts,[["0","1","2"]])       # his file: all rows, one POST
+        self.assertIn("11:22:33:44:55:66",f.lists["0"])    # existing entry kept
+        self.assertEqual(f.lists["2"],["AA:BB:CC:DD:EE:FF"])  # guest too, no escape
         self.assertTrue(a.authenticated)                  # session recovered
         r=a.set_blocked("AA:BB:CC:DD:EE:FF",False)
         self.assertTrue(r["verified"]); self.assertEqual(f.lists["1"],[])
+        self.assertEqual(f.lists["2"],[])
         self.assertEqual(f.lists["0"],["11:22:33:44:55:66"])
 
 class Block125003T(unittest.TestCase):

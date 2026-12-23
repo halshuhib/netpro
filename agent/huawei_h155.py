@@ -137,14 +137,22 @@ class HuaweiH155:
         lower={str(k).lower():v for k,v in hdrs.items()}
         one=lower.get("__requestverificationtokenone")
         if one:
-            self._tokens.append(one)
+            # A one/two pair REPLACES the queue, never appends behind the
+            # token just spent. v3.28.58 appended: challenge_login spent
+            # the SesTokInfo token, its one/two pair queued behind it,
+            # and authentication_login re-sent the stale head, so the
+            # modem answered 125003 on a correct password.
+            self._tokens=[one]
             two=lower.get("__requestverificationtokentwo")
             if two: self._tokens.append(two)
         elif lower.get("__requestverificationtoken"):
-            self._tokens.append(lower["__requestverificationtoken"])
+            self._tokens=[lower["__requestverificationtoken"]]
         if status>=400: raise ModemError("رفض المودم الطلب (HTTP %d)."%status,"modem_http")
         return _xml(data)
     def _session(self):
+        # Fresh session material only: a stale cookie/token from a dead
+        # session must not ride along on the SesTokInfo request itself.
+        self.cookie=""; self._tokens=[]
         info=self.request("GET","webserver/SesTokInfo")
         ses=str(info.get("SesInfo") or ""); tok=str(info.get("TokInfo") or "")
         if ses: self.cookie=ses if "=" in ses else "SessionID="+ses
