@@ -1,7 +1,7 @@
 // NetPro v2 core: pure logic shared by UI and tests. No fake execution here.
 (function (root) {
   "use strict";
-  var VERSION = "3.28.57";
+  var VERSION = "3.28.58";
 
   // Saudi modem database (owner-supplied list, sanitized 2026-12-20):
   // login shape + gateways + family + honest adapter state only.  No default

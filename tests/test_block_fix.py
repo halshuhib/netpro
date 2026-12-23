@@ -80,15 +80,14 @@ class BlockFixT(unittest.TestCase):
         f = Fake(); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=5)
         self.assertTrue(r["verified"]); self.assertIsNone(r["deviceGone"])
-        self.assertEqual(r["payloadShape"], "v9-one-row-per-post")
+        self.assertEqual(r["payloadShape"], "hussein-all-rows")
         self.assertEqual(r["blockPath"], "wlan/multi-macfilter-settings")
         self.assertEqual(r["targetIndexes"], ["0", "1", "2"])
-        self.assertEqual(len(f.posts), 3)
-        self.assertTrue(all(len(rows) == 1 for rows in f.posts))
-        self.assertEqual([rows[0]["Index"] for rows in f.posts], ["0", "1", "2"])
-        for rows in f.posts:
-            self.assertEqual(rows[0]["WifiMacFilterStatus"], "2")
-            self.assertIn(MAC, rows[0].values())
+        self.assertEqual(len(f.posts), 1)  # his file: ALL rows, ONE POST
+        self.assertEqual([r["Index"] for r in f.posts[0]], ["0", "1", "2"])
+        for row in f.posts[0]:
+            self.assertEqual(row["WifiMacFilterStatus"], "2")
+            self.assertIn(MAC, row.values())
         self.assertIn("11:22:33:44:55:66", f.lists["0"])  # existing entry kept
         self.assertEqual(r["loginsDuringVerify"], 0)
 
@@ -99,8 +98,8 @@ class BlockFixT(unittest.TestCase):
         other = "AA:BB:CC:DD:EE:00"
         r = a.set_blocked_many([MAC, other], True, verify_secs=5)
         self.assertTrue(r["verified"]); self.assertEqual(r["macs"], [MAC, other])
-        self.assertEqual(len(f.posts), 6)  # 3 networks x 2 MACs
-        self.assertTrue(all(len(rows) == 1 for rows in f.posts))
+        self.assertEqual(len(f.posts), 2)  # one all-rows POST per MAC
+        self.assertTrue(all(len(rows) == 3 for rows in f.posts))
         for idx in ("0", "1", "2"):
             self.assertTrue({MAC, other} <= set(f.lists[idx]))
 
@@ -109,7 +108,7 @@ class BlockFixT(unittest.TestCase):
         # all-rows-as-read shape on the first write.
         f = Fake(ignore_minimal=True); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=4)
-        self.assertTrue(r["verified"]); self.assertEqual(r["payloadShape"], "v9-one-row-per-post")
+        self.assertTrue(r["verified"]); self.assertEqual(r["payloadShape"], "hussein-all-rows")
         self.assertIn(MAC, f.lists["1"])
 
     def test_status0_stale_mac_is_not_blocked_and_unblock_verifies(self):
@@ -176,7 +175,7 @@ class HusseinGuiShapeT(unittest.TestCase):
         self.assertIn(MAC, a.mac_filter()["wlanBlocked"])
         r = a.set_blocked(MAC, False, verify_secs=5)
         self.assertTrue(r["verified"])
-        posted = [rows[0] for rows in f.posts if rows[0]["Index"] == "1"][0]
+        posted = [r for rows in f.posts for r in rows if r["Index"] == "1"][0]
         self.assertIn("wifimacfiltermac12", posted)
         self.assertFalse(posted.get("wifimacfiltermac12"))  # cleared to empty
         self.assertEqual(posted["WifiMacFilterStatus"], "2")  # GUI: status untouched
@@ -375,7 +374,7 @@ class PolicyMacfiltersT(unittest.TestCase):
         self.assertEqual(mf["securitySchemaKeys"], ["policy", "macfilters"])
         r = a.set_blocked(MAC, True, verify_secs=5)
         self.assertTrue(r["verified"])
-        self.assertEqual(r["payloadShape"], "v9-one-row-per-post")
+        self.assertEqual(r["payloadShape"], "hussein-all-rows")
         self.assertEqual(f.sec_posts, []); self.assertEqual(f.policy, "2")
         r = a.set_blocked(MAC, False, verify_secs=5)
         self.assertTrue(r["verified"]); self.assertEqual(f.sec_posts, [])
@@ -406,8 +405,8 @@ class V9PathT(unittest.TestCase):
         t0 = time.time()
         r = a.set_blocked(MAC, True, verify_secs=40)
         self.assertTrue(r["verified"])
-        self.assertEqual(len(f.posts), 3)               # 3 user networks
-        self.assertTrue(all(len(rows) == 1 for rows in f.posts))
+        self.assertEqual(len(f.posts), 1)               # all rows, one POST
+        self.assertEqual(len(f.posts[0]), 3)
         self.assertEqual(f.sec_posts, [])               # firewall never touched
         self.assertLess(time.time() - t0, 2)
 
@@ -423,3 +422,23 @@ class V9PathT(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class HusseinSerializationT(unittest.TestCase):
+    def test_empty_slots_self_closing_like_xmltodict(self):
+        # huawei-lte-api parses empty elements as None and xmltodict
+        # unparses them self-closing; NetPro sent <tag></tag>.
+        from huawei_h155 import _body
+        body = _body({"Ssids": {"Ssid": [{"Index": "0",
+                       "WifiMacFilterMac0": MAC, "wifihostname0": ""}]}}).decode()
+        self.assertIn("<wifihostname0/>", body)
+        self.assertNotIn("</wifihostname0>", body)
+        self.assertIn('encoding="utf-8"', body)
+
+    def test_token_one_two_queue(self):
+        # Modem may answer POSTs with Tokenone/Tokentwo pair; library
+        # queues both and pops head on next POST. NetPro ignored them.
+        f = Fake(); a = adapter(f)
+        a._finish(200, {"__RequestVerificationTokenone": "t1",
+                        "__RequestVerificationTokentwo": "t2"},
+                  b"<response>OK</response>")
+        self.assertEqual(a._tokens[-2:], ["t1", "t2"])
