@@ -26,7 +26,7 @@ except Exception:  # old partial installs fail explicitly, never fake control
     class ModemError(Exception):
         code="adapter_missing"; status=502
 
-VERSION = "3.28.56"
+VERSION = "3.28.57"
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 ALLOWED_ORIGINS = {"https://halshuhib.github.io"}
 LOCAL_ORIGIN = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
@@ -688,6 +688,9 @@ def auto_reconnect_modem():
         if time.time()-(STATE.modem.get("lastVerifiedEpoch") or 0) < 60: return True
         adapter=STATE.modem.get("adapter")
         if adapter is not None:
+            # Session freeze: never read/re-login against a session a
+            # block write is using; that invalidated its token mid-write.
+            if getattr(adapter,"busy",False): return True
             try:
                 adapter.read(); STATE.modem["lastVerifiedEpoch"]=int(time.time()); return True
             except Exception:
@@ -1341,7 +1344,7 @@ class Handler(BaseHTTPRequestHandler):
                             # was sent, only the read-back could not confirm it
                             # (session-token codes 125001/125002/125003 after the
                             # WLAN restart). Report applied, never "تعذر الحظر".
-                            log("device %s failed agent=%s macs=%s code=%s securityError=%s securityStatus=%s schemaKeys=%s" % (action,VERSION,",".join(str(m) for m in macs),getattr(e,"code","modem_error"),getattr(e,"security_error","--"),getattr(e,"security_status","--"),",".join(getattr(e,"schema_keys",None) or [])))
+                            log("device %s failed agent=%s macs=%s code=%s wlanCode=%s completedMacs=%s completedRows=%s securityError=%s securityStatus=%s schemaKeys=%s" % (action,VERSION,",".join(str(m) for m in macs),getattr(e,"code","modem_error"),getattr(e,"wlan_code","--"),",".join(getattr(e,"completed_macs",None) or []),",".join(getattr(e,"completed_rows",None) or []),getattr(e,"security_error","--"),getattr(e,"security_status","--"),",".join(getattr(e,"schema_keys",None) or [])))
                             if getattr(e,"code","") in ("verify_pending","modem_125001","modem_125002","modem_125003"):
                                 threading.Thread(target=auto_reconnect_modem,daemon=True).start()
                                 return self.send_json(200,{"ok":True,"result":{"verified":False,"applied":True,"agentVersion":VERSION,"macs":macs,"code":getattr(e,"code","")},

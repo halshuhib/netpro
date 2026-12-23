@@ -173,7 +173,23 @@ class HuaweiH155:
     @staticmethod
     def _pick(data,fields):
         return {k:data[k] for k in fields if k in data and str(data[k])!=""}
+    @property
+    def busy(self):
+        """True while another thread holds the modem session (e.g. a
+        block write). Background reconnect/monitor must skip, never
+        re-login against the live session and invalidate its token."""
+        if self._lock.acquire(blocking=False):
+            self._lock.release(); return False
+        return True
     def read(self):
+        # Session freeze (2026-12-23, V9 method): read() used to run
+        # unlocked, so auto-reconnect/UI polls raced a block write on
+        # the same session and their re-login killed its token.
+        if not self._lock.acquire(timeout=self.read_lock_timeout):
+            raise ModemError("الوسيط مشغول بتطبيق تغيير على المودم الآن؛ حدّث بعد قليل.","modem_busy",409)
+        try: return self._read_locked()
+        finally: self._lock.release()
+    def _read_locked(self):
         if not self.authenticated: self.login()
         basic={}
         for path in ("device/basic_information","device/information"):
@@ -1034,12 +1050,23 @@ class HuaweiH155:
         with self._lock:
             return self._set_blocked_locked(list(macs or []),blocked,verify_secs)
     def _set_blocked_locked(self,macs_in,blocked,verify_secs=40):
-        """WLAN deny-list first, firewall LAN MAC filter as fallback.
-        Order flipped 2026-12-22: Hussein's own h155_381_gui.py proved
-        wlan/multi-macfilter-settings block/unblock fast on his H155-381,
-        while the security/mac-filter entry shape is still guessed
-        (v3.28.54, untested on his modem). Unblock removes from both
-        lists and verifies the union is clear."""
+        """V9 method (2026-12-23, from Hussein's Huawei_Network_Manager_V9
+        static review): ONE MAC at a time, ONE network row per POST,
+        read-back after every row, and NO firewall fallback at all.
+
+        Why: the 2026-12-22 20:06 log (agent 3.28.56) failed in ~2s with
+        security_verify_pending. The fast path wrote ALL Ssid rows in one
+        POST with 3 grouped iPhone MACs, did ONE immediate read-back
+        (all 3 required), missed, then fell back to security/mac-filter
+        with a guessed entry shape the firmware silently ignored
+        (policy=2, list still empty). V9 never does any of that: some
+        firmware ignores later rows in a combined POST, so it sends
+        set_multi_macfilter_settings([one_row]) per user network and
+        verifies that row (up to 4 reads, 0.4s apart) before the next.
+        Grouped interfaces are processed sequentially, one MAC fully
+        across user networks before the next; a failure stops and
+        reports which MACs/rows already verified -- never a green
+        success for a partial block."""
         if not self.authenticated: self.login()
         macs=[]
         for raw in macs_in:
@@ -1048,69 +1075,57 @@ class HuaweiH155:
                 raise ModemError("عنوان MAC غير صالح.","bad_mac",400)
             if mac not in macs: macs.append(mac)
         if not macs: raise ModemError("عنوان MAC غير صالح.","bad_mac",400)
-        started=time.time(); names={}
-        # Fast path (2026-12-22, Hussein's proven method): one direct
-        # WLAN write + one quick read-back. No device-list pre-read for
-        # names, no polling, no device-gone wait, and the firewall list
-        # is touched ONLY on an explicit WLAN failure (modem rejected
-        # the write, or the read-back proves it was silently ignored,
-        # or allow-mode/full/schema) -- never as routine extra work.
-        wlan_result=None; wlan_error=None
-        try:
-            wlan_result=self._set_wlan_blocked_locked(macs,blocked,verify_secs)
-        except ModemError as e:
-            if getattr(e,"code","")=="verify_pending" and getattr(e,"last_read",None) is None:
-                # Modem never answered after the write: outcome unknown,
-                # never rewrite blindly on the other list.
-                raise
-            wlan_error=e
-        if blocked and wlan_result:
-            wlan_result.setdefault("blockPath","wlan/multi-macfilter-settings")
-            return wlan_result
-        if not blocked and wlan_result:
-            # Unblock proof must cover the firewall list too (a manual
-            # firewall block would otherwise survive): ONE quick read,
-            # and a removal write only if the MAC is actually there.
+        started=time.time(); done=[]; targets=[]; writes=0
+        for mac in macs:
             try:
-                sec=self._security_mac_filter_locked()
-                if any(m in sec["blocked"] for m in macs):
-                    self._set_security_blocked_locked(macs,False,names,verify_secs)
-            except Exception as e:
-                wlan_result["securityError"]=getattr(e,"code","") or "security_read_failed"
-            wlan_result.setdefault("blockPath","wlan/multi-macfilter-settings")
-            return wlan_result
-        # Explicit WLAN failure only: firewall fallback, one write +
-        # one quick read-back.
-        security_result=None; security_error=None
-        try:
-            security_result=self._set_security_blocked_locked(
-                macs,blocked,names,verify_secs)
-        except ModemError as e:
-            if getattr(e,"code","")=="security_verify_pending" and getattr(e,"last_read",None) is None and blocked:
-                raise ModemError("أُرسل طلب الحظر ولم يرد المودم للتحقق؛ لم يثبت التنفيذ بعد، حدّث الأجهزة بعد قليل.",
-                                 "verify_pending",409) from e
-            security_error=e
-        if blocked:
-            if security_result:
-                return {"mac":macs[0],"macs":macs,"blocked":True,"verified":True,
-                        "deviceGone":None,"targetIndexes":[],
-                        "elapsedSecs":round(time.time()-started,1),
-                        "note":"طُبّق الحظر وتُحقق منه في قائمة تصفية MAC بجدار الحماية؛ قد يبقى الجهاز ظاهرًا متصلًا لكن بلا إنترنت، جرّبه فعليًا.",
-                        **security_result}
-            raise ModemError("لم يثبت الحظر في قائمة الواي فاي ولا في قائمة جدار الحماية بعد القراءة الراجعة؛ لم يُعلن نجاحًا.",
-                             "verify_pending",409,
-                             security_error=getattr(security_error,"code","") if security_error else "",
-                             schema_keys=getattr(security_error,"schema_keys",None) if security_error else None,
-                             security_status=getattr(security_error,"security_status",None) if security_error else None) from (wlan_error or security_error)
-        if security_result:
-            return {"mac":macs[0],"macs":macs,"blocked":False,"verified":True,
-                    "deviceGone":None,"targetIndexes":[],
-                    "elapsedSecs":round(time.time()-started,1),
-                    "note":"فُك الحظر وتُحقق منه في قائمة تصفية MAC بجدار الحماية.",
-                    **security_result}
-        raise wlan_error or security_error or ModemError(
-            "لم يثبت فك الحظر بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409)
+                r=self._set_wlan_blocked_locked([mac],blocked,verify_secs)
+            except ModemError as e:
+                e.completed_macs=list(done)
+                e.wlan_code=getattr(e,"code","")
+                raise
+            done.append(mac); writes+=r.get("writes",0)
+            for i in r.get("targetIndexes") or []:
+                if i not in targets: targets.append(i)
+        return {"mac":macs[0],"macs":macs,"blocked":bool(blocked),
+                "verified":True,"deviceGone":None,
+                "blockPath":"wlan/multi-macfilter-settings",
+                "payloadShape":"v9-one-row-per-post",
+                "targetIndexes":targets,"writes":writes,
+                "blockedMacs":done if blocked else [],
+                "loginsDuringVerify":0,
+                "elapsedSecs":round(time.time()-started,1),
+                "note":("طُبّق الحظر وتُحقق منه شبكة شبكة في قائمة المودم؛ جرّب الجهاز فعليًا للتأكد من انقطاع إنترنته."
+                        if blocked else "فُك الحظر وتُحقق منه شبكة شبكة في قائمة المودم.")}
+    def _user_ssid_indexes(self):
+        """Indexes of the user's own networks (V9): exclude system/
+        reserved SSIDs (Huawei/EchoLife factory names, *_S<digit>)."""
+        out=[]
+        for s in self._ssids():
+            name=s["ssid"] or ""
+            if not name: continue
+            if re.search(r"_S\d+$",name): continue
+            if re.match(r"(?i)(huawei|echolife)[-_ ]",name): continue
+            out.append(s["index"])
+        return out
+    def _verify_row(self,idx,mac,blocked):
+        """V9 read-back: up to 4 reads, 0.4s apart, checking THIS row.
+        Returns (verified, last_row_or_None). None = modem never
+        answered: outcome unknown, caller must not rewrite blindly."""
+        last=None
+        for attempt in range(4):
+            try:
+                state=self._mac_filter_locked()
+                rows=self._mac_rows(state["data"]) or {}
+                if idx in rows:
+                    status,slots=rows[idx]; last=(status,slots)
+                    if blocked and status=="2" and mac in slots: return True,last
+                    if not blocked and mac not in slots: return True,last
+            except Exception:
+                pass
+            if attempt<3: time.sleep(0.4)
+        return False,last
     def _set_wlan_blocked_locked(self,macs_in,blocked,verify_secs=40):
+        """One MAC, user networks only, one Ssid row per POST (V9)."""
         if not self.authenticated: self.login()
         macs=[]
         for raw in macs_in:
@@ -1118,136 +1133,100 @@ class HuaweiH155:
             if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}",mac):
                 raise ModemError("عنوان MAC غير صالح.","bad_mac",400)
             if mac not in macs: macs.append(mac)
-        if not macs: raise ModemError("عنوان MAC غير صالح.","bad_mac",400)
-        mac=macs[0]
-        started=time.time()
+        if len(macs)!=1:
+            raise ModemError("الحظر يكون لعنوان واحد في كل عملية.","bad_mac",400)
+        mac=macs[0]; started=time.time(); slots=self._slot_macs
         state=self._mac_filter_locked(); path=state["path"]; data=state["data"]
         ssids=((data.get("Ssids") or {}).get("Ssid") if isinstance(data.get("Ssids"),dict) else None)
-        if ssids is not None:
-            if isinstance(ssids,dict): ssids=[ssids]
-            slots=self._slot_macs
-            def hostnames(row):
-                out={}
+        if ssids is None:
+            raise ModemError("بنية قائمة الحظر في المودم غير معروفة؛ لم يُرسل أي تغيير حتى لا نكسر الإعدادات.","mac_filter_schema",409)
+        if isinstance(ssids,dict): ssids=[ssids]
+        original=[dict(r) for r in ssids if isinstance(r,dict)]
+        if blocked:
+            user=set(self._user_ssid_indexes())
+            targets=[str(r.get("Index","")) for r in original
+                     if str(r.get("Index","")) in user]
+            if not targets:
+                raise ModemError("تعذر تحديد شبكاتك في قائمة الحظر؛ لم يُرسل تغيير.","mac_filter_schema",409)
+        else:
+            targets=[str(r.get("Index","")) for r in original if mac in slots(r)]
+            if not targets:
+                return {"mac":mac,"macs":[mac],"blocked":False,"verified":True,
+                        "deviceGone":None,"payloadShape":"v9-one-row-per-post",
+                        "targetIndexes":[],"writes":0,"blockedMacs":[],
+                        "elapsedSecs":round(time.time()-started,1)}
+        writes=0; verified_rows=[]
+        for idx in targets:
+            # Re-read before each row: the previous write may have
+            # restarted WLAN / rotated the session token.
+            state=self._mac_filter_locked()
+            cur=((state["data"].get("Ssids") or {}).get("Ssid") or [])
+            if isinstance(cur,dict): cur=[cur]
+            row=next((dict(r) for r in cur if isinstance(r,dict)
+                      and str(r.get("Index",""))==idx),None)
+            if row is None: continue
+            status=str(row.get("WifiMacFilterStatus","0"))
+            present=slots(row)
+            if blocked:
+                if status=="1":
+                    raise ModemError("قائمة حظر الواي فاي بوضع السماح؛ لم يُغيَّر وضعها حتى لا تنقلب قائمتها.",
+                                     "mac_filter_allow_mode",409,
+                                     completed_rows=list(verified_rows))
+                if status=="0" and present and mac not in present:
+                    # V9: activating a stale off-list would suddenly
+                    # block every old entry. Refuse, explicit.
+                    raise ModemError("في قائمة الحظر إدخالات قديمة غير مفعلة؛ لم تُفعَّل حتى لا تنحظر أجهزة أخرى فجأة.",
+                                     "mac_filter_stale_entries",409,
+                                     completed_rows=list(verified_rows))
+                if mac in present and status=="2":
+                    verified_rows.append(idx); continue
+                row["WifiMacFilterStatus"]="2"
+                if mac not in present:
+                    placed=False
+                    for i in range(16):
+                        camel="WifiMacFilterMac%d"%i; lower="wifimacfiltermac%d"%i
+                        # Keep the row's casing; a slot the GET omitted
+                        # is added in CamelCase (documented field name).
+                        key=camel if camel in row else (lower if lower in row else camel)
+                        if not row.get(key):
+                            row[key]=mac; placed=True
+                            for nf in ("wifihostname%d"%i,"WifiHostName%d"%i):
+                                if nf in row: row[nf]="NetPro-device"
+                            break
+                    if not placed:
+                        raise ModemError("قائمة الحظر ممتلئة (16 جهازًا).","mac_filter_full",409,
+                                         completed_rows=list(verified_rows))
+            else:
+                if mac not in present:
+                    verified_rows.append(idx); continue
                 for i in range(16):
-                    v=row.get("WifiMacFilterMac%d"%i) or row.get("wifimacfiltermac%d"%i)
-                    if v: out[str(v).replace("-",":").upper()]=str(row.get("wifihostname%d"%i,""))
-                return out
-            original=[dict(r) for r in ssids if isinstance(r,dict)]
-            targets=[]
-            for _m in macs:
-                for _idx in self._target_ssid_indexes(_m,original,blocked):
-                    if _idx not in targets: targets.append(_idx)
-            plans={}   # index -> (new_list, {mac: hostname})
-            for r in original:
-                idx=str(r.get("Index","")); cur=slots(r); names=hostnames(r)
-                if idx in targets:
-                    if str(r.get("WifiMacFilterStatus","0"))=="1":
-                        raise ModemError("قائمة حظر الواي فاي بوضع السماح؛ لم يُغيَّر وضعها حتى لا تنقلب قائمتها.",
-                                         "mac_filter_allow_mode",409)
-                    kept=[m for m in cur if m not in macs]
-                    if blocked:
-                        if len(kept)+len(macs)>16: raise ModemError("قائمة الحظر ممتلئة (16 جهازًا).","mac_filter_full",409)
-                        for _m in macs:
-                            kept.append(_m); names[_m]="NetPro-device"
-                    plans[idx]=(kept,names)
-            if not plans:
-                raise ModemError("تعذر تحديد شبكة الجهاز في قائمة الحظر؛ لم يُرسل تغيير.","mac_filter_schema",409)
-            def hussein_rows():
-                # Hussein's proven shape (h155_381_gui.py, fast on his
-                # H155-381): POST every Ssid row exactly as read, mutate
-                # only the target row(s): status=2 and the MAC in the
-                # first empty of 16 slots (existing key casing kept);
-                # unblock clears the matching slot to "" and leaves the
-                # status untouched. No fields added or stripped. NetPro
-                # previously sent target rows only, rebuilt, with added
-                # wifihostname{i} fields -- never tried this exact form.
-                rows=copy.deepcopy(original)
-                for r in rows:
-                    idx=str(r.get("Index",""))
-                    if idx not in plans: continue
-                    if blocked:
-                        r["WifiMacFilterStatus"]="2"
-                        present=set(slots(r))
-                        for _m in macs:
-                            if _m in present: continue
-                            for i in range(16):
-                                camel="WifiMacFilterMac%d"%i; lower="wifimacfiltermac%d"%i
-                                if camel in r and not r.get(camel):
-                                    r[camel]=_m; break
-                                if lower in r and not r.get(lower):
-                                    r[lower]=_m; break
-                                if camel not in r and lower not in r:
-                                    r[camel]=_m; break
-                            present.add(_m)
-                    else:
-                        for i in range(16):
-                            for k in ("WifiMacFilterMac%d"%i,"wifimacfiltermac%d"%i):
-                                v=r.get(k)
-                                if v and str(v).replace("-",":").upper() in macs:
-                                    r[k]=""
-                return rows
-            # Fast path: ONE direct write in Hussein's proven shape +
-            # ONE quick read-back. The old loop tried up to 3 payload
-            # shapes, polling the deny-list for verify_secs (40s) after
-            # each, restoring other networks, then waiting up to 5s for
-            # the device to vanish -- minutes where his GUI is instant.
+                    for k in ("WifiMacFilterMac%d"%i,"wifimacfiltermac%d"%i):
+                        v=row.get(k)
+                        if v and str(v).replace("-",":").upper()==mac:
+                            row[k]=""
+                            for nf in ("wifihostname%d"%i,"WifiHostName%d"%i):
+                                if nf in row: row[nf]=""
+                # Status untouched on unblock (Hussein GUI / V9).
             try:
-                self.request("POST",path,{"Ssids":{"Ssid":hussein_rows()}})
+                self.request("POST",path,{"Ssids":{"Ssid":[row]}})
+                writes+=1
             except ModemError as e:
                 if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
-                    # Explicit modem rejection: caller may fall back to
-                    # the firewall list. last_read=[] marks it explicit.
                     raise ModemError("رفض المودم كتابة قائمة حظر الواي فاي.",
-                                     "wlan_mac_filter_rejected",409,last_read=[]) from e
-                # Connection dropped mid-restart: write may have landed.
-                # One read-back decides; do not rewrite blindly.
-            ok,last_read=self._quick_read_blocked(macs,blocked)
-            if ok:
-                return {"mac":mac,"macs":macs,"blocked":bool(blocked),"verified":True,
-                        "deviceGone":None,"payloadShape":"hussein-all-rows",
-                        "targetIndexes":targets,"blockedMacs":last_read,
-                        "loginsDuringVerify":0,
-                        "elapsedSecs":round(time.time()-started,1),
-                        "note":("طُبّق الحظر وتُحقق من قائمة المودم؛ جرّب الجهاز فعليًا للتأكد من انقطاع إنترنته."
-                                if blocked else "فُك الحظر وتُحقق من قائمة المودم.")}
-            raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+" في قائمة الواي فاي بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409,last_read=last_read)
-        # Non-Ssids structures: build only from recognized shapes.
-        clients=None; key=None
-        for k in ("Clients","Client","MacFilters","MacFilter"):
-            v=data.get(k)
-            if isinstance(v,dict):
-                for kk in ("Client","MacFilter","Item"):
-                    if kk in v: clients=v[kk] or []; key=(k,kk); break
-                if clients is None and k=="Clients": clients=[];key=(k,"Client")
-            elif isinstance(v,list): clients=v; key=(k,None)
-            elif v=="" and k in ("Clients","Client"): clients=[];key=("Clients","Client")
-            if clients is not None: break
-        if clients is None and any(k in data for k in ("WifiMacFilterStatus","WifiMacFilterMac0")):
-            clients=[{"WifiMacFilterMac":data.get("WifiMacFilterMac%d"%i,"")} for i in range(10) if data.get("WifiMacFilterMac%d"%i)]
-            key=("slots",None)
-        if clients is None:
-            raise ModemError("بنية قائمة الحظر في المودم غير معروفة؛ لم يُرسل أي تغيير حتى لا نكسر الإعدادات.","mac_filter_schema",409)
-        if isinstance(clients,dict): clients=[clients]
-        def cmac(c): return str(c.get("WifiMacFilterMac") or c.get("MacAddress") or c.get("MAC") or "").replace("-",":").upper()
-        original=[dict(c) for c in clients if isinstance(c,dict)]
-        kept=[c for c in original if cmac(c) not in macs]
-        if blocked:
-            if len(kept)+len(macs)>10: raise ModemError("قائمة الحظر ممتلئة (10 أجهزة).","mac_filter_full",409)
-            kept.extend({"wifihostname":"NetPro-device","WifiMacFilterMac":m} for m in macs)
-        def payload(rows):
-            if key[0]=="slots":
-                out={"WifiMacFilterStatus":"2" if rows else "0"}
-                for i in range(10): out["WifiMacFilterMac%d"%i]=cmac(rows[i]) if i<len(rows) else ""
-                return out
-            if key[1]: return {key[0]:{key[1]:rows},"WifiMacFilterStatus":"2" if rows else "0"}
-            return {key[0]:rows,"WifiMacFilterStatus":"2" if rows else "0"}
-        try:
-            self.request("POST",path,payload(kept))
-        except ModemError as e:
-            if getattr(e,"code","") not in ("unreachable","transport","timeout","modem_125001","modem_125002","modem_125003"):
-                raise
-        ok,now=self._quick_read_blocked(macs,blocked)
-        if not ok:
-            raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+" بعد القراءة الراجعة؛ لم يُعلن نجاحًا.","verify_pending",409,last_read=now)
-        return {"mac":mac,"macs":macs,"blocked":bool(blocked),"verified":True,"blockedMacs":now,
-                "deviceGone":None}
+                                     "wlan_mac_filter_rejected",409,last_read=[],
+                                     completed_rows=list(verified_rows)) from e
+                writes+=1  # may have landed; read-back decides
+            ok,last=self._verify_row(idx,mac,blocked)
+            if not ok:
+                raise ModemError("لم يثبت "+("الحظر" if blocked else "فك الحظر")+
+                                 " في شبكة %s بعد القراءة الراجعة؛ لم يُعلن نجاحًا."%idx,
+                                 "verify_pending",409,
+                                 last_read=(last[1] if last else None),
+                                 completed_rows=list(verified_rows))
+            verified_rows.append(idx)
+        return {"mac":mac,"macs":[mac],"blocked":bool(blocked),"verified":True,
+                "deviceGone":None,"payloadShape":"v9-one-row-per-post",
+                "targetIndexes":verified_rows,"writes":writes,
+                "blockedMacs":[mac] if blocked else [],
+                "loginsDuringVerify":0,
+                "elapsedSecs":round(time.time()-started,1)}

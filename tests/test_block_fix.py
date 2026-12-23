@@ -73,42 +73,44 @@ def adapter(f):
     a = HuaweiH155("192.168.8.1", "admin", "new-secret", f); a.login(); return a
 
 class BlockFixT(unittest.TestCase):
-    def test_hussein_all_rows_payload_fast_path(self):
-        # Hussein's proven h155_381_gui.py shape: every Ssid row posted
-        # exactly as read, only the target row mutated (status=2, MAC in
-        # first empty slot), no fields added or stripped.
+    def test_v9_one_row_per_post_all_user_networks(self):
+        # V9 (2026-12-23): ONE network row per POST, every user network,
+        # read-back per row. Combined all-rows POST was the 3.28.56
+        # failure (firmware ignores later rows / verify missed).
         f = Fake(); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=5)
-        self.assertTrue(r["verified"]); self.assertIsNone(r["deviceGone"])  # no device-gone wait
-        self.assertEqual(r["payloadShape"], "hussein-all-rows")
+        self.assertTrue(r["verified"]); self.assertIsNone(r["deviceGone"])
+        self.assertEqual(r["payloadShape"], "v9-one-row-per-post")
         self.assertEqual(r["blockPath"], "wlan/multi-macfilter-settings")
-        self.assertEqual(r["targetIndexes"], ["1"])
-        rows = f.posts[0]
-        self.assertEqual([row["Index"] for row in rows], ["0", "1", "2"])
-        row = rows[1]
-        self.assertEqual(row["WifiSsid"], "Home_5G")      # row as read
-        self.assertEqual(row["WifiMacFilterStatus"], "2")
-        self.assertEqual(row["WifiMacFilterMac0"], MAC)
-        self.assertNotIn("wifihostname0", row)             # nothing added
-        self.assertEqual(rows[0]["WifiMacFilterMac0"], "11:22:33:44:55:66")
-        self.assertEqual(f.lists["0"], ["11:22:33:44:55:66"])  # other network intact
-        self.assertEqual(r["loginsDuringVerify"], 0)       # no login churn
+        self.assertEqual(r["targetIndexes"], ["0", "1", "2"])
+        self.assertEqual(len(f.posts), 3)
+        self.assertTrue(all(len(rows) == 1 for rows in f.posts))
+        self.assertEqual([rows[0]["Index"] for rows in f.posts], ["0", "1", "2"])
+        for rows in f.posts:
+            self.assertEqual(rows[0]["WifiMacFilterStatus"], "2")
+            self.assertIn(MAC, rows[0].values())
+        self.assertIn("11:22:33:44:55:66", f.lists["0"])  # existing entry kept
+        self.assertEqual(r["loginsDuringVerify"], 0)
 
-    def test_grouped_device_blocks_all_wifi_macs_in_one_write(self):
+    def test_grouped_device_blocks_macs_sequentially_one_at_a_time(self):
+        # V9: one MAC fully across user networks before the next;
+        # never 3 grouped MACs in one all-rows write (20:06 log).
         f = Fake(); a = adapter(f)
         other = "AA:BB:CC:DD:EE:00"
         r = a.set_blocked_many([MAC, other], True, verify_secs=5)
         self.assertTrue(r["verified"]); self.assertEqual(r["macs"], [MAC, other])
-        self.assertEqual(len(f.posts), 1)
-        self.assertEqual(set(f.lists["1"]), {MAC, other})
+        self.assertEqual(len(f.posts), 6)  # 3 networks x 2 MACs
+        self.assertTrue(all(len(rows) == 1 for rows in f.posts))
+        for idx in ("0", "1", "2"):
+            self.assertTrue({MAC, other} <= set(f.lists[idx]))
 
     def test_rows_without_wifissid_ignored_hussein_shape_applies(self):
         # Firmware that drops rebuilt rows lacking WifiSsid accepts the
         # all-rows-as-read shape on the first write.
         f = Fake(ignore_minimal=True); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=4)
-        self.assertTrue(r["verified"]); self.assertEqual(r["payloadShape"], "hussein-all-rows")
-        self.assertEqual(f.lists["1"], [MAC]); self.assertEqual(len(f.posts), 1)
+        self.assertTrue(r["verified"]); self.assertEqual(r["payloadShape"], "v9-one-row-per-post")
+        self.assertIn(MAC, f.lists["1"])
 
     def test_status0_stale_mac_is_not_blocked_and_unblock_verifies(self):
         f = Fake(); f.lists["1"] = [MAC]; f.status["1"] = "0"
@@ -125,7 +127,8 @@ class BlockFixT(unittest.TestCase):
         with self.assertRaises(ModemError) as e:
             a.set_blocked(MAC, True, verify_secs=1)
         self.assertEqual(e.exception.code, "verify_pending")
-        self.assertEqual(len(f.posts), 1)
+        self.assertEqual(len(f.posts), 1)  # stops at first unverified row
+        self.assertEqual(e.exception.completed_rows, [])
 
     def test_modem_vanishes_no_blind_rewrite(self):
         f = Fake(drop_after_post=True); a = adapter(f)
@@ -173,7 +176,7 @@ class HusseinGuiShapeT(unittest.TestCase):
         self.assertIn(MAC, a.mac_filter()["wlanBlocked"])
         r = a.set_blocked(MAC, False, verify_secs=5)
         self.assertTrue(r["verified"])
-        posted = f.posts[0][1]
+        posted = [rows[0] for rows in f.posts if rows[0]["Index"] == "1"][0]
         self.assertIn("wifimacfiltermac12", posted)
         self.assertFalse(posted.get("wifimacfiltermac12"))  # cleared to empty
         self.assertEqual(posted["WifiMacFilterStatus"], "2")  # GUI: status untouched
@@ -228,68 +231,30 @@ class SecurityFake(Fake):
         return super().__call__(method, path, body, headers)
 
 class SecurityBlockT(unittest.TestCase):
-    def test_wlan_rejected_security_slots_fallback(self):
+    """V9: firewall list is READ for display union only, never written.
+    The guessed security entry shape was silently ignored on the live
+    H155 (2026-12-22 20:06, policy=2, list stayed empty)."""
+    def test_wlan_rejected_no_firewall_fallback(self):
         f = SecurityFake(reject_wlan=True); a = adapter(f)
-        r = a.set_blocked(MAC, True, verify_secs=5)
-        self.assertTrue(r["verified"])
-        self.assertEqual(r["blockPath"], "security/mac-filter")
-        self.assertEqual(f.sec_entries, [MAC])
-        self.assertIn(MAC, a.mac_filter()["blocked"])
-        r = a.set_blocked(MAC, False, verify_secs=5)
-        self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [])
-        self.assertNotIn(MAC, a.mac_filter()["blocked"])
+        with self.assertRaises(ModemError) as e:
+            a.set_blocked(MAC, True, verify_secs=5)
+        self.assertEqual(e.exception.code, "wlan_mac_filter_rejected")
+        self.assertEqual(f.sec_posts, []); self.assertEqual(f.switch_posts, [])
 
-    def test_security_container_preserves_existing_entries(self):
-        f = SecurityFake(mode="container", reject_wlan=True); a = adapter(f)
-        r = a.set_blocked(MAC, True, verify_secs=5)
-        self.assertTrue(r["verified"])
-        self.assertEqual(f.sec_entries, ["11:22:33:44:55:66", MAC])
-        self.assertIn("<ID>2</ID>", f.sec_posts[0])
-
-    def test_unknown_security_schema_irrelevant_wlan_proven_first(self):
+    def test_unknown_security_schema_irrelevant_wlan_only(self):
         f = SecurityFake(mode="unknown"); a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=5)
         self.assertTrue(r["verified"])
         self.assertEqual(r["blockPath"], "wlan/multi-macfilter-settings")
-        self.assertEqual(f.sec_posts, []); self.assertEqual(f.lists["1"], [MAC])
+        self.assertEqual(f.sec_posts, []); self.assertIn(MAC, f.lists["1"])
 
-    def test_allow_mode_never_flipped_falls_back_to_wlan(self):
+    def test_allow_mode_security_never_flipped(self):
         f = SecurityFake(mode="allow"); f.sec_entries = ["11:22:33:44:55:66"]
         a = adapter(f)
         r = a.set_blocked(MAC, True, verify_secs=5)
         self.assertTrue(r["verified"])
         self.assertEqual(f.sec_posts, []); self.assertEqual(f.sec_status, "1")
-        self.assertEqual(f.lists["1"], [MAC])
-
-    def test_wlan_rejected_and_security_ignored_is_pending(self):
-        f = SecurityFake(mode="ignore", reject_wlan=True); a = adapter(f)
-        with self.assertRaises(ModemError) as e:
-            a.set_blocked(MAC, True, verify_secs=2)
-        self.assertEqual(e.exception.code, "verify_pending")
-        self.assertEqual(e.exception.security_error, "security_verify_pending")
-        self.assertEqual(f.lists["1"], [])
-
-    def test_empty_container_uses_learned_template(self):
-        # Manual entry once (seen on a read) teaches the entry structure;
-        # after it is removed the empty list must still be writable.
-        f = SecurityFake(mode="container", reject_wlan=True); a = adapter(f)
-        a.mac_filter()  # learns template from the existing entry
-        f.sec_entries = []
-        r = a.set_blocked(MAC, True, verify_secs=5)
-        self.assertTrue(r["verified"])
-        self.assertEqual(r["blockPath"], "security/mac-filter")
-        self.assertEqual(f.sec_entries, [MAC])
-
-    def test_empty_container_without_template_reports_schema_keys(self):
-        f = SecurityFake(mode="container", reject_wlan=True); f.sec_entries = []
-        a = adapter(f)
-        with self.assertRaises(ModemError) as e:
-            a.set_blocked(MAC, True, verify_secs=5)
-        self.assertEqual(e.exception.code, "verify_pending")
-        self.assertEqual(e.exception.security_error, "security_mac_filter_schema")
-        self.assertIn("MacFilters", e.exception.schema_keys)
-        self.assertEqual(e.exception.security_status, "MacFilterStatus=2")
-        self.assertEqual(f.sec_posts, [])
+        self.assertIn(MAC, f.lists["1"])
 
     def test_schema_keys_include_list_item_fields(self):
         keys = HuaweiH155._schema_keys(
@@ -297,12 +262,27 @@ class SecurityBlockT(unittest.TestCase):
              "MacFilters": {"MacFilter": [{"ID": "1", "MacAddress": "x"}]}})
         self.assertIn("MacFilters.MacFilter[].MacAddress", keys)
 
-    def test_firewall_mac_switch_turned_on_preserving_others(self):
-        f = SecurityFake(switch="0", reject_wlan=True); a = adapter(f)
-        r = a.set_blocked(MAC, True, verify_secs=5)
-        self.assertTrue(r["verified"]); self.assertEqual(r["firewallMacSwitch"], "turned-on")
-        self.assertEqual(f.switch_posts[0]["FirewallIPFilterSwitch"], "1")
-        self.assertEqual(f.switch_posts[0]["firewallmacfilterswitch"], "1")
+    def test_stale_off_list_refused_not_activated(self):
+        # V9: status 0 with old entries must not suddenly activate.
+        f = Fake(); f.lists["1"] = ["11:22:33:44:55:66"]; f.status["1"] = "0"
+        a = adapter(f)
+        with self.assertRaises(ModemError) as e:
+            a.set_blocked(MAC, True, verify_secs=5)
+        self.assertEqual(e.exception.code, "mac_filter_stale_entries")
+
+    def test_session_freeze_read_busy_during_write(self):
+        f = Fake(); a = adapter(f); a.read_lock_timeout = 0.2
+        held = threading.Event(); release = threading.Event()
+        def hold():
+            a._lock.acquire(); held.set(); release.wait(5); a._lock.release()
+        t = threading.Thread(target=hold, daemon=True); t.start(); held.wait(2)
+        try:
+            self.assertTrue(a.busy)
+            with self.assertRaises(ModemError) as e: a.read()
+            self.assertEqual(e.exception.code, "modem_busy")
+        finally:
+            release.set(); t.join(2)
+        self.assertFalse(a.busy)
 
 
 class GenericSecurityFake(SecurityFake):
@@ -322,35 +302,6 @@ class GenericSecurityFake(SecurityFake):
             return x("<response><LanFilterMode>deny</LanFilterMode>"
                      "<LanFilter>%s</LanFilter></response>" % rows)
         return super().__call__(method, path, body, headers)
-
-class GenericCaptureT(unittest.TestCase):
-    def test_generic_names_and_mode_recognized_and_learned(self):
-        import tempfile, os, json
-        f = GenericSecurityFake(mode="container"); a = adapter(f)
-        with tempfile.TemporaryDirectory() as d:
-            a.security_template_path = os.path.join(d, "tpl.json")
-            mf = a.mac_filter()
-            self.assertIn("11:22:33:44:55:66", mf["securityBlocked"])
-            self.assertEqual(mf["securityStatus"], "LanFilterMode=deny")
-            self.assertTrue(mf["securityTemplateLearned"])
-            saved = json.load(open(a.security_template_path))
-            self.assertEqual(saved["outer"], "LanFilter")
-            self.assertEqual(saved["macField"], "DeviceMac")
-            self.assertNotIn("11:22:33:44:55:66", json.dumps(saved))
-            f.sec_entries = []; f.reject_wlan = True
-            r = a.set_blocked(MAC, True, verify_secs=5)
-            self.assertTrue(r["verified"])
-            self.assertEqual(f.sec_entries, [MAC])
-
-    def test_unknown_schema_still_captures_skeleton(self):
-        import tempfile, os, json
-        f = SecurityFake(mode="unknown"); a = adapter(f)
-        with tempfile.TemporaryDirectory() as d:
-            a.security_template_path = os.path.join(d, "tpl.json")
-            mf = a.mac_filter()  # WLAN fallback; security error surfaced
-            self.assertEqual(mf["securityError"], "security_mac_filter_schema")
-            saved = json.load(open(a.security_template_path))
-            self.assertIn("SomethingElse", saved["schemaKeys"])
 
 class PolicyMacfiltersFake(SecurityFake):
     """Live H155-381 structure from Hussein's 2026-12-22 log:
@@ -388,91 +339,87 @@ class PolicyMacfiltersFake(SecurityFake):
                      % (self.policy, rows))
         return super().__call__(method, path, body, headers)
 
-class PolicyMacfiltersT(unittest.TestCase):
-    def test_empty_macfilters_block_and_unblock_without_template(self):
-        # The exact v3.28.53 live failure: policy+empty macfilters,
-        # templateLearned=False, write refused as schema. Now the entry
-        # is built in lowercase naming, policy preserved, read-back proves.
-        f = PolicyMacfiltersFake(reject_wlan=True); a = adapter(f)
-        mf = a.mac_filter()
-        self.assertEqual(mf["securityStatus"], "policy=2")
-        self.assertEqual(mf["securityEntries"], 0)
-        self.assertFalse(mf["securityTemplateLearned"])
-        self.assertEqual(mf["securitySchemaKeys"], ["policy", "macfilters"])
-        r = a.set_blocked(MAC, True, verify_secs=5)
-        self.assertTrue(r["verified"])
-        self.assertEqual(r["blockPath"], "security/mac-filter")
-        self.assertEqual(f.sec_entries, [MAC]); self.assertEqual(f.policy, "2")
-        self.assertIn("<macaddress>%s</macaddress>" % MAC, f.sec_posts[0])
-        self.assertIn(MAC, a.mac_filter()["blocked"])
-        r = a.set_blocked(MAC, False, verify_secs=5)
-        self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [])
-        self.assertEqual(f.policy, "2")  # deny mode preserved, not flipped
-
-    def test_manual_entry_recognized_and_template_learned(self):
+class GenericCaptureT(unittest.TestCase):
+    def test_generic_names_and_mode_recognized_and_learned(self):
         import tempfile, os, json
-        f = PolicyMacfiltersFake(entries=[MAC]); a = adapter(f)
+        f = GenericSecurityFake(mode="container"); a = adapter(f)
         with tempfile.TemporaryDirectory() as d:
             a.security_template_path = os.path.join(d, "tpl.json")
             mf = a.mac_filter()
-            self.assertIn(MAC, mf["securityBlocked"])
+            self.assertIn("11:22:33:44:55:66", mf["securityBlocked"])
+            self.assertEqual(mf["securityStatus"], "LanFilterMode=deny")
             self.assertTrue(mf["securityTemplateLearned"])
             saved = json.load(open(a.security_template_path))
-            self.assertEqual(saved["outer"], "macfilters")
-            self.assertEqual(saved["inner"], "macfilter")
-            self.assertEqual(saved["macField"], "macaddress")
-            self.assertNotIn(MAC, json.dumps(saved))
-            f.sec_entries = []; f.reject_wlan = True  # removed manually
-            mf = a.mac_filter()
-            self.assertTrue(mf["securityTemplateLearned"])
-            r = a.set_blocked(MAC, True, verify_secs=5)
-            self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [MAC])
+            self.assertEqual(saved["outer"], "LanFilter")
+            self.assertEqual(saved["macField"], "DeviceMac")
+            self.assertNotIn("11:22:33:44:55:66", json.dumps(saved))
 
-    def test_policy_allow_never_written_falls_back_to_wlan(self):
+    def test_unknown_schema_still_captures_skeleton(self):
+        import tempfile, os, json
+        f = SecurityFake(mode="unknown"); a = adapter(f)
+        with tempfile.TemporaryDirectory() as d:
+            a.security_template_path = os.path.join(d, "tpl.json")
+            mf = a.mac_filter()
+            self.assertEqual(mf["securityError"], "security_mac_filter_schema")
+            saved = json.load(open(a.security_template_path))
+            self.assertIn("SomethingElse", saved["schemaKeys"])
+
+class PolicyMacfiltersT(unittest.TestCase):
+    def test_empty_macfilters_read_policy2_block_via_wlan_only(self):
+        # Live structure policy=2 + empty macfilters: read for display,
+        # block writes WLAN rows only, firewall untouched.
+        f = PolicyMacfiltersFake(); a = adapter(f)
+        mf = a.mac_filter()
+        self.assertEqual(mf["securityStatus"], "policy=2")
+        self.assertEqual(mf["securityEntries"], 0)
+        self.assertEqual(mf["securitySchemaKeys"], ["policy", "macfilters"])
+        r = a.set_blocked(MAC, True, verify_secs=5)
+        self.assertTrue(r["verified"])
+        self.assertEqual(r["payloadShape"], "v9-one-row-per-post")
+        self.assertEqual(f.sec_posts, []); self.assertEqual(f.policy, "2")
+        r = a.set_blocked(MAC, False, verify_secs=5)
+        self.assertTrue(r["verified"]); self.assertEqual(f.sec_posts, [])
+
+    def test_manual_entry_recognized_for_display(self):
+        f = PolicyMacfiltersFake(entries=[MAC]); a = adapter(f)
+        mf = a.mac_filter()
+        self.assertIn(MAC, mf["securityBlocked"])
+        self.assertIn(MAC, mf["blocked"])  # union: never shows مسموح
+
+    def test_policy_allow_never_written(self):
         f = PolicyMacfiltersFake(policy="1", entries=["11:22:33:44:55:66"])
         a = adapter(f)
         self.assertNotIn("11:22:33:44:55:66", a.mac_filter()["securityBlocked"])
         r = a.set_blocked(MAC, True, verify_secs=5)
         self.assertTrue(r["verified"])
         self.assertEqual(f.sec_posts, []); self.assertEqual(f.policy, "1")
-        self.assertEqual(f.lists["1"], [MAC])
+        self.assertIn(MAC, f.lists["1"])
 
-    def test_string_entries_recognized_and_unblocked(self):
+    def test_string_entries_recognized_for_display(self):
         f = PolicyMacfiltersFake(entries=[MAC], string_entries=True)
         a = adapter(f)
         self.assertIn(MAC, a.mac_filter()["securityBlocked"])
-        r = a.set_blocked(MAC, False, verify_secs=5)
-        self.assertTrue(r["verified"]); self.assertEqual(f.sec_entries, [])
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-class FastPathT(unittest.TestCase):
-    def test_block_is_one_write_one_readback_no_security_touch(self):
+class V9PathT(unittest.TestCase):
+    def test_block_one_row_posts_no_security_touch_fast(self):
         f = SecurityFake(); a = adapter(f)
-        gets = {"n": 0}
-        orig = f.__call__
-        def transport(method, path, body, headers):
-            if method == "GET" and path.endswith("multi-macfilter-settings"):
-                gets["n"] += 1
-            return orig(method, path, body, headers)
-        a.transport = transport
         t0 = time.time()
         r = a.set_blocked(MAC, True, verify_secs=40)
         self.assertTrue(r["verified"])
-        self.assertEqual(len(f.posts), 1)          # one direct write
-        self.assertEqual(gets["n"], 2)             # initial read + ONE read-back
-        self.assertEqual(f.sec_posts, [])          # firewall untouched on success
-        self.assertLess(time.time() - t0, 2)       # no polling / gone-wait
+        self.assertEqual(len(f.posts), 3)               # 3 user networks
+        self.assertTrue(all(len(rows) == 1 for rows in f.posts))
+        self.assertEqual(f.sec_posts, [])               # firewall never touched
+        self.assertLess(time.time() - t0, 2)
 
-    def test_unblock_removes_firewall_entry_only_if_present(self):
+    def test_unblock_wlan_only_firewall_entry_stays_visible(self):
+        # Manual firewall entry is not removed by NetPro (V9); union
+        # read keeps showing it blocked instead of a false مسموح.
         f = PolicyMacfiltersFake(entries=[MAC]); f.lists["1"] = [MAC]; f.status["1"] = "2"
         a = adapter(f)
         r = a.set_blocked(MAC, False, verify_secs=5)
         self.assertTrue(r["verified"])
-        self.assertEqual(f.lists["1"], []); self.assertEqual(f.sec_entries, [])
-        # Second unblock: nothing anywhere, no security write needed.
-        n = len(f.sec_posts)
-        r = a.set_blocked(MAC, False, verify_secs=5)
-        self.assertTrue(r["verified"]); self.assertEqual(len(f.sec_posts), n)
+        self.assertEqual(f.lists["1"], []); self.assertEqual(f.sec_posts, [])
+        self.assertIn(MAC, a.mac_filter()["blocked"])
+
+if __name__ == "__main__":
+    unittest.main()
